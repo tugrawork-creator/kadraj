@@ -43,7 +43,12 @@ namespace Kadraj.Media
         public double Rate { get; private set; }
 
         /// <summary>Throws if the file has no picture that can be decoded here.</summary>
-        public VideoReader(Gpu gpu, string path)
+        public VideoReader(Gpu gpu, string path) : this(gpu, path, null) { }
+
+        /// <summary>An MP4 film that is in memory.</summary>
+        public VideoReader(Gpu gpu, byte[] film) : this(gpu, null, film) { }
+
+        VideoReader(Gpu gpu, string path, byte[] film)
         {
             this.gpu = gpu;
             MF.Start();
@@ -53,10 +58,10 @@ namespace Kadraj.Media
                 a.SetUnknown(MF.D3DManager, gpu.Manager);
                 a.SetUINT32(MF.HardwareTransforms, 1);
             }
-            Mp4Info info = Mp4Info.Read(path);
+            Mp4Info info = film != null ? Mp4Info.Read(new System.IO.MemoryStream(film), 0) : Mp4Info.Read(path);
             parts = info.VideoParts;
             GoInto(parts[0]);
-            MF.Check(FilmStream.Open(path, info, a, out reader, out stream));
+            MF.Check(FilmStream.Open(path, info, a, out reader, out stream, film));
             MF.Free(a);
             try
             {

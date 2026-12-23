@@ -320,6 +320,19 @@ the keys are used, and shouts (`Reactions`). It does not know which game it is, 
 - `--director-test` tries the rules and a stream to nobody, `--ui-director <dir>` the buttons for it, `--direct <project>` prints
   what it would do with a recording and changes nothing.
 
+## The replay
+One key (Ctrl+Alt+T, or a letter near it) or a button on the desk, and viewers see the last four seconds once more at half the
+speed (`LiveReplay`). Then the stream goes on with what happens by then; the recording has nothing of it but a mark.
+- It shows the pictures that were sent, from the packets of the encoder, which stay in memory (`Backlog`). So nothing is seen
+  that viewers have not seen already, and until somebody presses the key it costs next to nothing. `Mp4Writer.InMemory` makes a
+  film of them, which `VideoReader` reads without a file.
+- What came before a pause, before "Birazdan dönüyorum" or before the user took a permission back is not shown again, and a replay
+  that is running ends at once (`Forget`). In a stream that runs behind, the end of a pause is known before it is sent.
+- The computer's sound comes with it, an octave lower. The microphone stays live, so that the user can talk about it. That is
+  why `SoundMixer` can give both apart from each other.
+- Viewers miss what happens during these eight seconds. Pressing the key again goes back at once.
+- `--live-replay` tries it in streams to nobody whose screen gets brighter all the time, so that every picture says from when it is.
+
 ## What a stream may show
 With a shield (`LiveSettings.Shield`) viewers only see the windows of programs that the user has allowed. It is a rule about
 who may be seen, not a list of what is dangerous: a program that nobody has thought of stays hidden.

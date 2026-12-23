@@ -99,6 +99,7 @@ jobs:
           "$BIN" --replay-test "$RUNNER_TEMP/replay"
           "$BIN" --reaction-test
           "$BIN" --director-test
+          "$BIN" --live-replay check/replay
           "$BIN" --face-test check/face
           "$BIN" --recycle-test check/recycle
           "$BIN" --ui-idle check/idle

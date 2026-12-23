@@ -105,6 +105,8 @@ namespace Kadraj.Recorder
         public string LiveProblem;
         /// <summary>What the viewers do not get to see; null: the stream has no shield.</summary>
         public ShieldStatus Shield;
+        /// <summary>Whether the viewers can be shown the last seconds once more (LiveReplay)</summary>
+        public ReplayState Replay;
         /// <summary>The user has switched the microphone off for the viewers.</summary>
         public bool IsUnheard;
         /// <summary>See LiveSounds.IsSilent</summary>
@@ -679,6 +681,7 @@ namespace Kadraj.Recorder
                         s.LiveProblem = o.Problem;
                         s.LiveDropped = o.DroppedPictures + l.Skipped;
                         if (l.Shield != null) s.Shield = l.Shield.Status;
+                        s.Replay = l.Replay.IsBusy ? ReplayState.Runs : l.CanReplay ? ReplayState.Can : ReplayState.None;
                         LiveSounds heard = options.Live.Settings.Sounds;
                         if (heard != null)
                         {

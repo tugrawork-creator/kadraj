@@ -27,6 +27,8 @@ namespace Kadraj.Recorder
         readonly RecordingCoordinator coordinator;
         readonly LivePreview preview;
         readonly LiveBadge live = new LiveBadge(11, 21);
+        readonly TextBlock replayWord = new TextBlock();
+        readonly Button replay;
         readonly TextBlock clock = Ui.Text("", 14, FontWeights.Bold), rate = Ui.Text("", 14, FontWeights.SemiBold, Theme.Text2);
         readonly ShieldList list;
         readonly SoundList sounds;
@@ -52,7 +54,17 @@ namespace Kadraj.Recorder
             Button close = Ui.IconButton(Glyph.Close, Text.Get("Kapat"), delegate { coordinator.ToggleDesk(); });
             close.Focusable = false;
             foreach (TextBlock t in new[] { clock, rate }) System.Windows.Documents.Typography.SetNumeralAlignment(t, FontNumeralAlignment.Tabular);
-            Stack all = Ui.Column(0, Ui.Row(9, Ui.Middle(Ui.Text(Text.Get("Yayın masası"), 17, FontWeights.ExtraBold)), Ui.Stretch(live), close), Ui.Margin(preview, 0, 6, 6, 0),
+            replay = new Button
+            {
+                Style = Theme.Style("Button"), Height = 30, MinHeight = 0, Padding = new Thickness(11, 0, 12, 0), FontSize = 13, Focusable = false, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(8),
+                Content = Ui.Row(6, Ui.Middle(new TextBlock { Text = Glyph.History, FontFamily = Theme.Icons, FontSize = 13 }), Ui.Middle(replayWord))
+            };
+            Look.SetRadius(replay, new CornerRadius(15));
+            replay.Click += delegate { coordinator.ToggleReplay(); };
+            Grid film = new Grid();
+            film.Children.Add(preview);
+            film.Children.Add(replay);
+            Stack all = Ui.Column(0, Ui.Row(9, Ui.Middle(Ui.Text(Text.Get("Yayın masası"), 17, FontWeights.ExtraBold)), Ui.Stretch(live), close), Ui.Margin(film, 0, 6, 6, 0),
                 Ui.Margin(coordinator.HasDirector ? Ui.Row(12, Ui.Middle(clock), Ui.Stretch(Ui.Middle(rate)), Director()) : Ui.Row(12, clock, rate), 0, 8, 6, 0));
             live.HorizontalAlignment = HorizontalAlignment.Left;
 
@@ -137,6 +149,16 @@ namespace Kadraj.Recorder
             if (rate.Text != speed) rate.Text = speed;
             preview.IsOver = status.Live == LiveState.Failed;
             sounds.Update();
+            bool runs = status.Replay == ReplayState.Runs;
+            string word = Text.Get(runs ? "Canlıya Dön" : "Tekrar Göster");
+            if (replayWord.Text != word)
+            {
+                replayWord.Text = word;
+                AutomationProperties.SetName(replay, word);
+                Ui.Explain(replay, (runs ? Text.Get("İzleyicin tekrarı görüyor. Basarsan hemen canlıya dönersin.") : Text.Get("Son 4 saniye izleyicine ağır çekimde bir kez daha gösterilir. Mikrofonun canlı kalır."))
+                    + (HotKeys.ReplayName != null ? " (" + HotKeys.ReplayName + ")" : ""));
+            }
+            Ui.Show(replay, status.Replay != ReplayState.None);
 
             ShieldStatus s = status.Shield;
             if (coordinator.Shield != null && coordinator.Shield.Game != game)

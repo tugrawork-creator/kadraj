@@ -9,11 +9,12 @@ namespace Kadraj.App
     /// <summary>
     /// The shortcuts that work in every program: Ctrl+Alt+R records and stops, Ctrl+Alt+P pauses, Ctrl+Alt+M marks a moment or
     /// saves the last seconds. The overlay of NVIDIA has that last one for its microphone, so another letter may take its place.
-    /// Ctrl+Alt+F takes a screenshot, or another key that the user prefers.
+    /// Ctrl+Alt+F takes a screenshot, or another key that the user prefers. During a stream Ctrl+Alt+T, or a letter near it, shows
+    /// the last seconds once more.
     /// </summary>
     sealed class HotKeys : IDisposable
     {
-        const int Message = 0x312, Record = 1, Pause = 2, Mark = 3, Shot = 4;
+        const int Message = 0x312, Record = 1, Pause = 2, Mark = 3, Shot = 4, Replay = 5;
         const uint Alt = 1, Control = 2, NoRepeat = 0x4000;
 
         /// <summary>As keyboard shortcuts are noted in a recording.</summary>
@@ -31,6 +32,10 @@ namespace Kadraj.App
         /// <summary>False when another program had that shortcut as the last recording began.</summary>
         public static bool CanPause { get { return canPause; } }
 
+        const string ReplayLetters = "TYBN";
+        /// <summary>To show viewers the last seconds once more; null: nothing is streamed, or other programs have them all.</summary>
+        public static string ReplayName { get; private set; }
+
         const string ShotLetters = "FSGH", CtrlPrint = "Ctrl+PrtSc";
         public const string Print = "PrtSc", NoShotKey = "none";
         /// <summary>What the user can have for screenshots; "" = the first letter that is free.</summary>
@@ -42,7 +47,7 @@ namespace Kadraj.App
         /// <summary>Pausing and stopping the recording are no part of what it shows.</summary>
         public static bool IsOwn(List<string> keys)
         {
-            return ShotName != null && string.Join("+", keys) == ShotName || keys.SequenceEqual(RecordKeys) && IsAvailable || keys.SequenceEqual(PauseKeys) && canPause
+            return ShotName != null && string.Join("+", keys) == ShotName || ReplayName != null && string.Join("+", keys) == ReplayName || keys.SequenceEqual(RecordKeys) && IsAvailable || keys.SequenceEqual(PauseKeys) && canPause
                 || keys.SequenceEqual(new[] { "Ctrl", "Alt", mark.ToString() }) && hasMark;
         }
 
@@ -51,7 +56,7 @@ namespace Kadraj.App
         /// <summary>False when another program has taken the shortcut for recording.</summary>
         public static bool IsAvailable { get; set; }
 
-        public event Action RecordPressed, PausePressed, MarkPressed, ShotPressed;
+        public event Action RecordPressed, PausePressed, MarkPressed, ShotPressed, ReplayPressed;
 
         public HotKeys()
         {
@@ -103,13 +108,23 @@ namespace Kadraj.App
 
         /// <summary>The other shortcuts are only taken while something is recorded.</summary>
         /// <param name="pausing">Whether this recording can wait</param>
-        public void ListenWhileRecording(bool on, bool pausing = true)
+        /// <param name="streaming">Whether there are viewers</param>
+        public void ListenWhileRecording(bool on, bool pausing = true, bool streaming = false)
         {
+            Desktop.UnregisterHotKey(window.Handle, Replay);
+            ReplayName = null;
             Desktop.UnregisterHotKey(window.Handle, Pause);
             Desktop.UnregisterHotKey(window.Handle, Mark);
             if (!on) return;
             if (pausing) canPause = Desktop.RegisterHotKey(window.Handle, Pause, Control | Alt | NoRepeat, 'P');
             TakeMark();
+            if (!streaming) return;
+            foreach (char letter in ReplayLetters)
+            {
+                if (WritesSomething(letter) || !Desktop.RegisterHotKey(window.Handle, Replay, Control | Alt | NoRepeat, letter)) continue;
+                ReplayName = "Ctrl+Alt+" + letter;
+                return;
+            }
         }
 
         void TakeMark()
@@ -127,7 +142,7 @@ namespace Kadraj.App
         IntPtr Procedure(IntPtr handle, int message, IntPtr w, IntPtr l, ref bool handled)
         {
             if (message != Message) return IntPtr.Zero;
-            Action pressed = w.ToInt32() == Record ? RecordPressed : w.ToInt32() == Pause ? PausePressed : w.ToInt32() == Mark ? MarkPressed : w.ToInt32() == Shot ? ShotPressed : null;
+            Action pressed = w.ToInt32() == Record ? RecordPressed : w.ToInt32() == Pause ? PausePressed : w.ToInt32() == Mark ? MarkPressed : w.ToInt32() == Shot ? ShotPressed : w.ToInt32() == Replay ? ReplayPressed : null;
             if (pressed != null) pressed();
             return IntPtr.Zero;
         }
@@ -138,6 +153,7 @@ namespace Kadraj.App
             Desktop.UnregisterHotKey(window.Handle, Pause);
             Desktop.UnregisterHotKey(window.Handle, Mark);
             Desktop.UnregisterHotKey(window.Handle, Shot);
+            Desktop.UnregisterHotKey(window.Handle, Replay);
             window.Dispose();
         }
     }

@@ -8,6 +8,7 @@ using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using Kadraj.Design;
+using Kadraj.Live;
 using Kadraj.Recorder;
 
 namespace Kadraj.App
@@ -72,6 +73,8 @@ namespace Kadraj.App
                     if (isKeeping) menu.Items.Add(Ui.MenuItem(Text.Get("Klip Kaydet"), Coordinator.Mark, Glyph.Save, HotKeys.CanMark ? HotKeys.MarkName : null));
                     menu.Items.Add(Ui.MenuItem(isKeeping ? Coordinator.HasDesk ? Text.Get("Yayını ve Saklamayı Bitir") : Text.Get("Saklamayı Bitir") : Text.Get("Durdur"), delegate { Task t = Coordinator.Stop(); }, Glyph.Stop, recordKeys));
                     if (!isKeeping) menu.Items.Add(Ui.MenuItem(status.IsPaused ? Text.Get("Devam Et") : Text.Get("Duraklat"), Coordinator.TogglePause, status.IsPaused ? Glyph.Play : Glyph.Pause, HotKeys.CanPause ? HotKeys.PauseName : null));
+                    if (Coordinator.HasDesk && status.Replay != ReplayState.None)
+                        menu.Items.Add(Ui.MenuItem(Text.Get(status.Replay == ReplayState.Runs ? "Canlıya Dön" : "Tekrar Göster"), Coordinator.ToggleReplay, Glyph.History, HotKeys.ReplayName));
                     if (Coordinator.HasDesk) menu.Items.Add(Ui.MenuItem(Text.Get("Yayın Masası…"), delegate { Coordinator.ToggleDesk(); }, Glyph.Live));
                     menu.Items.Add(KadrajApp.ShotItem());
                     if (isKeeping) break;

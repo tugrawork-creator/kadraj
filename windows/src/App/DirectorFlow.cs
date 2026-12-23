@@ -182,6 +182,27 @@ namespace Kadraj.App
             Wait(200);
         }
 
+        /// <summary>The button on the picture that viewers get</summary>
+        static void ReplayOnDesk(RecordingCoordinator c, DeskWindow panel)
+        {
+            Func<ReplayState, RecordingStatus> live = r => new RecordingStatus { Elapsed = 754, Microphone = DeviceState.On, Peak = 0.1f, Live = LiveState.Live, LiveName = "Twitch", LiveRate = 5.8, Replay = r };
+            MethodInfo tell = typeof(RecordingCoordinator).GetMethod("SetStatus", Inner);
+            Button replay = (Button)Field(panel, "replay");
+            Check(replay.Visibility != Visibility.Visible, "gösterecek bir şey yokken tekrar düğmesi yok");
+            tell.Invoke(c, new object[] { live(ReplayState.Can) });
+            LaidAgain(panel);
+            Check(replay.Visibility == Visibility.Visible && UnseenButton(panel, "Tekrar Göster") == replay, "sonra resmin üstünde: Tekrar Göster");
+            Wait(400);
+            ShootFloating(panel, "desk-replay");
+            Press(replay);
+            Check(c.Status.Replay == ReplayState.Can, "yayın yokken basmak bir şey bozmuyor");
+            tell.Invoke(c, new object[] { live(ReplayState.Runs) });
+            LaidAgain(panel);
+            Check(UnseenButton(panel, "Canlıya Dön") == replay, "tekrar sürerken: Canlıya Dön");
+            Wait(400);
+            ShootFloating(panel, "desk-replay-runs");
+        }
+
         static void DirectorOnDesk()
         {
             Console.WriteLine("Yönetmen: yayın masasında");
@@ -205,6 +226,7 @@ namespace Kadraj.App
             Check(stream.IsDirectorOff && Settings.Shared.LiveDirector, "kapatınca bu yayında dinleniyor, sonraki yayının ayarı duruyor");
             Press(b);
             Check(!stream.IsDirectorOff, "geri açılıyor");
+            ReplayOnDesk(c, panel);
             panel.Close();
             Programs.Sign = key => MadeUpSign(key[key.Length - 1] - '0');
             stream.Shield = new ShieldRules(new[] { "made-up-5" });

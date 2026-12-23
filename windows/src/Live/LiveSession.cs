@@ -93,6 +93,12 @@ namespace Kadraj.Live
         public int Skipped { get; private set; }
         /// <summary>Chooses the look from moment to moment; the computer's sound and the microphone go to it as well. Null: the user's look stays.</summary>
         public LiveDirector Director { get; private set; }
+        /// <summary>The last seconds once more</summary>
+        public LiveReplay Replay { get; private set; }
+        /// <summary>What the user allows by now: whoever takes something back does not want to have it shown again.</summary>
+        int withdrawn;
+        string[] never;
+        bool readsTexts;
         /// <summary>Lets only through what the user has allowed; null: everything goes out.</summary>
         public StreamShield Shield { get; private set; }
 
@@ -134,11 +140,17 @@ namespace Kadraj.Live
                     if (o != null) o.AddAudio(data, first);
                 });
                 output = new LiveOutputs(targets, settings, audio.Configuration);
+                Replay = new LiveReplay(gpu, settings.Width, settings.Height, settings.Fps);
                 video = new VideoEncoder(gpu, new VideoSettings
                 {
                     Codec = VideoCodec.H264, Width = settings.Width, Height = settings.Height, Fps = settings.Fps,
                     BitRate = settings.VideoBitRate, Constant = true, KeyframeInterval = 2 * settings.Fps
-                }, output.AddVideo);
+                }, delegate(Packet p)
+                {
+                    output.AddVideo(p);
+                    Replay.Keep(p);
+                });
+                HasTakenBack();
                 renderer = new FrameRenderer(gpu);
                 canvas = gpu.CreateCanvas(settings.Width, settings.Height);
                 // One more than are needed, and one for each time a picture comes too early or too late
@@ -176,6 +188,25 @@ namespace Kadraj.Live
             using (Surface s = gpu.CreatePicture(pixels, width, height))
                 lock (gpu.Sync) FrameRenderer.ToNv12(gpu, s, p.LumaTarget, p.ChromaTarget);
             return p;
+        }
+
+        /// <summary>The user wants to have the last seconds shown once more, slowly; or, while that goes on, to be live again. Any thread.</summary>
+        /// <returns>False: there is nothing to show yet</returns>
+        public bool PressReplay()
+        {
+            return (clock == null || !clock.IsPaused) && output.State != LiveState.Failed && Replay.Press(StreamTime);
+        }
+
+        public bool CanReplay { get { return (clock == null || !clock.IsPaused) && output.State != LiveState.Failed && Replay.CanBegin(StreamTime); } }
+
+        bool HasTakenBack()
+        {
+            ShieldRules r = settings.Shield;
+            if (r == null || r.Withdrawn == withdrawn && r.Never == never && r.ReadsTexts == readsTexts) return false;
+            withdrawn = r.Withdrawn;
+            never = r.Never;
+            readsTexts = r.ReadsTexts;
+            return true;
         }
 
         /// <summary>What the microphone gives, for the character. On a thread of the sound.</summary>
@@ -278,6 +309,13 @@ namespace Kadraj.Live
                         Skipped++;
                         continue;
                     }
+                    if (HasTakenBack() || paused || away)
+                    {
+                        // With a delay the end of a pause is known before it is sent.
+                        long over = paused && delay > 0 ? Interlocked.Read(ref gone) : long.MinValue;
+                        Replay.Forget(now, over == long.MinValue ? now : now + over - moment);
+                    }
+                    Replay.Step(now);
                     if (paused)
                     {
                         renderer.Draw(pauseScene, pausePicture, null, 1, canvas);
@@ -296,7 +334,8 @@ namespace Kadraj.Live
                             voice.Give(now, Character.Hear);
                             Character.Advance(now / (double)Second, events, start, seconds - start);
                         }
-                        renderer.Draw(scene, away ? awayPicture : screenPicture, cameraPicture, Math.Min(seconds - start, scene.Project.Duration), canvas);
+                        if (!Replay.Covers(now)) renderer.Draw(scene, away ? awayPicture : screenPicture, cameraPicture, Math.Min(seconds - start, scene.Project.Duration), canvas);
+                        Replay.Draw(canvas, now);
                     }
                     lock (gpu.Sync) FrameRenderer.ToNv12(gpu, canvas, f.Luma, f.Chroma);
                     if (Drawn != null) Drawn(canvas, now, moment);
@@ -413,7 +452,7 @@ namespace Kadraj.Live
         {
             const long Latency = Second / 5;
             long sent = 0;
-            float[] buffer = new float[0];
+            float[] buffer = new float[0], computer = new float[0];
             try
             {
                 while (!stopping)
@@ -427,8 +466,13 @@ namespace Kadraj.Live
                         continue;
                     }
                     int frames = (int)Math.Min(due - sent, AudioEncoder.Rate);
-                    if (buffer.Length < frames * 2) buffer = new float[frames * 2];
-                    mixer.Read(sent, frames, buffer, StreamTime * AudioEncoder.Rate / Second);
+                    if (buffer.Length < frames * 2)
+                    {
+                        buffer = new float[frames * 2];
+                        computer = new float[frames * 2];
+                    }
+                    mixer.Read(sent, frames, buffer, StreamTime * AudioEncoder.Rate / Second, computer);
+                    Replay.Mix(buffer, computer, frames, sent);
                     if (delay > 0 && clock != null)
                     {
                         // What was said right before a pause goes the way of its pictures.
@@ -486,6 +530,7 @@ namespace Kadraj.Live
         {
             Finish();
             if (video != null) video.Dispose();
+            if (Replay != null) Replay.Dispose();
             if (audio != null) audio.Dispose();
             if (output != null) output.Dispose();
             if (renderer != null) renderer.Dispose();
@@ -568,7 +613,8 @@ namespace Kadraj.Live
         /// sample that is left out at once, which clicks.
         /// </summary>
         const int Near = AudioEncoder.Rate / 100, Spacing = AudioEncoder.Rate / 100;
-        readonly float[] ring = new float[Frames * 2];
+        /// <summary>The voice, and everything that the computer plays</summary>
+        readonly float[] ring = new float[Frames * 2], others = new float[Frames * 2];
         readonly object gate = new object();
         readonly Source computer = new Source(), microphone = new Source();
         /// <summary>By what they are called with, see Program.</summary>
@@ -628,6 +674,7 @@ namespace Kadraj.Live
         void Add(float[] samples, int frames, int channels, Source s, bool isHeard)
         {
             float loud = isHeard ? 1 : 0;
+            float[] ring = s == microphone ? this.ring : others;
             lock (gate)
             {
                 if (s.Loud < 0) s.Loud = loud;
@@ -692,7 +739,8 @@ namespace Kadraj.Live
         }
 
         /// <summary>Takes frames from "from" on, interleaved stereo, and clears them.</summary>
-        public void Read(long from, int frames, float[] target, long streamSample)
+        /// <param name="computer">Gets what the computer plays, and target only the voice; null: target gets both</param>
+        public void Read(long from, int frames, float[] target, long streamSample, float[] computer = null)
         {
             lock (gate)
             {
@@ -701,6 +749,17 @@ namespace Kadraj.Live
                 {
                     int slot = (int)((from + i) % Frames) * 2;
                     float l = ring[slot], r = ring[slot + 1];
+                    if (computer != null)
+                    {
+                        computer[2 * i] = others[slot];
+                        computer[2 * i + 1] = others[slot + 1];
+                    }
+                    else
+                    {
+                        l += others[slot];
+                        r += others[slot + 1];
+                    }
+                    others[slot] = others[slot + 1] = 0;
                     // Two loud sources must not wrap around.
                     target[2 * i] = l > 1 ? 1 : l < -1 ? -1 : l;
                     target[2 * i + 1] = r > 1 ? 1 : r < -1 ? -1 : r;

@@ -925,6 +925,11 @@
 "%@ açılamadı. PNG olarak kaydedip yeniden dene." = "%@ could not be opened. Save it as a PNG and try again.";
 "Bu resimlerde hiçbir şey görünmüyor." = "There is nothing to see in these pictures.";
 "Yönetmen" = "Director";
+"Tekrar" = "Replay";
+"Tekrar Göster" = "Show Replay";
+"Canlıya Dön" = "Back to Live";
+"Son 4 saniye izleyicine ağır çekimde bir kez daha gösterilir. Mikrofonun canlı kalır." = "Viewers see the last 4 seconds once more, in slow motion. Your microphone stays live.";
+"İzleyicin tekrarı görüyor. Basarsan hemen canlıya dönersin." = "Viewers are watching the replay. Press to go back to live at once.";
 "Yönetmen · %@" = "Director · %@";
 "Kadraj Yönetsin" = "Let Kadraj Direct";
 "Kaydın sesini dinler ve kameranın görünümlerini senin yerine yerleştirir" = "Listens to the recording and places the camera layouts for you";

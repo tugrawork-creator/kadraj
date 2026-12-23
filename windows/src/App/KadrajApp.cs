@@ -75,6 +75,7 @@ namespace Kadraj.App
                 hotKeys.RecordPressed += Record;
                 hotKeys.PausePressed += Coordinator.TogglePause;
                 hotKeys.MarkPressed += Coordinator.Mark;
+                hotKeys.ReplayPressed += Coordinator.ToggleReplay;
                 hotKeys.ShotPressed += ShotTaker.Shared.Press;
                 ShotTaker.Shared.Failed += delegate(string problem) { if (tray != null) tray.Tell(Text.Get("Ekran görüntüsü alınamadı"), problem); };
                 ShotTaker.Shared.Start();
@@ -540,7 +541,7 @@ namespace Kadraj.App
                 CloseQuestions(hidden);
                 foreach (Window w in hidden) w.Hide();
             }
-            if (hotKeys != null) hotKeys.ListenWhileRecording(Coordinator.Phase == RecordingPhase.Recording, !Coordinator.IsKeeping);
+            if (hotKeys != null) hotKeys.ListenWhileRecording(Coordinator.Phase == RecordingPhase.Recording, !Coordinator.IsKeeping, Coordinator.HasDesk);
             if (tray != null) tray.Update();
             if (tray != null && Coordinator.IsKeeping && !HotKeys.CanMark)
                 tray.Tell(Text.Get("Klip tuşu başka bir programda"), Text.Get("Klipleri görev çubuğundaki Kadraj simgesinin menüsünden kaydedebilirsin."));

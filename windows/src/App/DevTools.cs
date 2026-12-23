@@ -75,6 +75,7 @@ namespace Kadraj.App
                     case "--replay-test": return ReplayTest.Run(a[1]);
                     case "--reaction-test": return ReactionTest.Run();
                     case "--direct": return DirectorTest.Direct(a[1]);
+                    case "--live-replay": return LiveReplayTest.Run(a.Length > 1 ? a[1] : null);
                     case "--director-test": return DirectorTest.Run(a.Length > 1 ? a[1] : null);
                     case "--reactions": return ReactionTest.Listen(a[1], a.Length > 2 ? Number(a[2]) : 30);
                     case "--highlights": return HighlightTest.Show(a[1]);
@@ -174,6 +175,7 @@ namespace Kadraj.App
   Kadraj --reaction-test                                 bağırışı konuşmadan, masaya vurmaktan ve hoparlörden gelen oyundan ayırmayı sınar (görünmez, sessiz)
   Kadraj --ui-director <klasör>                           yönetmeni düzenleyicide, kayıt penceresinde ve yayın masasında sınar (görünmez)
   Kadraj --direct <proje-klasörü>                         yönetmenin bir kayıtta kamerayı ne zaman öne alacağını yazar (kayda dokunmaz)
+  Kadraj --live-replay [klasör]                           yayında son saniyelerin ağır çekim tekrarını sınar (görünmez, sessiz)
   Kadraj --director-test [rules|stream]                   yayının ne zaman kamerayı öne aldığını sınar (görünmez, sessiz)
   Kadraj --reactions <proje-klasörü> [klip-sn]           bir kayıtta sesin nerede yükseldiğini yazar
   Kadraj --highlight-test                                bir oyunun en iyi anlarını uydurma kayıtlarla ve uydurma bir oyunla sınar (görünmez, sessiz)

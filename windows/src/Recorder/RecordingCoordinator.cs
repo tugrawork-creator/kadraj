@@ -427,6 +427,21 @@ namespace Kadraj.Recorder
             return true;
         }
 
+        /// <summary>
+        /// Shows the viewers the last seconds once more; or, while that goes on, what happens now. A moment that is worth a replay is
+        /// worth finding again, so it is marked in the recording.
+        /// </summary>
+        public void ToggleReplay()
+        {
+            LiveSession live = HasDesk && session != null ? session.Live : null;
+            if (live == null) return;
+            bool runs = live.Replay.IsBusy;
+            if (!live.PressReplay()) return;
+            if (!runs && !session.IsKeeping && session.Mark()) Status.Marks = session.MarkCount;
+            Status.Replay = runs ? ReplayState.None : ReplayState.Runs;
+            SetStatus(Status);
+        }
+
         /// <summary>The user got loud, and it is over again. Any thread.</summary>
         void OnReacted(RecordingSession s, Reaction reaction)
         {

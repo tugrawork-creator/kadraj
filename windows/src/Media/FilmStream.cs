@@ -19,6 +19,8 @@ namespace Kadraj.Media
         const int EndOfFile = 38, NotThere = unchecked((int)0x80004001), Failed = unchecked((int)0x80004005);
 
         readonly FileStream file;
+        /// <summary>Instead of a file: the whole film</summary>
+        readonly byte[] bytes;
         readonly SafeFileHandle handle;
         readonly List<KeyValuePair<long, byte[]>> changes;
         readonly long length;
@@ -33,18 +35,26 @@ namespace Kadraj.Media
             length = file.Length;
         }
 
+        FilmStream(byte[] film, List<KeyValuePair<long, byte[]>> changes)
+        {
+            this.changes = changes;
+            bytes = film;
+            length = film.Length;
+        }
+
         /// <summary>Opens any film or sound file. Returns what Windows says about it.</summary>
         /// <param name="stream">Has to be disposed after the reader; null = there is none</param>
-        public static int Open(string path, Mp4Info info, IMFAttributes attributes, out IMFSourceReader reader, out FilmStream stream)
+        /// <param name="film">Instead of the path: the film itself</param>
+        public static int Open(string path, Mp4Info info, IMFAttributes attributes, out IMFSourceReader reader, out FilmStream stream, byte[] film = null)
         {
             stream = null;
-            if (info.Changes.Count == 0) return MF.MFCreateSourceReaderFromURL(path, attributes, out reader);
+            if (film == null && info.Changes.Count == 0) return MF.MFCreateSourceReaderFromURL(path, attributes, out reader);
             reader = null;
             object bytes = null;
             int result;
             try
             {
-                stream = new FilmStream(path, info.Changes);
+                stream = film != null ? new FilmStream(film, info.Changes) : new FilmStream(path, info.Changes);
                 result = MF.MFCreateMFByteStreamOnStream(stream, out bytes);
                 if (result >= 0)
                 {
@@ -75,7 +85,7 @@ namespace Kadraj.Media
             lock (changes)
             {
                 isClosed = true;
-                file.Dispose();
+                if (file != null) file.Dispose();
             }
         }
 
@@ -87,7 +97,12 @@ namespace Kadraj.Media
             lock (changes)
             {
                 if (isClosed) return Failed;
-                if (place < length && count > 0)
+                if (bytes != null)
+                {
+                    done = (int)Math.Max(0, Math.Min(count, length - place));
+                    if (done > 0) Marshal.Copy(bytes, (int)place, to, done);
+                }
+                else if (place < length && count > 0)
                 {
                     NativeOverlapped at = new NativeOverlapped();
                     at.OffsetLow = (int)place;

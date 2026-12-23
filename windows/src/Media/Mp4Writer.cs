@@ -67,7 +67,8 @@ namespace Kadraj.Media
             internal uint Scale { get { return IsVideo ? VideoScale : (uint)SampleRate; } }
         }
 
-        readonly FileStream file, index;
+        readonly Stream file;
+        readonly FileStream index;
         readonly string indexPath;
         /// <summary>Writes into both of them while a recording is running; null = whoever calls does that.</summary>
         readonly DiskQueue queue;
@@ -85,6 +86,34 @@ namespace Kadraj.Media
         Mp4Writer(string path, long reserve, bool recoverable, bool live)
         {
             file = new FileStream(path, FileMode.Create, FileAccess.ReadWrite, FileShare.Read, 1 << 16);
+            dataStart = dataEnd = Begin(reserve, out reserved);
+            if (!recoverable) return;
+            indexPath = IndexPath(path);
+            index = new FileStream(indexPath, FileMode.Create, FileAccess.Write, FileShare.Read, 1 << 14);
+            WriteToIndex(Entry(delegate(BinaryWriter w)
+            {
+                w.Write(IndexMark);
+                w.Write(dataStart);
+            }));
+            if (live) queue = new DiskQueue(delegate(byte[] data, int length) { file.Write(data, 0, length); }, WriteToIndex);
+        }
+
+        Mp4Writer(MemoryStream film)
+        {
+            file = film;
+            dataStart = dataEnd = Begin(0, out reserved);
+        }
+
+        /// <summary>Without any file. What is in the stream is a whole film after Finish.</summary>
+        public static Mp4Writer InMemory(MemoryStream film)
+        {
+            return new Mp4Writer(film);
+        }
+
+        /// <summary>Returns where the first chunk goes.</summary>
+        long Begin(long reserve, out long reserved)
+        {
+            reserved = 0;
             Box head = new Box();
             head.Start("ftyp").Text("isom").UInt(0x200).Text("isomiso2mp41").End();
             if (reserve > 0)
@@ -96,16 +125,14 @@ namespace Kadraj.Media
             head.UInt(1).Text("mdat").Long(16);
             byte[] bytes = head.ToArray();
             file.Write(bytes, 0, bytes.Length);
-            dataStart = dataEnd = file.Position;
-            if (!recoverable) return;
-            indexPath = IndexPath(path);
-            index = new FileStream(indexPath, FileMode.Create, FileAccess.Write, FileShare.Read, 1 << 14);
-            WriteToIndex(Entry(delegate(BinaryWriter w)
-            {
-                w.Write(IndexMark);
-                w.Write(dataStart);
-            }));
-            if (live) queue = new DiskQueue(delegate(byte[] data, int length) { file.Write(data, 0, length); }, WriteToIndex);
+            return file.Position;
+        }
+
+        /// <summary>Past the caches of Windows</summary>
+        static void Settle(Stream s)
+        {
+            FileStream f = s as FileStream;
+            if (f != null) f.Flush(true);
         }
 
         /// <summary>For recordings: can be recovered if it never gets finished.</summary>
@@ -256,7 +283,7 @@ namespace Kadraj.Media
             {
                 lastFlush = DateTime.UtcNow;
                 safeEnd = file.Position;
-                file.Flush(true);
+                Settle(file);
                 index.Flush(true);
             }
             Interlocked.Increment(ref progress);
@@ -270,7 +297,7 @@ namespace Kadraj.Media
             foreach (Track t in tracks) WriteChunk(t);
             if (queue != null) queue.Close();
             WriteContents(file, tracks, dataStart, dataEnd, reserved, duration);
-            file.Flush(true);
+            Settle(file);
             finished = true;
             Dispose();
             if (indexPath != null) File.Delete(indexPath);
@@ -307,7 +334,7 @@ namespace Kadraj.Media
             catch (IOException) { }
         }
 
-        static void WriteContents(FileStream file, List<Track> all, long dataStart, long dataEnd, long reserved, double duration)
+        static void WriteContents(Stream file, List<Track> all, long dataStart, long dataEnd, long reserved, double duration)
         {
             List<Track> tracks = all.FindAll(delegate(Track t) { return t.Times.Count > 0; });
             byte[] moov = Contents(tracks, duration);
