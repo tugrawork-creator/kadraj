@@ -92,6 +92,22 @@ namespace Kadraj.App
                 Check(isHidden == !isSeen && !IsHidden(hidden, 2.98, 0.8, 0.8) && !IsHidden(hidden, 3.4, 0.8, 0.8) && IsHidden(hidden, 3.1, 0.2, 0.12) && IsHidden(hidden, 4, 0.2, 0.12),
                     isSeen ? "duraklatılırken görülen yerde yalnızca özel olan kapalı" : "duraklatmadan önce kimsenin görmediği an kayıtta tümüyle kapalı");
             }
+
+            // The screen is as before again while the recording still stands. The film shows its last picture until the next one is due.
+            ShieldNotes back = new ShieldNotes { AreTextsRead = true };
+            for (int i = 0; i <= 75; i++) back.AddTexts(at(0.04 * i + 0.01), at(0.04 * i), at(0.04 * i), places, new List<Area>(), null);
+            back.AddTexts(at(3.95), at(3.6), at(3.17), places, new List<Area>(), Unseen.Resting);
+            back.AddWindows(RecordingClock.Now, 0, 0, new List<Area>());
+            List<HiddenPlace> late = back.Of(position);
+            Check(IsHidden(late, 3.19, 0.8, 0.8) && IsHidden(late, 3.235, 0.8, 0.8) && !IsHidden(late, 3.3, 0.8, 0.8), "sonra da, film o resmi göstermeyi bırakana kadar");
+
+            // The same if somebody has seen it, and private texts are not looked for any more when it goes on.
+            back = new ShieldNotes { AreTextsRead = true };
+            for (int i = 0; i <= 80; i++) back.AddTexts(at(0.04 * i + 0.01), at(0.04 * i), at(0.04 * i), places, new List<Area>(), null);
+            back.AreTextsRead = false;
+            back.AddWindows(RecordingClock.Now, 0, 0, new List<Area>());
+            late = back.Of(position);
+            Check(IsHidden(late, 3.235, 0.2, 0.12) && !IsHidden(late, 3.3, 0.2, 0.12) && !IsHidden(late, 3.235, 0.8, 0.8), "görülmüş olan da o zamana kadar kapalı");
         }
 
         /// <summary>Windows that come, go and are moved. The rule is that of the stream: from a moment before until they have faded away.</summary>
