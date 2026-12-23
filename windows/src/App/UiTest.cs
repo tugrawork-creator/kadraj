@@ -479,8 +479,13 @@ namespace Kadraj.App
             Shoot(bar, "bar-question", 2);
             Press(Button(bar, "Vazgeç"));
             Wait(2600);
+            // A computer that has something else to do right then
+            Action busy = delegate { if (Coordinator.Phase == RecordingPhase.Finishing) System.Threading.Thread.Sleep(700); };
+            Coordinator.PhaseChanged += busy;
+            double pressed = ((RecordingSession)Field(Coordinator, "session")).Clock.Length / (double)RecordingClock.Second;
             Press(Button(bar, "Durdur"));
             Reaches(RecordingPhase.Idle);
+            Coordinator.PhaseChanged -= busy;
             Wait(1200);
             Check(store.Projects.Count == before + 1, "kayıt kütüphanede");
             Check(Open<ControlBarWindow>() == null && Open<CameraBubbleWindow>() == null && Open<CountdownWindow>() == null, "kayıt pencereleri kapandı");
@@ -493,6 +498,7 @@ namespace Kadraj.App
             {
                 Project p = store.Projects[0];
                 Check(p.HasCameraVideo && p.Duration > 4 && p.Duration < 7, "süre " + p.Duration.ToString("0.00"));
+                Check(p.Duration - pressed < 0.5, "film, Durdur'a basılınca bitiyor: " + (p.Duration - pressed).ToString("0.00") + " sn sonra");
             }
             if (editor != null) Edit(editor, i => answer = i, questions);
             Check(store.Projects.Count == before, "kayıt silindi");
