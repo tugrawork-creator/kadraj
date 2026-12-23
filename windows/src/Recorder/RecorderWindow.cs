@@ -694,9 +694,11 @@ namespace Kadraj.Recorder
         static bool IsDenied(string device)
         {
             const string store = @"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\";
+            // There is one switch for all programs from elsewhere, and one for each from the Store.
+            string mine = "\\" + (StorePackage.Family ?? "NonPackaged");
             try
             {
-                return Says(Registry.LocalMachine, store + device) || Says(Registry.CurrentUser, store + device) || Says(Registry.CurrentUser, store + device + @"\NonPackaged");
+                return Says(Registry.LocalMachine, store + device) || Says(Registry.CurrentUser, store + device) || Says(Registry.CurrentUser, store + device + mine);
             }
             catch (System.Security.SecurityException)
             {

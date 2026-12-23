@@ -18,6 +18,7 @@ namespace Kadraj.App
     /// Kadraj is one file that runs from anywhere. Whoever wants has it in the start menu and in Windows' list of apps: the
     /// file copies itself to the programs of this user, which takes no administrator. A newer Kadraj that is opened offers
     /// to take the place of the installed one, and that is all there is to an update.
+    /// The Kadraj of the Microsoft Store does none of this, see StorePackage.
     /// </summary>
     static class Setup
     {
@@ -36,15 +37,18 @@ namespace Kadraj.App
 
         public static string OwnFile { get { return typeof(Setup).Assembly.Location; } }
 
+        /// <summary>What other programs start, today and after the next update.</summary>
+        public static string FileForOthers { get { return StorePackage.IsOurs && File.Exists(StorePackage.AliasFile) ? StorePackage.AliasFile : OwnFile; } }
+
         /// <summary>This is the installed one.</summary>
-        public static bool IsInstalled { get { return string.Equals(Path.GetFullPath(OwnFile), Path.GetFullPath(InstalledFile), StringComparison.OrdinalIgnoreCase); } }
+        public static bool IsInstalled { get { return StorePackage.IsOurs || string.Equals(Path.GetFullPath(OwnFile), Path.GetFullPath(InstalledFile), StringComparison.OrdinalIgnoreCase); } }
 
         // ------------------------------------------------------------------ Questions
 
         /// <summary>Whether there is something to clear up before Kadraj opens.</summary>
         public static bool IsDue
         {
-            get { return !IsInstalled && (File.Exists(InstalledFile) || !Settings.Shared.UsedWithoutSetup && !KadrajApp.IsRunning); }
+            get { return !StorePackage.IsOurs && !IsInstalled && (File.Exists(InstalledFile) || !Settings.Shared.UsedWithoutSetup && !KadrajApp.IsRunning); }
         }
 
         /// <summary>When Kadraj is started from anywhere else. True = the installed one is open now, and this one has nothing left to do.</summary>
@@ -287,7 +291,8 @@ namespace Kadraj.App
         /// <summary>Started by Windows, from the list of apps.</summary>
         public static int Uninstall()
         {
-            if (Present(null, Text.Get("Kadraj kaldırılsın mı?"), delegate { return Welcome.ToRemove(ProjectStore.Shared.Root); }, new[] { Text.Get("Kadraj'ı Kaldır"), Text.Get("Vazgeç") }, 1, 0) != 0) return 1;
+            if (StorePackage.IsOurs) return 1;          // Windows does it, and does not call this
+            if (Present(null, Text.Get("Kadraj kaldırılsın mı?"), delegate { return Welcome.ToRemove(ProjectStore.Shared.Root, IsInStoreToo); }, new[] { Text.Get("Kadraj'ı Kaldır"), Text.Get("Vazgeç") }, 1, 0) != 0) return 1;
             if (!CloseRunning()) return 1;
             string problem = Clear();
             if (problem == null) return 0;
@@ -295,15 +300,25 @@ namespace Kadraj.App
             return 1;
         }
 
-        /// <summary>Takes away what Install() made, the settings, the key for wiro.ai and the stream keys. Saved styles stay: somebody made them. Null, or what went wrong.</summary>
+        /// <summary>Kadraj is there from the Store as well. It uses the same settings and keys.</summary>
+        public static bool IsInStoreToo { get { return File.Exists(Path.Combine(LocalFolder, StorePackage.Alias)); } }
+
+        /// <summary>
+        /// Takes away what Install() made, the settings, the key for wiro.ai and the stream keys, unless another Kadraj still needs
+        /// those. Saved styles stay: somebody made them. Null, or what went wrong.
+        /// </summary>
         public static string Clear()
         {
             try
             {
-                Speech.WiroKey.Delete();
-                foreach (string service in Kadraj.Live.LiveServices.All) Kadraj.Live.LiveServices.ForgetKey(service);
+                bool isNeeded = IsInStoreToo;
+                if (!isNeeded)
+                {
+                    Speech.WiroKey.Delete();
+                    foreach (string service in Kadraj.Live.LiveServices.All) Kadraj.Live.LiveServices.ForgetKey(service);
+                }
                 Environment.CurrentDirectory = Path.GetTempPath();          // a folder that somebody is in cannot be deleted
-                foreach (string file in new[] { ShortcutFile, Settings.FileName, CrashLog.FileName }) Patiently(delegate { if (File.Exists(file)) File.Delete(file); });
+                foreach (string file in isNeeded ? new[] { ShortcutFile } : new[] { ShortcutFile, Settings.FileName, CrashLog.FileName }) Patiently(delegate { if (File.Exists(file)) File.Delete(file); });
                 Patiently(delegate { Remove(InstalledFile); });
                 Registry.CurrentUser.DeleteSubKeyTree(RegistryPath, false);     // not before, for one may have to try again from there
                 foreach (string file in new[] { InstalledFile, Settings.FileName, CrashLog.FileName }) RemoveIfEmpty(Path.GetDirectoryName(Path.GetFullPath(file)));
