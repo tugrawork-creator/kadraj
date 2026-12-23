@@ -1,8 +1,9 @@
 /* kadraj.space: all pages, Turkish and English */
 document.documentElement.classList.add('js'); // without this file nothing waits to be revealed
-/* The visitor's system decides which download comes first. On phones both are offered. */
+/* The visitor's system decides which download comes first. A phone can send the page to the computer, see below. */
 const os = /Windows NT/.test(navigator.userAgent) ? 'win' : /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints < 2 ? 'mac' : ''; // an iPad calls itself a Mac
-if (os) document.documentElement.dataset.os = os;
+const phone = !os && /Android|iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent);
+if (os || phone) document.documentElement.dataset.os = os || 'phone';
 
 addEventListener('DOMContentLoaded', () => {
   const $ = id => document.getElementById(id);
@@ -129,12 +130,52 @@ addEventListener('DOMContentLoaded', () => {
     addEventListener('keydown', e => { if (e.code === 'KeyM' && e.altKey && (e.ctrlKey || e.metaKey) && !e.repeat) { e.preventDefault(); snap(); } }); // the real shortcut works here, too
   }
 
+  /* ---- presses are counted like visits, without anything about who it was: see the privacy page ---- */
+  const count = (name, data) => window.va?.('event', { name, data });
+
   /* ---- the button in the menu ---- */
   const download = os && document.querySelector('.get.' + os);
   if (download && $('get')) { $('get').href = download.href; $('get').download = ''; }
 
-  /* ---- after the click on a download: how to get past the warning of the first start ---- */
+  /* ---- on a phone: the address goes to the computer, the files wait behind a second button ---- */
   const turkish = document.documentElement.lang === 'tr';
+  if (phone) {
+    const [send, copied, anyway, bar] = turkish ? ['Bilgisayarıma gönder', 'Bağlantı kopyalandı', 'Dosyayı yine de indir', 'Gönder'] : ['Send to my computer', 'Link copied', 'Download it here anyway', 'Send'];
+    const address = location.origin + location.pathname;
+    const give = async button => {
+      count('Send to computer');
+      try {
+        if (navigator.share) await navigator.share({ title: document.title, url: address });
+        else {
+          await navigator.clipboard.writeText(address);
+          const before = button.textContent;
+          button.textContent = copied;
+          setTimeout(() => { button.textContent = before; }, 2400);
+        }
+      } catch { /* closed again, or not allowed */ }
+    };
+    document.querySelectorAll('.cta').forEach(box => {
+      if (!box.querySelector('.get')) return;
+      const first = document.createElement('button'), second = document.createElement('button');
+      first.type = second.type = 'button';
+      first.className = 'btn get send';
+      first.textContent = send;
+      first.addEventListener('click', () => give(first));
+      second.className = 'anyway';
+      second.textContent = anyway;
+      second.addEventListener('click', () => { delete document.documentElement.dataset.os; document.querySelectorAll('.anyway').forEach(b => b.remove()); });
+      box.prepend(first);
+      box.append(second);
+    });
+    if ($('get')) {
+      $('get').textContent = bar;
+      $('get').setAttribute('aria-label', send);
+      $('get').setAttribute('role', 'button');
+      $('get').addEventListener('click', e => { e.preventDefault(); give($('get')); });
+    }
+  }
+
+  /* ---- after the click on a download: how to get past the warning of the first start ---- */
   const firstStart = turkish ? {
     mac: ['Kadraj iniyor. İlk açılış üç adım:', [
       'Zip\'i aç, Kadraj\'ı Uygulamalar klasörüne taşı ve aç.',
@@ -173,7 +214,9 @@ addEventListener('DOMContentLoaded', () => {
     box.showModal();
   };
   document.querySelectorAll('a[href*="/releases/latest/download/Kadraj-"]').forEach(a => a.addEventListener('click', e => {
-    if (!e.ctrlKey && !e.metaKey && !e.shiftKey) setTimeout(tell, 400, a.href.includes('-macos-') ? 'mac' : 'win'); // the download itself comes first
+    const system = a.href.includes('-macos-') ? 'mac' : 'win';
+    count('Download', { system });
+    if (!e.ctrlKey && !e.metaKey && !e.shiftKey) setTimeout(tell, 400, system); // the download itself comes first
   }));
 
   /* ---- how to install: one system at a time ---- */

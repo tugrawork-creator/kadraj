@@ -31,6 +31,7 @@ OWN = "https://tugravci.com"
 SET = "/assets/set/"  # the pictures and films of the toy film set
 CLOCK = "T09:00:00+03:00"  # pages carry a day, search engines want a time
 RELEASED = "2026-12-21"  # the day on which the pages got the version in Info.plist: the home and product pages
+HOMES = "2026-12-23"  # the day on which the two home pages, written by hand, changed last
 
 MONTHS = {
     "tr": "Ocak Şubat Mart Nisan Mayıs Haziran Temmuz Ağustos Eylül Ekim Kasım Aralık".split(),
@@ -626,7 +627,7 @@ def feed(lang, pages):
 
 def sitemap(pages):
     """The home pages change with a release and with a new guide on them."""
-    latest = lambda lang: max([RELEASED] + [p.date for p in pages if p.lang == lang and p.kind == "guide"])
+    latest = lambda lang: max([RELEASED, HOMES] + [p.date for p in pages if p.lang == lang and p.kind == "guide"])
     days = {"/": latest("tr"), "/en": latest("en"), **{p.path: p.changed for p in pages}}
     rows = "".join(f"  <url><loc>{SITE}{a}</loc><lastmod>{d}{CLOCK}</lastmod></url>\n" for a, d in days.items())
     return f'<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n{rows}</urlset>\n'

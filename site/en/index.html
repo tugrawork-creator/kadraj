@@ -169,7 +169,7 @@
     </div>
     <h1><small>Free, open-source screen recorder for Mac and Windows</small> <b>Record your screen. Let Claude edit.</b></h1>
     <div>
-      <p class="lead">Kadraj records your screen, camera and sound together. Say what you want, and your own Claude cuts, zooms and places the camera.</p>
+      <p class="lead">Record your screen or your game with your camera and sound. Say what you want, and your own Claude edits it. On Windows, Kadraj can stream while it records.</p>
       <div class="cta">
         <a class="btn get mac" href="https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-macos-arm64.zip" download>Download for Mac</a>
         <a class="btn get win" href="https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-windows-x64.zip" download>Download for Windows</a>
@@ -190,6 +190,7 @@
     <li><i></i><span><b>1.4 MB</b>On Windows; 3.7 MB on a Mac</span></li>
     <li><i></i><span><b>4K, 60 fps</b>If your recording is that large</span></li>
   </ul>
+  <ul class="ways"><li><a href="/en/gamers">Game clips</a></li><li><a href="/en/windows#streaming">Live streaming</a></li><li><a href="/en/horizontal-video-to-vertical">Vertical video</a></li><li><a href="/en/edit-videos-with-claude">Editing with Claude</a></li><li><a href="/en/features">All features</a></li></ul>
 </section>
 
 <section class="wrap" id="features">
@@ -240,33 +241,7 @@
 
 <section class="wrap" aria-label="What you can do with Kadraj">
   <div class="stack">
-  <article class="card blue" style="--i:0">
-    <div class="words">
-      <p class="pill">Record</p>
-      <h3>Screen, camera, microphone. <em>All at once.</em></h3>
-      <p>Take a whole screen, a single window or just your camera, with the computer’s sound. Each part is kept separately, so you can adjust them one by one later.</p>
-      <a class="btn" href="/en/features">All features</a>
-    </div>
-    <div class="scene" data-loop>
-      <picture><source type="image/avif" srcset="/assets/set/kayit.avif"><img src="/assets/set/kayit.webp" width="1080" height="900" loading="lazy" alt="A toy screen: the cursor clicks a button, the camera on top looks at it, and a microphone stands beside it"></picture>
-      <video width="1080" height="900" muted loop playsinline preload="none" aria-hidden="true"><source src="/assets/set/kayit-av1.mp4" type='video/mp4; codecs="av01.0.05M.08"'><source src="/assets/set/kayit.mp4" type='video/mp4; codecs="avc1.640028"'></video>
-      <button class="pp" type="button" hidden data-play="Play the animation" data-pause="Pause the animation"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="pause" d="M6.6 4.5h3.2v15H6.6zM14.2 4.5h3.2v15h-3.2z"/><path class="play" d="M7.2 4.2 19.6 12 7.2 19.8z"/></svg></button>
-    </div>
-  </article>
-  <article class="card orange" style="--i:1">
-    <div class="words">
-      <p class="pill">Edit</p>
-      <h3>Delete the sentence, <em>cut the video.</em></h3>
-      <p>What you say is written down, and a sentence you take out of the text leaves the video. Kadraj finds filler words and long pauses, and the same text becomes your subtitles.</p>
-      <a class="btn" href="/en/features#text">Editing by text</a>
-    </div>
-    <div class="scene" data-loop>
-      <picture><source type="image/avif" srcset="/assets/set/claude.avif"><img src="/assets/set/claude.webp" width="1080" height="900" loading="lazy" alt="Toy scissors cut a film strip, the piece they cut off slides to the right, and a speech bubble stands next to them"></picture>
-      <video width="1080" height="900" muted loop playsinline preload="none" aria-hidden="true"><source src="/assets/set/claude-av1.mp4" type='video/mp4; codecs="av01.0.05M.08"'><source src="/assets/set/claude.mp4" type='video/mp4; codecs="avc1.640028"'></video>
-      <button class="pp" type="button" hidden data-play="Play the animation" data-pause="Pause the animation"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="pause" d="M6.6 4.5h3.2v15H6.6zM14.2 4.5h3.2v15h-3.2z"/><path class="play" d="M7.2 4.2 19.6 12 7.2 19.8z"/></svg></button>
-    </div>
-  </article>
-  <article class="card violet" style="--i:2">
+  <article class="card violet" style="--i:0">
     <div class="words">
       <p class="pill">For gamers</p>
       <h3>What just happened <em>is now a clip.</em></h3>
@@ -279,7 +254,19 @@
       <button class="pp" type="button" hidden data-play="Play the animation" data-pause="Pause the animation"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="pause" d="M6.6 4.5h3.2v15H6.6zM14.2 4.5h3.2v15h-3.2z"/><path class="play" d="M7.2 4.2 19.6 12 7.2 19.8z"/></svg></button>
     </div>
   </article>
-  <article class="card mint" style="--i:3">
+  <article class="card rose" style="--i:1">
+    <div class="words">
+      <p class="pill">Live stream</p>
+      <h3>Record it <em>and be live.</em></h3>
+      <p>On Windows, stream to Twitch, YouTube, Kick or an RTMP address of your own. There are no scenes to build: viewers see the look of your recording. If the stream drops, the recording goes on.</p>
+      <a class="btn" href="/en/windows#streaming">How to go live</a>
+    </div>
+    <div class="real">
+      <img class="bar-live" src="/assets/live-bar-en.webp" width="1100" height="133" loading="lazy" alt="Kadraj’s control bar: 12:34, a red LIVE sign, 5.8 Mb/s, the microphone level, then the buttons Mark, Pause, Stop and Delete">
+      <img class="win-live" src="/assets/recorder-live-en.webp" width="1600" height="954" loading="lazy" alt="Kadraj’s New Recording window: Game is selected at the top, with a preview of a drawn game in the middle. On the right, Live Stream is switched on, and it says Twitch, key saved. At the bottom the cards Character, Microphone and Computer Sound, and on the right the round red button Start Recording and Stream">
+    </div>
+  </article>
+  <article class="card mint" style="--i:2">
     <div class="words">
       <p class="pill">Vertical video</p>
       <h3>Your face on top, <em>the game below.</em></h3>
@@ -289,6 +276,32 @@
     <div class="scene" data-loop>
       <picture><source type="image/avif" srcset="/assets/set/dikey.avif"><img src="/assets/set/dikey.webp" width="1080" height="900" loading="lazy" alt="A toy phone turns from lying to standing; the face in its corner moves to the top and grows, the game stays below"></picture>
       <video width="1080" height="900" muted loop playsinline preload="none" aria-hidden="true"><source src="/assets/set/dikey-av1.mp4" type='video/mp4; codecs="av01.0.05M.08"'><source src="/assets/set/dikey.mp4" type='video/mp4; codecs="avc1.640028"'></video>
+      <button class="pp" type="button" hidden data-play="Play the animation" data-pause="Pause the animation"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="pause" d="M6.6 4.5h3.2v15H6.6zM14.2 4.5h3.2v15h-3.2z"/><path class="play" d="M7.2 4.2 19.6 12 7.2 19.8z"/></svg></button>
+    </div>
+  </article>
+  <article class="card blue" style="--i:3">
+    <div class="words">
+      <p class="pill">Record</p>
+      <h3>Screen, camera, microphone. <em>All at once.</em></h3>
+      <p>Take a whole screen, a single window or just your camera, with the computer’s sound. Each part is kept separately, so you can adjust them one by one later.</p>
+      <a class="btn" href="/en/features">All features</a>
+    </div>
+    <div class="scene" data-loop>
+      <picture><source type="image/avif" srcset="/assets/set/kayit.avif"><img src="/assets/set/kayit.webp" width="1080" height="900" loading="lazy" alt="A toy screen: the cursor clicks a button, the camera on top looks at it, and a microphone stands beside it"></picture>
+      <video width="1080" height="900" muted loop playsinline preload="none" aria-hidden="true"><source src="/assets/set/kayit-av1.mp4" type='video/mp4; codecs="av01.0.05M.08"'><source src="/assets/set/kayit.mp4" type='video/mp4; codecs="avc1.640028"'></video>
+      <button class="pp" type="button" hidden data-play="Play the animation" data-pause="Pause the animation"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="pause" d="M6.6 4.5h3.2v15H6.6zM14.2 4.5h3.2v15h-3.2z"/><path class="play" d="M7.2 4.2 19.6 12 7.2 19.8z"/></svg></button>
+    </div>
+  </article>
+  <article class="card orange" style="--i:4">
+    <div class="words">
+      <p class="pill">Edit</p>
+      <h3>Delete the sentence, <em>cut the video.</em></h3>
+      <p>What you say is written down, and a sentence you take out of the text leaves the video. Kadraj finds filler words and long pauses, and the same text becomes your subtitles.</p>
+      <a class="btn" href="/en/features#text">Editing by text</a>
+    </div>
+    <div class="scene" data-loop>
+      <picture><source type="image/avif" srcset="/assets/set/claude.avif"><img src="/assets/set/claude.webp" width="1080" height="900" loading="lazy" alt="Toy scissors cut a film strip, the piece they cut off slides to the right, and a speech bubble stands next to them"></picture>
+      <video width="1080" height="900" muted loop playsinline preload="none" aria-hidden="true"><source src="/assets/set/claude-av1.mp4" type='video/mp4; codecs="av01.0.05M.08"'><source src="/assets/set/claude.mp4" type='video/mp4; codecs="avc1.640028"'></video>
       <button class="pp" type="button" hidden data-play="Play the animation" data-pause="Pause the animation"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="pause" d="M6.6 4.5h3.2v15H6.6zM14.2 4.5h3.2v15h-3.2z"/><path class="play" d="M7.2 4.2 19.6 12 7.2 19.8z"/></svg></button>
     </div>
   </article>
@@ -334,24 +347,9 @@
         <li><b>The app collects no data.</b> At most once a day it asks GitHub for a newer version, and you can turn that off.</li>
         <li><b>It runs on what your system brings along.</b> Swift and ScreenCaptureKit on the Mac, C# and Direct3D 11 on Windows. No third-party dependencies.</li>
         <li><b>MIT licensed.</b> Read it, change it, build your own.</li>
+        <li><b>Build it yourself.</b> No Xcode on a Mac, nothing to install on Windows; the commands are on GitHub.</li>
       </ul>
       <div class="cta"><a class="btn small" href="https://github.com/tugrawork-creator/kadraj">View on GitHub</a><a class="btn soft small" href="/en/privacy">What goes where?</a></div>
-    </div>
-    <div class="tile build">
-      <div>
-        <p class="kicker">Build it on a Mac, no Xcode needed</p>
-<pre><b>$ </b>git clone https://github.com/tugrawork-creator/kadraj.git
-<b>$ </b>cd kadraj
-<b>$ </b>./build.sh
-<b>$ </b>open build/Kadraj.app</pre>
-      </div>
-      <div>
-        <p class="kicker">Build it on Windows, nothing to install</p>
-<pre><b>&gt; </b>git clone https://github.com/tugrawork-creator/kadraj.git
-<b>&gt; </b>cd kadraj
-<b>&gt; </b>windows\build.cmd
-<b>&gt; </b>windows\build\Kadraj.exe</pre>
-      </div>
     </div>
   </div>
 </section>
