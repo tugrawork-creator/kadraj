@@ -603,6 +603,14 @@ pre code{padding:0!important;background:none;font-size:1em}
 .size output{grid-column:1/-1;display:grid;gap:4px;padding-top:18px;border-top:1px solid var(--hair)}
 .size output b{font-size:46px;line-height:1.1;letter-spacing:-.05em;font-weight:800}
 .size output span{color:var(--muted);font-size:15.5px}
+.shrink output{display:block;font-size:16px;color:var(--ink)}
+.shrink input[type=file]{padding:14px;border-style:dashed;cursor:pointer}
+.shrink progress{grid-column:1/-1;width:100%;height:10px;accent-color:var(--rec)}
+.shrink .btn{border:0;font:inherit;font-weight:650;cursor:pointer;justify-self:start}
+.shrink .btn:disabled{opacity:.4;cursor:default;transform:none;box-shadow:none}
+.shrink .result{grid-column:1/-1;display:grid;gap:16px}
+.shrink .result video{width:100%;max-height:60vh;border-radius:16px;background:#000}
+.shrink [hidden]{display:none}
 .posts{list-style:none}
 .article .posts{padding:0;display:grid;gap:10px}
 .article .posts li{margin:0}
