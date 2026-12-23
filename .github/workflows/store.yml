@@ -42,6 +42,10 @@ jobs:
           $version = $keys[[array]::IndexOf($keys.InnerText, "CFBundleShortVersionString") + 1].InnerText
           windows\store.ps1 $version -Test
           windows\store.ps1 $version -Exe windows\build\Kadraj.exe -Test -Later
+          # And as it goes to the Store, for somebody who does not exist. Nobody can install that one: it is not signed.
+          Set-Content windows\store\identity.txt "Example.Kadraj", "CN=00000000-0000-0000-0000-000000000000", "Example"
+          windows\store.ps1 $version -Exe windows\build\Kadraj.exe
+          Get-Item dist\*-store.msix | ForEach-Object { "{0}: {1:N2} MB" -f $_.Name, ($_.Length / 1MB) }
 
       # GitHub's machines forbid it to everybody. On a PC it is allowed.
       - name: Allow to record without a frame
