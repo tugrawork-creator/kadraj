@@ -19,15 +19,15 @@
 <meta property="og:url" content="https://kadraj.space/">
 <meta property="og:title" content="Kadraj: Mac ve Windows için ücretsiz ekran kaydı programı">
 <meta property="og:description" content="Ekranını kaydet, kurguyu Claude'a bırak. Ücretsiz ve açık kaynak.">
-<meta property="og:image" content="https://kadraj.space/assets/og.jpg">
+<meta property="og:image" content="https://kadraj.space/assets/og-tr.jpg">
 <meta property="og:image:type" content="image/jpeg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Bir dizi oyuncak: kamerası olan bir ekran, mikrofon, film şeridini kesen makas, konuşma balonu, oyun kolu ve telefon. Altında “Ekranını kaydet, kurguyu Claude'a bırak.” yazısı, Kadraj'ın ikonu ve geliştiricisi Tuğra Avcı'nın fotoğrafı.">
+<meta property="og:image:alt" content="Gün batımında dağlar. Solda “Sen oyna, Kadraj çeksin.” yazısı, Kadraj'ın ikonu ve geliştiricisi Tuğra Avcı'nın fotoğrafı, sağda kulaklıklı bir tilki.">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:image" content="https://kadraj.space/assets/og.jpg">
+<meta name="twitter:image" content="https://kadraj.space/assets/og-tr.jpg">
 <meta name="twitter:creator" content="@growthtugra">
-<meta name="theme-color" content="#f7f4ef">
+<meta name="theme-color" content="#12143a">
 <link rel="icon" href="/favicon.ico" sizes="48x48">
 <link rel="icon" type="image/png" sizes="120x120" href="/favicon-120.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -35,6 +35,7 @@
 <link rel="preload" href="/assets/fonts/manrope-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/site.css">
 <script src="/assets/site.js"></script>
+<script defer src="/assets/game.js"></script>
 <!-- Vercel Web Analytics: counts page views, sets no cookies -->
 <script>window.va=window.va||function(){(window.vaq=window.vaq||[]).push(arguments)};</script>
 <script defer src="/_vercel/insights/script.js"></script>
@@ -128,11 +129,11 @@
   <a class="brand" href="#top"><img src="/assets/icon-48.webp" width="30" height="30" alt="">Kadraj</a>
   <div class="links" id="links">
     <details class="drop"><summary>Ürün</summary><div class="panel">
-      <a href="/ozellikler#kayit"><img src="/assets/set/kayit-small.webp" width="54" height="54" loading="lazy" alt=""><b>Kayıt</b><span>Ekran, kamera, mikrofon, sistem sesi</span></a>
-      <a href="/claude-ile-video-duzenleme"><img src="/assets/set/claude-small.webp" width="54" height="54" loading="lazy" alt=""><b>Claude ile kurgu</b><span>Yaz, kendi Claude'un kurgulasın</span></a>
-      <a href="/oyuncular"><img src="/assets/set/oyun-small.webp" width="54" height="54" loading="lazy" alt=""><b>Oyun klipleri</b><span>Az önce olan, tek tuşla klip</span></a>
-      <a href="/yayincilar"><img src="/assets/set/yayin-small.webp" width="54" height="54" loading="lazy" alt=""><b>Canlı yayın</b><span>Ne görüneceğini sen seç</span></a>
-      <a href="/ozellikler#dikey"><img src="/assets/set/dikey-small.webp" width="54" height="54" loading="lazy" alt=""><b>Dikey video</b><span>Shorts, Reels ve TikTok için</span></a>
+      <a href="/ozellikler#kayit"><i><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.4"/><circle cx="12" cy="12" r="3.4" fill="currentColor"/></svg></i><b>Kayıt</b><span>Ekran, kamera, mikrofon, sistem sesi</span></a>
+      <a href="/claude-ile-video-duzenleme"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6.5h14M5 11.5h9M5 16.5h6"/><path d="m18 12.5.9 2.6 2.6.9-2.6.9-.9 2.6-.9-2.6-2.6-.9 2.6-.9z"/></svg></i><b>Claude ile kurgu</b><span>Yaz, kendi Claude'un kurgulasın</span></a>
+      <a href="/oyuncular"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.6 7.5h8.8a4.6 4.6 0 0 1 4.6 4.9l-.3 3a2.6 2.6 0 0 1-4.7 1.2l-1-1.4H9l-1 1.4a2.6 2.6 0 0 1-4.7-1.2l-.3-3a4.6 4.6 0 0 1 4.6-4.9zM8.3 10v3M6.8 11.5h3M15.4 10.6h.1M17.2 12.6h.1"/></svg></i><b>Oyun klipleri</b><span>Az önce olan, tek tuşla klip</span></a>
+      <a href="/yayincilar"><i><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="10" r="2.2" fill="currentColor"/><path d="M12 12.5V21M8.3 13.8a5.3 5.3 0 0 1 0-7.6M15.7 13.8a5.3 5.3 0 0 0 0-7.6M5.4 16.6a9.4 9.4 0 0 1 0-13.2M18.6 16.6a9.4 9.4 0 0 0 0-13.2"/></svg></i><b>Canlı yayın</b><span>Ne görüneceğini sen seç</span></a>
+      <a href="/ozellikler#dikey"><i><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="3" width="10" height="18" rx="2.4"/><path d="M7 11h10M12 6.9h.1"/></svg></i><b>Dikey video</b><span>Shorts, Reels ve TikTok için</span></a>
       <a href="/windows"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 5h17v14h-17zM3.5 9.2h17M6.2 7.1h.1M8.7 7.1h.1"/></svg></i><b>Windows için Kadraj</b><span>Windows 10 ve 11, 1,7 MB</span></a>
       <a href="/mac"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 5.5h13v9.5h-13zM2.8 18.5h18.4"/></svg></i><b>Mac için Kadraj</b><span>Apple çipli Mac'ler, 3,7 MB</span></a>
       <a class="row" href="/ozellikler"><b>Bütün özellikler</b></a>
@@ -142,8 +143,8 @@
     <details class="drop"><summary>Rehberler</summary><div class="panel texts">
       <a href="/ekran-kaydi-alma"><b>Ekran kaydı alma</b><span>Windows 11, Windows 10 ve Mac'te, sistemin kendi araçlarıyla adım adım.</span></a>
       <a href="/mac-sesli-ekran-kaydi"><b>Mac'te sesli ekran kaydı</b><span>Bilgisayarın sesi kayda neden girmez, hangi macOS'te nasıl girer.</span></a>
-      <a href="/youtube-ekran-kaydi"><b>YouTube için ekran kaydı</b><span>Çözünürlük, kare hızı, bit hızı, ses ve Shorts için dikey video.</span></a>
       <a href="/oyun-oynarken-ekran-kaydi"><b>Oyun oynarken ekran kaydı</b><span>Windows'ta oyunu kaydetmek: ayarlar, kısayollar, FPS'e etkisi ve diskte tuttuğu yer.</span></a>
+      <a href="/youtube-ekran-kaydi"><b>YouTube için ekran kaydı</b><span>Çözünürlük, kare hızı, bit hızı, ses ve Shorts için dikey video.</span></a>
       <a href="/screen-studio-windows"><b>Windows için Screen Studio</b><span>Windows'ta otomatik zoom, yumuşak imleç ve arka plan; Screen Studio'dan farkları.</span></a>
       <a href="/blog"><b>Tüm yazılar</b><span>Boyut hesabı, otomatik zoom, Game Bar ve diğerleri</span></a>
     </div></details>
@@ -154,49 +155,76 @@
 </div></nav>
 
 <main id="top">
-<header class="hero" id="set" data-at="0">
-  <div class="view">
-    <div class="set"><picture>
-      <source type="image/avif" srcset="/assets/set/hero-1280.avif 1280w, /assets/set/hero-1920.avif 1920w, /assets/set/hero-2560.avif 2560w, /assets/set/hero-3840.avif 3840w" sizes="(max-width: 860px) 150vw, max(100vw, 178svh)">
-      <img src="/assets/set/hero-1920.webp" srcset="/assets/set/hero-1280.webp 1280w, /assets/set/hero-1920.webp 1920w, /assets/set/hero-2560.webp 2560w" sizes="(max-width: 860px) 150vw, max(100vw, 178svh)" width="3840" height="2160" fetchpriority="high" alt="Oyuncaklardan küçük bir film seti: kamerası ve mikrofonuyla bir ekrandan çıkan film şeridini büyük bir makas kesiyor, yanında bir konuşma balonu var; şerit, üstünde bir yüz ve altında bir oyun görünen dik bir telefona ulaşıyor. Arkada batan güneş bir kayıt düğmesi.">
-    </picture></div>
-    <div class="frame" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
-  </div>
-  <div class="front wrap">
-    <div class="steps3" role="group" aria-label="Kadraj ile üç adım">
-      <button class="hold" type="button" data-play="Turu başlat" data-pause="Turu duraklat"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="pause" d="M6.6 4.5h3.2v15H6.6zM14.2 4.5h3.2v15h-3.2z"/><path class="play" d="M7.2 4.2 19.6 12 7.2 19.8z"/></svg></button>
-      <button class="go" type="button" data-at="1" aria-pressed="false">Kaydet</button>
-      <button class="go" type="button" data-at="2" aria-pressed="false">Düzenle</button>
-      <button class="go" type="button" data-at="3" aria-pressed="false">Paylaş</button>
-    </div>
-    <h1><small>Mac ve Windows için ücretsiz ekran kaydı programı</small> <b>Ekranını kaydet, kurguyu Claude'a bırak.</b></h1>
-    <div>
-      <p class="lead">Ekranını ya da oyununu, kameranı ve sesini birlikte kaydet. Ne istediğini yaz, kendi Claude'un kurgulasın. Windows'ta kaydederken canlı yayın da yapar.</p>
+<header class="arena" id="play" data-ouch="Ah!" data-clip="Klip {n}" data-length="{s} sn · az önce" data-saved="Klip {n} hazır: az önceki {s} saniye.">
+  <picture class="back"><source type="image/avif" srcset="/assets/land/dusk-1280.avif 1280w, /assets/land/dusk-1920.avif 1920w, /assets/land/dusk-2880.avif 2880w" sizes="max(100vw, 178svh)"><img src="/assets/land/dusk-1920.webp" srcset="/assets/land/dusk-1280.webp 1280w, /assets/land/dusk-1920.webp 1920w, /assets/land/dusk-2880.webp 2880w" sizes="max(100vw, 178svh)" width="1920" height="1080" fetchpriority="high" alt=""></picture>
+  <canvas aria-hidden="true"></canvas>
+  <button class="field" type="button" aria-label="Küçük oyunu oyna: zıplamak için tıkla, Enter'a ya da boşluk tuşuna bas"></button>
+  <div class="corners" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+  <div class="wrap">
+    <div class="words">
+      <h1><small>Windows ve Mac için ücretsiz ekran kaydı programı</small> <b>Sen oyna, Kadraj&nbsp;çeksin.</b></h1>
+      <p class="lead">Oyununu ya da ekranını, kameranı ve sesini birlikte kaydeder. Güzel bir şey olunca tek tuşa bas: az önceki saniyeler klip olur.</p>
       <div class="cta">
         <a class="btn get mac" href="https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-macos-arm64.zip" download>Mac için indir</a>
         <a class="btn get win" href="https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-windows-x64.zip" download>Windows için indir</a>
       </div>
-      <p class="meta"><span class="only-mac">Apple çipli Mac, macOS 26 ve üstü, 3,7 MB<i> · </i></span><span class="only-win">Windows 10 ve 11, 64 bit, 1,7 MB<i> · </i></span><a href="#kurulum">İlk açılışta uyarı çıkar, böyle geçilir</a></p>
+      <p class="meta"><span class="long"><span class="only-mac">Apple çipli Mac, macOS 26 ve üstü, 3,7 MB<i> · </i></span><span class="only-win">Windows 10 ve 11, 64 bit, 1,7 MB<i> · </i></span><a href="#kurulum">İlk açılışta uyarı çıkar, böyle geçilir</a></span><span class="brief-one">Windows 10/11 ya da Apple çipli Mac (macOS 26)</span></p>
+    </div>
+    <div class="fox" aria-hidden="true"><p>Kliple şunu!</p><img class="on" data-face="calm" src="/assets/land/fox-calm.webp" width="420" height="586" alt=""><img data-face="talk" src="/assets/land/fox-talk.webp" width="420" height="586" alt=""><img data-face="oh" src="/assets/land/fox-oh.webp" width="420" height="586" alt=""><img data-face="blink" src="/assets/land/fox-blink.webp" width="420" height="586" alt=""></div>
+    <div class="shelf"><p class="slot" aria-hidden="true">Klibin buraya düşer</p><ul class="clips" aria-label="Aldığın klipler"></ul></div>
+    <output class="hide-text"></output>
+    <div class="desk">
+      <p class="tip"><span class="t1">Sahneye <i>tıkla</i><u>dokun</u>, sen oyna.</span><span class="t2"><i><kbd>Boşluk</kbd> ile zıpla, havada bir daha basabilirsin.</i><u>Dokun, zıplasın; havada bir daha dokunabilirsin.</u></span></p>
+      <div class="deck">
+        <button class="hold" type="button" data-play="Oyunu başlat" data-pause="Oyunu duraklat" aria-label="Oyunu duraklat"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="pause" d="M6.6 4.5h3.2v15H6.6zM14.2 4.5h3.2v15h-3.2z"/><path class="play" d="M7.2 4.2 19.6 12 7.2 19.8z"/></svg></button>
+        <span class="clock">00:02</span>
+        <span class="tape"><i></i><b>Son 5 saniye<em> bellekte</em></b></span>
+        <button class="keep" type="button">Klip al<span class="combo k-win"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>M</kbd></span><span class="combo k-mac"><kbd>⌥</kbd><kbd>⌘</kbd><kbd>M</kbd></span></button>
+      </div>
+      <p class="note-s">Sayfanın içinde minik bir oyun. Kadraj aynısını gerçek oyununda yapar.</p>
     </div>
   </div>
 </header>
 
-<div class="sheet">
+<div class="night">
 
-<section class="wrap" aria-label="Kısaca Kadraj">
-  <ul class="facts">
-    <li><i></i><span><b>Ücretsiz</b>Deneme süresi, ücretli sürümü yok</span></li>
-    <li><i></i><span><b>Filigran yok</b>Süre sınırı da yok</span></li>
-    <li><i></i><span><b>Hesap yok</b>İndir, aç, kaydet</span></li>
-    <li><i></i><span><b>Açık kaynak</b>Kodu GitHub'da, MIT lisanslı</span></li>
-    <li><i></i><span><b>1,7 MB</b>Windows'ta; Mac'te 3,7 MB</span></li>
-    <li><i></i><span><b>4K, 60 fps</b>Kaydın o kadar büyükse</span></li>
-  </ul>
-  <ul class="ways"><li><a href="/oyuncular">Oyun klibi</a></li><li><a href="/yayincilar">Canlı yayın</a></li><li><a href="/yatay-videoyu-dikey-yapma">Dikey video</a></li><li><a href="/claude-ile-video-duzenleme">Claude ile kurgu</a></li><li><a href="/ozellikler">Bütün özellikler</a></li></ul>
+<section class="wrap short" aria-label="Kısaca Kadraj">
+  <ul class="brief"><li>Ücretsiz</li><li>Filigran yok</li><li>Hesap yok</li><li>Açık kaynak</li><li>Windows'ta 1,7 MB</li><li>4K, 60 fps</li></ul>
+</section>
+
+<section class="wrap" id="oyun">
+  <h2>Oyun bitti. Klibin hazır.</h2>
+  <p class="under">Hepsi Windows'ta, dikey video Mac'te de var. Resimler Kadraj'ın kendisinden.</p>
+  <div class="wall">
+  <article class="pane w12 beside">
+    <div class="words"><h3>Anı kaçırdın mı? Kadraj arasın.</h3><p>Uzun kaydında işaretlerine, bağırdığın yerlere, ekranda beliren yazılara ve oyunun sesine bakar, en iyisini üste koyar. Birini klip yap ya da en iyilerini bir dakikada topla.</p><a class="to" href="/oyuncular#en-iyi-anlar">En iyi anlar nasıl bulunur?</a></div>
+    <img src="/assets/highlights.webp" srcset="/assets/highlights-1000.webp 1000w, /assets/highlights.webp 1463w" sizes="(max-width: 860px) 85vw, 820px" width="1463" height="960" loading="lazy" alt="Kadraj'ın En İyi Anlar penceresi: ortada çizilmiş bir oyundan klip, köşesinde kulaklıklı bir kedi; sağda bulunan üç an, altta kaydın ses nabzı">
+  </article>
+  <article class="pane w7 cast">
+    <div class="words"><h3>Kameran yok mu? Karakterin konuşsun.</h3><p>Ağzı senin sesinle oynar, bağırınca zıplar. Kayıtta da canlı yayında da. Kendi çizimini de koyabilirsin.</p><a class="to" href="/kamerasiz-yayin">Kamerasız yayın</a></div>
+    <img src="/assets/characters.webp" srcset="/assets/characters-1000.webp 1000w, /assets/characters.webp 1600w" sizes="(max-width: 860px) 85vw, 820px" width="1600" height="900" loading="lazy" alt="Kadraj'ın altı karakteri yan yana, bir oyunun önünde: tilki, kedi, robot, hayalet, kurbağa ve kuru kafa; hepsi kulaklıklı">
+  </article>
+  <article class="pane w5 onair">
+    <div class="words"><h3>İzleyicin yalnızca izin verdiğini görür.</h3><p>Windows'ta oyununu Twitch ve Kick'e birlikte yayınla. Hangi programların görüneceğini sen seç, gerisi kapalı kalsın. Kameran konuşunca büyür, oyun kızışınca köşesine çekilir.</p><a class="to" href="/yayincilar">Yayıncılar için Kadraj</a></div>
+    <div class="pair"><img src="/assets/live-bar-question.webp" width="1100" height="177" loading="lazy" alt="Kayıt çubuğu yayında soruyor: Posta yayında gizli, Gizli Kalsın ya da Göster"><img src="/assets/recorder-director.webp" width="1600" height="954" loading="lazy" alt="Yeni Kayıt penceresi: Canlı Yayın kartında Twitch seçili, Bunlara da satırında Kick açık; altında toplam 12,3 Mb/sn gönderileceği yazıyor. Yayın Kalkanı açık, Karakter kartında bir tilki"></div>
+  </article>
+  <article class="pane w4 slim">
+    <div class="words"><h3>Yüz üstte, oyun altta.</h3><p>Yatay kaydı tek düğmeyle Shorts, Reels ve TikTok için dikey yap.</p><a class="to" href="/yatay-videoyu-dikey-yapma">Yataydan dikeye</a></div>
+    <div class="peek"><img src="/assets/cut-wide.webp" width="720" height="405" loading="lazy" alt="Aynı kaydın yatay hâli: tilki karakteri sağ alt köşede"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 5.5 19.5 12 13 18.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg><img src="/assets/cut-upright.webp" width="460" height="819" loading="lazy" alt="Kadraj'da dikey yapılmış bir video: üstte kulaklıklı tilki karakteri, altta oyunun dağları"></div>
+  </article>
+  <article class="pane w4">
+    <div class="words"><h3>Geç mi bastın?</h3><p>Son anlar saklanırken ekran görüntüsü alınca önceki beş saniyeden doğru kareyi seçersin.</p><a class="to" href="/windows#ekran-goruntusu">Ekran görüntüsü</a></div>
+    <div class="peek"><img src="/assets/cut-shot.webp" width="854" height="517" loading="lazy" alt="Kadraj'la düzenlenmiş bir oyun görüntüsü: üstünde “Tam burada!” yazan bir ok, arkasında renkli bir zemin"></div>
+  </article>
+  <article class="pane w4">
+    <div class="words"><h3>Discord'a sığar.</h3><p>Klibi 10, 20, 50 ya da 100 MB'a sığdırır, panoya koyar. Sohbette yapıştırman yeter.</p><a class="to" href="/oyuncular#sonra">Oyundan sonra</a></div>
+    <div class="peek"><img src="/assets/cut-export.webp" width="868" height="550" loading="lazy" alt="Kadraj'ın Dışa Aktar penceresi: dosya boyutunda 20 MB seçili, yanında “Discord, ücretsiz”, altta “en fazla 20 MB” yazıyor"></div>
+  </article>
+  </div>
 </section>
 
 <section class="wrap" id="ozellikler">
-  <h2>Kayıt biter. <em>İlk kurgu hazırdır.</em></h2>
+  <h2>Kayıt biter. İlk kurgu hazırdır.</h2>
   <p class="under">Tıkladığın yere yakınlaşmış, imleci yumuşatılmış, arkasına bir arka plan konmuş gelir. Beğenmediğini değiştirirsin, her adım geri alınır.</p>
   <div class="stage" id="stage">
       <img class="s-mac" src="/assets/demo-mac.webp" srcset="/assets/demo-mac-960.webp 960w, /assets/demo-mac.webp 1920w" sizes="(max-width: 1248px) calc(100vw - 48px), 1200px" width="1920" height="1246" loading="lazy" alt="Mac'te Kadraj ile çekilmiş bir kayıttan kare: pembe ve turuncu gradyanın önünde bir tarayıcı penceresi, sağ altta kamera balonunda Tuğra Avcı">
@@ -216,8 +244,7 @@
 </section>
 
 <section class="wrap" id="claude">
-  <p class="kicker">Claude ile kurgu</p>
-  <h2>Ne yapmasını istersin? <em>Yaz, Claude kurgulasın.</em></h2>
+  <h2>Ne yapmasını istersin? Yaz, Claude kurgulasın.</h2>
   <div class="ask" id="ask" data-now="0">
     <div class="left">
       <ul>
@@ -241,77 +268,23 @@
   </div>
 </section>
 
-<section class="wrap" aria-label="Kadraj ile neler yaparsın">
-  <div class="stack">
-  <article class="card violet" style="--i:0">
-    <div class="words">
-      <p class="pill">Oyuncular için</p>
-      <h3>Az önce olan <em>klip olsun.</em></h3>
-      <p>Kadraj oyunun son saniyelerini bellekte tutar. Güzel bir şey olunca tek tuşa bas: o an kütüphanene klip olarak gelir. Windows'ta uzun kaydın en iyi anlarını da arar, kameranın yerine senin sesinle konuşan bir karakter koyar.</p>
-      <a class="btn" href="/oyuncular">Oyuncular için Kadraj</a>
-    </div>
-    <div class="scene" data-loop>
-      <picture><source type="image/avif" srcset="/assets/set/oyun.avif"><img src="/assets/set/oyun.webp" width="1080" height="900" loading="lazy" alt="Oyuncak bir oyun kolunun kırmızı düğmesine basılıyor, üstündeki geri dönen okun içinde 30 yazıyor, film şeridi geri sarıyor"></picture>
-      <video width="1080" height="900" muted loop playsinline preload="none" aria-hidden="true"><source src="/assets/set/oyun-av1.mp4" type='video/mp4; codecs="av01.0.05M.08"'><source src="/assets/set/oyun.mp4" type='video/mp4; codecs="avc1.640028"'></video>
-      <button class="pp" type="button" hidden data-play="Canlandırmayı oynat" data-pause="Canlandırmayı duraklat"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="pause" d="M6.6 4.5h3.2v15H6.6zM14.2 4.5h3.2v15h-3.2z"/><path class="play" d="M7.2 4.2 19.6 12 7.2 19.8z"/></svg></button>
-    </div>
+<section class="wrap short" aria-label="Kayıt ve metinden kurgu">
+  <div class="wall">
+  <article class="pane w6 plain">
+    <div class="words"><h3>Ekran, kamera, mikrofon. Aynı anda.</h3><p>Bir ekranı, tek bir pencereyi ya da yalnızca kameranı kaydet; bilgisayarın sesi de girer. Hepsi ayrı durur, sonradan ayrı ayrı ayarlarsın.</p><a class="to" href="/ozellikler">Bütün özellikler</a></div>
+    <div class="trio" aria-hidden="true"><b><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="12.5" rx="2.2"/><path d="M9 20.5h6"/></svg></b><b><svg viewBox="0 0 24 24"><rect x="2.8" y="6.5" width="12.4" height="11" rx="2.6"/><path d="m15.2 10.6 5.6-3v8.8l-5.6-3z"/></svg></b><b><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg></b></div>
   </article>
-  <article class="card rose" style="--i:1">
-    <div class="words">
-      <p class="pill">Canlı yayın</p>
-      <h3>İzleyicin yalnızca <em>izin verdiğini görür.</em></h3>
-      <p>Windows'ta oyununu Twitch ve Kick'e birlikte yayınla. Hangi programların görüneceğini sen seç, gerisi kapalı kalsın. Kameran konuşunca büyür, oyun kızışınca köşesine çekilir.</p>
-      <a class="btn" href="/yayincilar">Yayıncılar için Kadraj</a>
-    </div>
-    <div class="real">
-      <img class="bar-live" src="/assets/live-bar-question.webp" width="1100" height="177" loading="lazy" alt="Kayıt çubuğu yayında soruyor: Posta yayında gizli, Gizli Kalsın ya da Göster">
-      <img class="win-live" src="/assets/recorder-director.webp" width="1600" height="954" loading="lazy" alt="Yeni Kayıt penceresi: Canlı Yayın kartında Twitch seçili, Bunlara da satırında Kick açık; altında toplam 12,3 Mb/sn gönderileceği yazıyor. Yayın Kalkanı açık, Karakter kartında bir tilki">
-    </div>
-  </article>
-  <article class="card mint" style="--i:2">
-    <div class="words">
-      <p class="pill">Dikey video</p>
-      <h3>Yüz üstte, <em>oyun altta.</em></h3>
-      <p>Yatay kaydı tek düğmeyle Shorts, Reels ve TikTok için dikey yap. Kameran görüntünün içindeyse Kadraj onu kendisi arar.</p>
-      <a class="btn" href="/yatay-videoyu-dikey-yapma">Yataydan dikeye</a>
-    </div>
-    <div class="scene" data-loop>
-      <picture><source type="image/avif" srcset="/assets/set/dikey.avif"><img src="/assets/set/dikey.webp" width="1080" height="900" loading="lazy" alt="Yatık duran oyuncak bir telefon dikleşiyor; köşedeki yüz yukarıya çıkıp büyüyor, oyun altta kalıyor"></picture>
-      <video width="1080" height="900" muted loop playsinline preload="none" aria-hidden="true"><source src="/assets/set/dikey-av1.mp4" type='video/mp4; codecs="av01.0.05M.08"'><source src="/assets/set/dikey.mp4" type='video/mp4; codecs="avc1.640028"'></video>
-      <button class="pp" type="button" hidden data-play="Canlandırmayı oynat" data-pause="Canlandırmayı duraklat"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="pause" d="M6.6 4.5h3.2v15H6.6zM14.2 4.5h3.2v15h-3.2z"/><path class="play" d="M7.2 4.2 19.6 12 7.2 19.8z"/></svg></button>
-    </div>
-  </article>
-  <article class="card blue" style="--i:3">
-    <div class="words">
-      <p class="pill">Kayıt</p>
-      <h3>Ekran, kamera, mikrofon. <em>Aynı anda.</em></h3>
-      <p>Bir ekranı, tek bir pencereyi ya da yalnızca kameranı kaydet; bilgisayarın sesi de girer. Hepsi ayrı durur, sonradan ayrı ayrı ayarlarsın.</p>
-      <a class="btn" href="/ozellikler">Bütün özellikler</a>
-    </div>
-    <div class="scene" data-loop>
-      <picture><source type="image/avif" srcset="/assets/set/kayit.avif"><img src="/assets/set/kayit.webp" width="1080" height="900" loading="lazy" alt="Oyuncak bir ekran: imleç bir düğmeye tıklıyor, üstteki kamera ona bakıyor, yanda bir mikrofon duruyor"></picture>
-      <video width="1080" height="900" muted loop playsinline preload="none" aria-hidden="true"><source src="/assets/set/kayit-av1.mp4" type='video/mp4; codecs="av01.0.05M.08"'><source src="/assets/set/kayit.mp4" type='video/mp4; codecs="avc1.640028"'></video>
-      <button class="pp" type="button" hidden data-play="Canlandırmayı oynat" data-pause="Canlandırmayı duraklat"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="pause" d="M6.6 4.5h3.2v15H6.6zM14.2 4.5h3.2v15h-3.2z"/><path class="play" d="M7.2 4.2 19.6 12 7.2 19.8z"/></svg></button>
-    </div>
-  </article>
-  <article class="card orange" style="--i:4">
-    <div class="words">
-      <p class="pill">Kurgu</p>
-      <h3>Cümleyi sil, <em>video kesilsin.</em></h3>
-      <p>Söylediklerin yazıya dökülür, metinden sildiğin söz videodan da çıkar. Dolgu sözlerini ve uzun duraklamaları Kadraj bulur, altyazı da aynı metinden gelir.</p>
-      <a class="btn" href="/ozellikler#yazi">Metinden kurgu</a>
-    </div>
-    <div class="scene" data-loop>
-      <picture><source type="image/avif" srcset="/assets/set/claude.avif"><img src="/assets/set/claude.webp" width="1080" height="900" loading="lazy" alt="Oyuncak bir makas film şeridini kesiyor, kesilen parça sağa kayıyor; yanında bir konuşma balonu"></picture>
-      <video width="1080" height="900" muted loop playsinline preload="none" aria-hidden="true"><source src="/assets/set/claude-av1.mp4" type='video/mp4; codecs="av01.0.05M.08"'><source src="/assets/set/claude.mp4" type='video/mp4; codecs="avc1.640028"'></video>
-      <button class="pp" type="button" hidden data-play="Canlandırmayı oynat" data-pause="Canlandırmayı duraklat"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="pause" d="M6.6 4.5h3.2v15H6.6zM14.2 4.5h3.2v15h-3.2z"/><path class="play" d="M7.2 4.2 19.6 12 7.2 19.8z"/></svg></button>
-    </div>
+  <article class="pane w6 plain">
+    <div class="words"><h3>Cümleyi sil, video kesilsin.</h3><p>Söylediklerin yazıya dökülür, metinden sildiğin söz videodan da çıkar. Dolgu sözlerini ve uzun duraklamaları Kadraj bulur, altyazı da aynı metinden gelir.</p><a class="to" href="/ozellikler#yazi">Metinden kurgu</a></div>
+    <div class="said" aria-hidden="true"><p>Bu bölümü geçmek için <s>şey</s> önce anahtarı al, <s>yani</s> sonra köprüye koş.</p></div>
   </article>
   </div>
 </section>
 
+</div>
+<div class="sheet">
+
 <section id="kurulum" class="wrap">
-  <p class="kicker">Kurulum</p>
   <h2>Üç adımda hazır.</h2>
   <div class="switch" role="tablist" aria-label="İşletim sistemi">
     <button type="button" role="tab" id="tab-mac" aria-controls="on-mac" aria-selected="true">Mac</button>
@@ -340,8 +313,7 @@
 </section>
 
 <section id="acik-kaynak" class="wrap">
-  <p class="kicker">Açık kaynak</p>
-  <h2>Kayıtların sende, <em>kod ortada.</em></h2>
+  <h2>Kayıtların sende, kod ortada.</h2>
   <div class="oss">
     <div class="tile">
       <ul>
@@ -369,21 +341,20 @@
 </section>
 
 <section id="rehberler" class="wrap">
-  <p class="kicker">Rehberler</p>
-  <h2>Kadraj'sız da <em>işine yarar.</em></h2>
+  <h2>Kadraj'sız da işine yarar.</h2>
   <div class="bento guides">
     <a class="tile guide t2" href="/ekran-kaydi-alma"><div><h3>Ekran kaydı alma</h3><p>Windows 11, Windows 10 ve Mac'te, sistemin kendi araçlarıyla adım adım.</p></div><span class="go">Oku ›</span></a>
     <a class="tile guide t2" href="/ucretsiz-ekran-kaydi-programlari"><div><h3>Ücretsiz ekran kaydı programları</h3><p>Yedi program, sınırları ve hangisinin hangi işe yaradığı.</p></div><span class="go">Oku ›</span></a>
     <a class="tile guide t2" href="/mac-sesli-ekran-kaydi"><div><h3>Mac'te sesli ekran kaydı</h3><p>Bilgisayarın sesi kayda neden girmez, hangi macOS'te nasıl girer.</p></div><span class="go">Oku ›</span></a>
     <a class="tile guide t2" href="/kadraj-vs-obs"><div><h3>Kadraj ile OBS</h3><p>Sahneler ve eklentiler mi, kurgulanmış çıkan bir kayıt mı?</p></div><span class="go">Oku ›</span></a>
+    <a class="tile guide t2" href="/oyun-oynarken-ekran-kaydi"><div><h3>Oyun oynarken ekran kaydı</h3><p>Windows'ta oyunu kaydetmek: ayarlar, kısayollar, FPS'e etkisi ve diskte tuttuğu yer.</p></div><span class="go">Oku ›</span></a>
     <a class="tile guide t2" href="/youtube-ekran-kaydi"><div><h3>YouTube için ekran kaydı</h3><p>Çözünürlük, kare hızı, bit hızı, ses ve Shorts için dikey video.</p></div><span class="go">Oku ›</span></a>
   </div>
   <p class="all"><a href="/blog">Bütün yazılar ›</a></p>
 </section>
 
 <section id="sorular" class="wrap">
-  <p class="kicker">Sık sorulanlar</p>
-  <h2>Kısa sorular, <em>kısa cevaplar.</em></h2>
+  <h2>Kısa sorular, kısa cevaplar.</h2>
   <div class="faq">
     <details><summary><h3>Kadraj nedir?</h3></summary><p>Kadraj (kadraj.space), Mac ve Windows için ücretsiz ve açık kaynaklı bir ekran kaydı programıdır. Ekranı, kamerayı, mikrofonu ve bilgisayarın sesini birlikte kaydeder; kaydı aynı uygulamada kendin düzenler ya da Claude'a kurgulatır, MP4 ya da GIF olarak dışa aktarırsın.</p></details>
     <details><summary><h3>Kadraj'ı kim geliştiriyor?</h3></summary><p>Kadraj'ı <a href="/tugra-avci">Tuğra Avcı</a> geliştiriyor: growth lideri ve topluluk kurucusu, SaaS ve yapay zekâ ekosisteminin gelişmesine odaklanıyor. Soru ve fikirlerini <a href="https://www.linkedin.com/in/tugravci/">LinkedIn</a> ve <a href="https://x.com/growthtugra">X</a> üzerinden ona yazabilirsin, hataları da <a href="https://github.com/tugrawork-creator/kadraj/issues">GitHub'a</a>.</p></details>
@@ -405,8 +376,7 @@
 </div>
 </main>
 
-<div class="pit">
-  <picture><source type="image/avif" srcset="/assets/set/pit-1440.avif 1440w, /assets/set/pit-2880.avif 2880w" sizes="max(100vw, 1440px)"><img src="/assets/set/pit-1440.webp" width="2880" height="2000" loading="lazy" alt=""></picture>
+<div class="morning">
   <div class="final wrap">
     <p class="say">Kaydet. Düzenle. Paylaş.</p>
     <div class="cta">
@@ -445,8 +415,8 @@
     <ul>
       <li><a href="/ekran-kaydi-alma">Ekran kaydı alma</a></li>
       <li><a href="/mac-sesli-ekran-kaydi">Mac'te sesli ekran kaydı</a></li>
-      <li><a href="/youtube-ekran-kaydi">YouTube için ekran kaydı</a></li>
       <li><a href="/oyun-oynarken-ekran-kaydi">Oyun oynarken ekran kaydı</a></li>
+      <li><a href="/youtube-ekran-kaydi">YouTube için ekran kaydı</a></li>
       <li><a href="/yatay-videoyu-dikey-yapma">Yatay videoyu dikey yapma</a></li>
       <li><a href="/kamerasiz-yayin">Kamerasız yayın</a></li>
     </ul>
