@@ -36,6 +36,9 @@ uygulaması C# ile, Windows'un kendi getirdikleri üzerine yazıldı: WPF, Direc
 - Windows'ta **Yayın Kalkanı**: izleyicinin hangi programları göreceğini sen seçersin, ekranındaki her şeyin gerisi örtülür.
   Küçük **yayın masasında** gidenleri görür, bir programın görüntüsünü ya da sesini kapatırsın. **Twitch sohbeti** oyununun
   üstünde durur, yalnızca sen görürsün
+- Windows'ta **Yönetmen**: kameran ya da karakterin yayında konuşunca büyür, oyun kızışınca köşesine çekilir, bağırınca öne
+  çıkar. Bitmiş bir kayda da aynısını yapar. **Tekrar Göster** son dört saniyeyi izleyicine ağır çekimde bir kez daha
+  gösterir. Yayın bitince Kadraj kaydın güzel anlarını kendisi arar
 - Windows'ta **ekran görüntüsü**, Ctrl+Alt+F ya da Print Screen ile: bir alan, bir pencere ya da bütün ekran; tam ekran
   oyunda hiç sormadan. Üstüne ok, çerçeve, yazı ve arka plan koy ya da bir yeri geri gelmeyecek biçimde gizle. Oyunun son
   saniyelerini saklarken geç bastıysan önceki beş saniyeden bir kare seç
