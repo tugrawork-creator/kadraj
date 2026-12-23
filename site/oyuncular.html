@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Oyuncular için ücretsiz klip ve ekran kaydı programı: Kadraj</title>
-<meta name="description" content="Oyunda az önce olanı tek tuşla klip yap, kameranı ayrı kaydet, yüzün üstte oyun altta dikey videoya çevir. Windows ve Mac için ücretsiz, filigransız.">
+<meta name="description" content="Oyunda az önce olanı tek tuşla klip yap, Windows'ta kaydederken Twitch ya da YouTube'a yayın yap, klibini dikey videoya çevir. Ücretsiz ve filigransız.">
 <meta name="author" content="Tuğra Avcı">
 <meta name="robots" content="max-image-preview:large">
 <link rel="canonical" href="https://kadraj.space/oyuncular">
@@ -17,7 +17,7 @@
 <meta property="og:locale:alternate" content="en_US">
 <meta property="og:url" content="https://kadraj.space/oyuncular">
 <meta property="og:title" content="Oyuncular için ücretsiz klip ve ekran kaydı programı: Kadraj">
-<meta property="og:description" content="Oyunda az önce olanı tek tuşla klip yap, kameranı ayrı kaydet, yüzün üstte oyun altta dikey videoya çevir. Windows ve Mac için ücretsiz, filigransız.">
+<meta property="og:description" content="Oyunda az önce olanı tek tuşla klip yap, Windows'ta kaydederken Twitch ya da YouTube'a yayın yap, klibini dikey videoya çevir. Ücretsiz ve filigransız.">
 <meta property="og:image" content="https://kadraj.space/assets/og/oyuncular.jpg">
 <meta property="og:image:type" content="image/jpeg">
 <meta property="og:image:width" content="1200">
@@ -47,7 +47,7 @@
    "name": "Oyuncular için ücretsiz klip ve ekran kaydı programı: Kadraj",
    "url": "https://kadraj.space/oyuncular",
    "inLanguage": "tr",
-   "description": "Oyunda az önce olanı tek tuşla klip yap, kameranı ayrı kaydet, yüzün üstte oyun altta dikey videoya çevir. Windows ve Mac için ücretsiz, filigransız.",
+   "description": "Oyunda az önce olanı tek tuşla klip yap, Windows'ta kaydederken Twitch ya da YouTube'a yayın yap, klibini dikey videoya çevir. Ücretsiz ve filigransız.",
    "isPartOf": {
     "@id": "https://kadraj.space/#site"
    },
@@ -157,7 +157,7 @@
     <div class="words">
       <p class="crumbs"><a href="/">Kadraj</a></p>
       <h1><small>Oyuncular için klip ve ekran kaydı programı</small> Az önce olan klip olsun.</h1>
-      <p class="answer">Kadraj oyununu, yüzünü ve sesini birlikte kaydeder. İstersen baştan sona kayıt tutmaz: son saniyeleri bellekte döndürür, tuşa bastığın an onları klip yapar. Klibi aynı uygulamada kesersin ya da telefona göre dikey çevirirsin.</p>
+      <p class="answer">Kadraj oyununu, yüzünü ve sesini birlikte kaydeder. İstersen baştan sona kayıt tutmaz: son saniyeleri bellekte döndürür, tuşa bastığın an onları klip yapar. Klibi aynı uygulamada kesersin ya da telefona göre dikey çevirirsin. Windows'ta kaydederken canlı yayın da yapar.</p>
       <div class="cta">
       <a class="btn get mac" href="https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-macos-arm64.zip" download>Mac için indir</a>
       <a class="btn get win" href="https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-windows-x64.zip" download>Windows için indir</a>
@@ -229,6 +229,21 @@
   </div>
 </section>
 
+<section class="wrap" id="yayin">
+  <div class="two">
+    <div class="text">
+      <h2>Oynarken yayınla, <em>sonra kurgula.</em></h2>
+      <p>Windows'ta <b>Yeni Kayıt</b> penceresinde <b>Canlı Yayın</b>'ı aç, Twitch, YouTube ya da Kick'i seç, yayın anahtarını yapıştır. Sahne kurmazsın: izleyici oyununu ve köşede kameranı görür.</p>
+      <p>Yayın 1080p gider, kayıt aynı anda diske yazılır. İnternetin koparsa Kadraj yeniden bağlanmayı dener, kayıt hiç durmaz. Yayından sonra elinde kurgulayabileceğin bir kayıt kalır.</p>
+      <p>Sahne, geçiş, sohbet ve uyarı pencereleri yok; bunlar gerekiyorsa <a href="/kadraj-vs-obs">OBS Studio</a> daha uygun. Adımlar <a href="/windows#canli-yayin">Windows sayfasında</a>.</p>
+    </div>
+    <div class="panel-c rose real">
+      <img class="bar-live" src="/assets/live-bar.webp" width="1100" height="129" loading="lazy" alt="Kadraj'ın kayıt çubuğu: 12:34, kırmızı CANLI yazısı, 5,8 Mb/sn, mikrofonun ses düzeyi, sonra İşaretle, Duraklat, Durdur ve Kaydı sil düğmeleri" width="1100" height="129" loading="lazy">
+      <img class="win-live" src="/assets/recorder-live.webp" width="1600" height="954" loading="lazy" alt="Kadraj'ın Yeni Kayıt penceresi: üstte Oyun seçili, ortada çizilmiş bir oyunun önizlemesi. Sağda Canlı Yayın açık, altında Twitch ve anahtar kayıtlı yazıyor. Altta Karakter, Mikrofon ve Bilgisayar sesi kartları, sağda yuvarlak kırmızı Kayda ve Yayına Başla düğmesi" width="1600" height="954" loading="lazy">
+    </div>
+  </div>
+</section>
+
 <section class="wrap" id="isaret">
   <div class="two">
     <div class="text">
@@ -290,6 +305,7 @@
 
 <section class="wrap" id="sonra">
   <h2>Oyundan sonra <em>işin kısa sürsün.</em></h2>
+  <figure class="wide"><img src="/assets/editor-fox.webp" width="1920" height="1234" loading="lazy" alt="Kadraj'ın düzenleyicisi: mor dağları olan çizilmiş bir oyun, sağ altında kulaklıklı bir tilki. Sağda Karakter bölümünde kedi, tilki, robot, kurbağa, hayalet ve kuru kafa; tilki seçili. Altta iki zoom'lu zaman çizelgesi" width="1920" height="1234" loading="lazy"><figcaption>Kadraj'ın Windows'taki düzenleyicisi. Oyun bu resim için çizildi; tilki, Kadraj'ın karakterlerinden biri.</figcaption></figure>
   <div class="bento">
     <div class="tile t2"><h3>Sesin duyulsun</h3><p>Oyunun sesi ve mikrofonun ayrı ayarlanır. Biri kısık kaldıysa dört katına kadar yükseltirsin, öbürüne dokunmadan.</p></div>
     <div class="tile t2"><h3>Discord'a hazır</h3><p>Windows'ta <b>Discord için Kopyala</b> klibi 20 MB'a sığdırıp panoya koyar. Sohbeti aç, <span class="combo"><kbd>Ctrl</kbd> + <kbd>V</kbd></span>.</p></div>

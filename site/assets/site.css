@@ -37,6 +37,9 @@ button{font:inherit;letter-spacing:inherit;color:inherit}
 [data-os=mac] .get.win,[data-os=win] .get.mac{background:var(--paper);color:var(--ink);box-shadow:inset 0 0 0 1.5px rgba(23,20,28,.14)}
 [data-os=mac] .get.win::before,[data-os=win] .get.mac::before{display:none}
 [data-os=win] .get.win{order:-1}
+/* a phone cannot open Kadraj: it sends the page to the computer instead */
+[data-os=phone] .cta .get:not(.send){display:none}
+.cta .anyway{padding:12px 6px;border:0;background:none;color:inherit;font:inherit;font-size:15px;font-weight:650;text-decoration:underline;text-underline-offset:3px;cursor:pointer;opacity:.86}
 [data-os=mac] .only-win,[data-os=win] .only-mac,.k-win,[data-os=win] .k-mac{display:none!important}
 [data-os=win] .k-win{display:grid!important}
 
@@ -120,6 +123,9 @@ h2 em{font-style:normal;color:#8d8696}
 .kicker{margin:0 0 12px;font-size:15.5px;font-weight:750;color:var(--muted)}
 .under{margin:-18px 0 34px;max-width:40em;font-size:clamp(17px,1.5vw,20px);line-height:1.5;color:var(--muted);text-wrap:pretty}
 
+.ways{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 0;padding:0;list-style:none}
+.ways a{display:block;padding:11px 19px;border-radius:999px;background:var(--paper);font-size:16px;font-weight:700;letter-spacing:-.018em;transition:background .2s,color .2s}
+.ways a:hover{background:var(--ink);color:#fff}
 .facts{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin:0;padding:0;list-style:none}
 .facts li{display:grid;align-content:space-between;gap:20px;min-height:132px;padding:18px 18px 17px;border-radius:22px;background:var(--paper);font-size:14px;line-height:1.35;color:var(--muted)}
 .facts b{display:block;margin-bottom:2px;font-size:19px;letter-spacing:-.035em;line-height:1.15;font-weight:800;color:var(--ink)}
@@ -207,6 +213,12 @@ html:not(.js) .stage video{display:none}
 .card h3 em{font-style:normal;opacity:.64}
 .card .words>p:not(.pill){margin:0 0 26px;font-size:clamp(16.5px,1.4vw,19px);line-height:1.5;font-weight:550;text-wrap:pretty;max-width:27em}
 .card .btn{background:var(--d)}
+/* windows of Kadraj itself, not toys */
+.real{display:grid;align-content:center;justify-items:center;gap:22px;padding:clamp(22px,3.4vw,48px)}
+@media (min-width:861px){.card .real{padding-left:0}}
+.real img{display:block;height:auto}
+.real .bar-live{width:min(86%,440px);filter:drop-shadow(0 18px 22px rgba(77,12,40,.32))}
+.real .win-live{width:min(100%,560px);border-radius:24px;box-shadow:0 34px 60px -28px rgba(77,12,40,.75)}
 .scene{position:relative;overflow:hidden}
 .scene img,.scene video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
 .card .scene{-webkit-mask:linear-gradient(90deg,transparent,#000 10%);mask:linear-gradient(90deg,transparent,#000 10%)}
@@ -216,12 +228,13 @@ html:not(.js) .stage video{display:none}
 .scene .pp{left:auto;right:18px;width:40px;height:40px;opacity:0;transition:opacity .25s,transform .25s var(--ease)}
 .card:hover .pp,.cover:hover .pp,.pp:focus-visible{opacity:1}
 @media (hover:none){.scene .pp{opacity:.9}}
-.blue{--c:#9ae4ff;--d:#0a2c58}.orange{--c:#ffcb90;--d:#4a1d08}.violet{--c:#d5acff;--d:#2c1268}.mint{--c:#85f7c7;--d:#053d2c}
+.blue{--c:#9ae4ff;--d:#0a2c58}.orange{--c:#ffcb90;--d:#4a1d08}.violet{--c:#d5acff;--d:#2c1268}.mint{--c:#85f7c7;--d:#053d2c}.rose{--c:#ffb0c4;--d:#4d0c28}
 /* on a wide screen the colour runs on from the left edge of the picture */
 @media (min-width:861px){
   .blue{--g:linear-gradient(#8fd9ff,#9ae4ff 25%,#a3ecff 50%,#9fe9ff 70%,#9ae4ff 90%)}
   .orange{--g:linear-gradient(#ffc086,#ffcc90 25%,#ffd598 50%,#ffcb90 90%)}
   .violet{--g:linear-gradient(#c9a1ff,#d5acff 25%,#deb5ff 50%,#d5acff 80%)}
+  .rose{--g:linear-gradient(#ffa3ba,#ffb0c4 30%,#ffbccc 60%,#ffb0c4)}
   .mint{--g:linear-gradient(#7af2bc,#84f7c8 25%,#8cfad1 50%,#8cfad1 60%,#84f6ca 80%,#85f7c7)}
 }
 
@@ -303,11 +316,12 @@ code{font-family:var(--mono);font-size:.88em;background:#ece6dd;padding:2px 7px;
 .group p{margin:0;max-width:42em;font-size:18px;color:var(--muted)}
 
 /* ---------- Open source ---------- */
-.oss{display:grid;grid-template-columns:1.1fr 1fr;gap:14px}
+.oss{display:grid;gap:14px}
 .oss .tile{padding:34px;justify-content:space-between;gap:28px}
 .oss ul{list-style:none;padding:0;margin:0;font-size:17px;color:var(--muted)}
 .oss li{padding:13px 0;border-top:1px solid var(--hair)}
 .oss li:first-child{border-top:0;padding-top:0}
+@media (min-width:861px){.oss ul{columns:2;column-gap:56px}.oss li{break-inside:avoid;border-top:0;padding:0 0 20px}}
 .oss li b{color:var(--ink);font-weight:750}
 .oss .build{background:var(--night);color:#fff;justify-content:center;gap:34px}
 .oss .build .kicker{color:rgba(255,255,255,.62);font-size:14.5px}
@@ -453,6 +467,8 @@ kbd{font:700 .84em/1 Manrope,sans-serif;color:var(--ink);background:var(--paper)
 .article figure{margin:30px 0}
 figure img{display:block;width:100%;height:auto;border-radius:20px;box-shadow:0 30px 60px -36px rgba(40,20,80,.65)}
 .article figure.slim{width:min(360px,100%);margin-inline:auto}
+.article figure.card-size{width:min(560px,100%);margin-inline:auto}
+figure.wide{margin:0 0 26px}figure.wide figcaption{margin-top:14px}
 figcaption{margin-top:12px;font-size:14px;line-height:1.5;color:var(--muted);text-align:center;text-wrap:balance}
 /* a table that is wider than the screen: a shadow at the edge shows that there is more */
 .scroll{overflow-x:auto;margin:22px 0 26px;padding:6px 22px;border-radius:24px;-webkit-overflow-scrolling:touch;
@@ -570,6 +586,7 @@ pre code{padding:0!important;background:none;font-size:1em}
   .card{grid-template-columns:1fr;min-height:0;top:calc(80px + var(--i,0)*8px);border-radius:30px}
   .card .scene{order:-1;aspect-ratio:1.2;-webkit-mask:linear-gradient(#000 76%,transparent);mask:linear-gradient(#000 76%,transparent)}
   .card .words{padding-top:8px;padding-bottom:30px}
+  .card .real{order:-1;padding:26px 22px 12px;gap:16px}.real .win-live{border-radius:18px}
   .cover{padding:84px 0 70px}
   .cover>.wrap{grid-template-columns:1fr;min-height:0;gap:8px}
   .cover>.wrap>.scene{position:relative;order:-1;width:calc(100% + 48px);margin:-10px -24px 0;aspect-ratio:1.2;-webkit-mask:linear-gradient(transparent,#000 16%,#000 78%,transparent);mask:linear-gradient(transparent,#000 16%,#000 78%,transparent)}
