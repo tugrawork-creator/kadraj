@@ -92,7 +92,7 @@ addEventListener('DOMContentLoaded', () => {
 
   /* ---- the button in the menu ---- */
   const download = os && document.querySelector('.get.' + os);
-  if (download && $('get')) { $('get').href = download.href; $('get').download = ''; }
+  if (download && $('get')) { $('get').href = download.href; if (download.hasAttribute('download')) $('get').download = ''; }
 
   /* ---- on a phone: the address goes to the computer, the files wait behind a second button ---- */
   const turkish = document.documentElement.lang === 'tr';
@@ -175,6 +175,8 @@ addEventListener('DOMContentLoaded', () => {
     count('Download', { system });
     if (!e.ctrlKey && !e.metaKey && !e.shiftKey) setTimeout(tell, 400, system); // the download itself comes first
   }));
+
+  document.querySelectorAll('a[href^="https://apps.microsoft.com/"]').forEach(a => a.addEventListener('click', () => count('Download', { system: 'win', from: 'store' })));
 
   /* ---- how to install: one system at a time ---- */
   const tabs = [...document.querySelectorAll('[role=tab]')];

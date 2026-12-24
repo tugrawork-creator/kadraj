@@ -125,11 +125,14 @@ System Settings › Privacy & Security, then restart Kadraj.
 
 ### Windows
 
-Get [`Kadraj-windows-x64.zip`](https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-windows-x64.zip)
+Install [Kadraj from the Microsoft Store](https://apps.microsoft.com/detail/9PM8FCLDHMRZ). Microsoft signs it, so there is no warning, and the Store keeps it
+up to date.
+
+Or get [`Kadraj-windows-x64.zip`](https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-windows-x64.zip)
 (Windows 11, or Windows 10 version 2004 and later, 64-bit), open it and start `Kadraj.exe`. On the “N” editions of
 Windows, first add the **Media Feature Pack** (Settings › Optional features); Kadraj tells you if it is missing.
 
-The app is not signed with a paid certificate, so Windows may say that it protected your PC: click
+The file in the zip is not signed with a paid certificate, so Windows may say that it protected your PC: click
 **More info**, then **Run anyway**. If Smart App Control is switched on, Windows may block Kadraj: it stops unsigned
 apps that it can’t confirm as safe, and you can’t allow just one.
 
@@ -145,7 +148,7 @@ The app tells you when a new version is out.
   remove Kadraj from System Settings › Privacy & Security › Screen & System Audio Recording with the minus (−) button
   and add it again. If you transcribe with Wiro, macOS asks once after every update whether Kadraj may use its key in the
   keychain; allow it with your Mac password.
-- **Windows**: open the new `Kadraj.exe`. It offers to replace the installed one. If you use Kadraj without installing
+- **Windows**: the Store updates the Kadraj you installed from there. If you use the zip, open the new `Kadraj.exe`. It offers to replace the installed one. If you use Kadraj without installing
   it, the new one closes the old one and opens in its place.
 
 ### Removing

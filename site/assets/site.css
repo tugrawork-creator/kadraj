@@ -34,7 +34,7 @@ button{font:inherit;letter-spacing:inherit;color:inherit}
 .cta{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .meta{margin:16px 0 0;font-size:14px;color:var(--muted);text-wrap:pretty}
 .meta i{font-style:normal}
-.meta span{white-space:nowrap}
+.meta span,.meta a{white-space:nowrap}
 /* The visitor's system (site.js knows it; without it both are shown) */
 [data-os=mac] .get.win,[data-os=win] .get.mac{background:var(--paper);color:var(--ink);box-shadow:inset 0 0 0 1.5px rgba(23,20,28,.14)}
 [data-os=mac] .arena .get.win,[data-os=win] .arena .get.mac{background:rgba(15,12,48,.5);color:#fff;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.34)}
@@ -42,12 +42,13 @@ button{font:inherit;letter-spacing:inherit;color:inherit}
 /* a phone cannot open Kadraj: it sends the page to the computer instead */
 [data-os=phone] .cta .get:not(.send){display:none}
 .cta .anyway{padding:12px 6px;border:0;background:none;color:inherit;font:inherit;font-size:15px;font-weight:650;text-decoration:underline;text-underline-offset:3px;cursor:pointer;opacity:.86}
+html:not([data-os]) .meta .only-mac::after{content:" \B7"}
 [data-os=mac] .only-win,[data-os=win] .only-mac,.k-win,[data-os=win] .k-mac{display:none!important}
 [data-os=win] .k-win{display:grid!important}
 
 /* ---------- Links in texts ---------- */
-.text a:not(.btn),.faq a,.tile p a,.article a:not(.btn,.tile),footer p a,.caption a,.meta a,.fine a,.sources a,.scroll a,.group p a{text-decoration:underline;text-decoration-color:rgba(23,20,28,.28);text-decoration-thickness:1.5px;text-underline-offset:3px;transition:text-decoration-color .2s}
-.text a:not(.btn):hover,.faq a:hover,.tile p a:hover,.article a:not(.btn,.tile):hover,footer p a:hover,.caption a:hover,.meta a:hover,.fine a:hover,.sources a:hover,.scroll a:hover,.group p a:hover{text-decoration-color:currentColor}
+.text a:not(.btn),.faq a,.tile p a,.article a:not(.btn,.tile),footer p a,.caption a,.meta a,.fine a,.step p a,.sources a,.scroll a,.group p a{text-decoration:underline;text-decoration-color:rgba(23,20,28,.28);text-decoration-thickness:1.5px;text-underline-offset:3px;transition:text-decoration-color .2s}
+.text a:not(.btn):hover,.faq a:hover,.tile p a:hover,.article a:not(.btn,.tile):hover,footer p a:hover,.caption a:hover,.meta a:hover,.fine a:hover,.step p a:hover,.sources a:hover,.scroll a:hover,.group p a:hover{text-decoration-color:currentColor}
 
 /* ---------- Menu ---------- */
 body>nav{position:fixed;inset:14px 0 auto;z-index:50;pointer-events:none}
