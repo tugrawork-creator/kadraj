@@ -10,6 +10,7 @@ using System.Windows.Media;
 using System.Windows.Shell;
 using Kadraj.Design;
 using Kadraj.Editor;
+using Kadraj.Interop;
 using Kadraj.Library;
 using Kadraj.Models;
 using Kadraj.Rendering;
@@ -568,6 +569,22 @@ namespace Kadraj.App
             m.Update("a", p => p.VideoTexts = MadeUpTexts());
             shootAll("youtube");
             shoot("youtube-panel");
+            Outside.Opened.Clear();
+            string asked = null;
+            int answer = 1;
+            Dialog.Robot = delegate(string t, string[] buttons)
+            {
+                asked = t;
+                return answer;
+            };
+            Press(Button(videoTexts, "Sonucu Bildir…"));
+            Check(asked == Text.Get("Bildirimin herkese açık olur") && Outside.Opened.Count == 0, "bildirimin herkese açık olduğu önce söyleniyor, vazgeçince bir şey açılmıyor");
+            answer = 0;
+            Press(Button(videoTexts, "Sonucu Bildir…"));
+            Dialog.Robot = null;
+            string form = Outside.Opened.Count == 1 ? Uri.UnescapeDataString(Outside.Opened[0]) : "";
+            Check(form.StartsWith("https://github.com/tugrawork-creator/kadraj/issues/new?title=") && form.Contains(Text.Get("YouTube Metinleri")) && !MadeUpTexts().Titles.Exists(form.Contains),
+                "bildirim formu açılıyor, sonuçtan bir şey gitmiyor");
             m.Update("a", p => p.VideoTexts = null);
 
             // The beginning again although there is a text, and a text that does not reach to the end.

@@ -1,4 +1,5 @@
 using System;
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -7,6 +8,7 @@ using System.Windows.Documents;
 using System.Windows.Input;
 using Kadraj.App;
 using Kadraj.Design;
+using Kadraj.Interop;
 using Kadraj.Live;
 
 namespace Kadraj.Recorder
@@ -18,8 +20,9 @@ namespace Kadraj.Recorder
 
         readonly Window window;
         readonly ToggleButton power;
-        readonly TextBox channel = new TextBox { MaxLength = 200, Height = 44, Padding = new Thickness(40, 0, 11, 0) };
+        readonly TextBox channel = new TextBox { MaxLength = 200, Height = 44, Padding = new Thickness(40, 0, 44, 0) };
         readonly TextBlock note = Ui.Note("", 13);
+        readonly Button page;
 
         public ChatCard(Window window) : this(window, Ui.Column(0), Ui.Switch(Text.Get("Twitch sohbetini göster"), Settings.Shared.Chat, null)) { }
 
@@ -51,6 +54,11 @@ namespace Kadraj.Recorder
             Grid name = new Grid();
             name.Children.Add(channel);
             name.Children.Add(at);
+            // What strangers write there is not Kadraj's, and whoever wants to report it does so where it was written.
+            page = Ui.IconButton(Glyph.Outside, Text.Get("Sohbeti Twitch'te aç, uygunsuz mesajı orada bildir"), OpenPage);
+            page.HorizontalAlignment = HorizontalAlignment.Right;
+            page.VerticalAlignment = VerticalAlignment.Center;
+            name.Children.Add(Ui.Margin(page, 0, 0, 6, 0));
 
             Segments corner = new Segments(new[] { Text.Get("Sol üst"), Text.Get("Sağ üst"), Text.Get("Sol alt"), Text.Get("Sağ alt") }, Math.Max(0, Math.Min(3, Settings.ChatCorner))) { Width = 184, Height = 40 };
             for (int i = 0; i < 4; i++) corner.ShowCorner(i, i);
@@ -72,7 +80,7 @@ namespace Kadraj.Recorder
             rows.Children.Add(Ui.Margin(Ui.Row(8, Ui.Stretch(Ui.Middle(Ui.Text(Text.Get("Yeri"), 14.5, FontWeights.Bold))), corner), 3, 10, 0, 0));
             rows.Children.Add(Ui.Margin(who, 3, 6, 0, 0));
             rows.Children.Add(Ui.Margin(note, 3, 5, 3, 0));
-            note.Text = Text.Get("Sen görürsün, izleyicin görmez. Oyun “kenarlıksız pencere” kipinde olmalı.");
+            note.Text = Text.Get("Sen görürsün, izleyicin görmez. Oyun “kenarlıksız pencere” kipinde olmalı. Mesajları Twitch kullanıcıları yazar, Kadraj süzmez.");
             Describe();
         }
 
@@ -95,6 +103,21 @@ namespace Kadraj.Recorder
             if (on && channel.Text.Length == 0 && !KadrajWindow.IsTest) channel.Focus();
         }
 
+        void OpenPage()
+        {
+            string name = TwitchChat.ChannelOf(channel.Text);
+            if (name == null) return;
+            string wanted = TwitchChat.Page(name);
+            try
+            {
+                Outside.Open(wanted);
+            }
+            catch (Win32Exception e)
+            {
+                Dialog.Tell(window, Text.Get("Tarayıcı açılamadı"), e.Message + "\n\n" + wanted);
+            }
+        }
+
         protected override void OnHeader()
         {
             if (Settings.Chat) IsOpen = !IsOpen;
@@ -111,6 +134,7 @@ namespace Kadraj.Recorder
         protected override void Describe()
         {
             string name = TwitchChat.ChannelOf(channel.Text);
+            if (page != null) page.IsEnabled = name != null;
             Second.Text = !Settings.Chat ? Text.Get("Oyunun üstünde, yalnızca sana") : name != null ? "@" + name : channel.Text.Trim().Length > 0 ? Text.Get("Bu bir kanal adı değil") : Text.Get("Kanal adını yaz");
             if (Settings.Chat && !IsOpen) Second.Inlines.Add(new Run("  " + Glyph.ChevronDown) { FontFamily = Theme.Icons, FontSize = 9 });
         }
