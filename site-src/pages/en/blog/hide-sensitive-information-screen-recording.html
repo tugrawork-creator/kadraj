@@ -9,7 +9,7 @@
  "card": "What to turn off before you record, why blurred text can be recovered, and how to cover a password properly.",
  "og_title": "Hide passwords in a screen recording",
  "og_alt": "The title Hide passwords in a screen recording on a colorful gradient, with the name Tuğra Avcı",
- "date": "2026-12-14",
+ "date": "2026-12-14", "changed": "2026-12-24",
  "related": [
   "/en/blog/automatic-zoom-screen-recording",
   "/en/screen-recording-for-youtube"
@@ -64,26 +64,26 @@
 <p>A solid box keeps nothing of the letters. Make it clearly larger than the text, because a tight bar gives away the length. In Clipchamp on Windows, lay <a href="https://support.microsoft.com/en-us/clipchamp/how-to-edit-a-video-in-clipchamp">a shape from the content library</a> over the video. In iMovie on a Mac, use a single-color picture as <a href="https://support.apple.com/guide/imovie/create-a-picture-in-picture-effect-mova1aaa682b/mac"><b>Picture in Picture</b></a>. Start the cover a second early and end it a second late.</p>
 
 <h2 id="kadraj">How do you cover a password in Kadraj?</h2>
-<p>In the Kadraj screen recorder, you cover a password with a mask and set the mask to <b>Solid</b>. Kadraj is free and open source, but version 2.2 edits only its own recordings.</p>
+<p>In the Kadraj screen recorder, you cover a password with a mask and set the mask to <b>Solid</b>. Kadraj is free and open source. It also edits finished videos from other programs: click <b>Open Video…</b> in the library (MP4 and MOV, on Windows also MKV).</p>
 <ol>
 <li>In the timeline, go to the moment the text first appears and press <b>Add Mask</b> or <kbd>M</kbd>.</li>
 <li>On the <b>Mask</b> tab, choose <b>Solid</b>.</li>
 <li>In the preview, drag the mask over the text and enlarge it.</li>
-<li>In the timeline, stretch the mask from just before the text appears to just after it’s gone. If the text never moves or disappears, press <b>Apply to the Whole Video</b>.</li>
+<li>In the timeline, stretch the mask from just before the text appears to just after it’s gone. If the text never moves or disappears, press <b>Use for the Whole Video</b> (on a Mac, <b>Apply to the Whole Video</b>).</li>
 <li>Press <b>Export</b>.</li>
 </ol>
 <div class="note"><p>A new mask starts out as <b>Blur</b> and lasts 3 seconds. For a password, change both.</p></div>
-<figure><img src="/assets/masks-en.webp" alt="An invented password four times. Without a mask it reads blue-cat-42. Blur leaves the shadow of the letters, Pixelate leaves dark and light squares. Solid leaves a single color."><figcaption>The three masks of Kadraj 2.2 on an invented password, at 50 percent strength. With the first two, you can still make out where the letters are dark and light. <b>Solid</b> leaves nothing.</figcaption></figure>
+<figure><img src="/assets/masks-en.webp" alt="An invented password four times. Without a mask it reads blue-cat-42. Blur leaves the shadow of the letters, Pixelate leaves dark and light squares. Solid leaves a single color."><figcaption>The three masks of Kadraj 2.7 on an invented password, at 50 percent strength. With the first two, you can still make out where the letters are dark and light. <b>Solid</b> leaves nothing.</figcaption></figure>
 <p><b>Blur</b> and <b>Pixelate</b> divide the area into squares and keep only the average color of each. By <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Rendering/FrameRenderer.cs#L353">the rule in the source code</a>, the side of a square is the recording’s short side × (0.012 + 0.033 × strength). At 1920 × 1080 and 50 percent strength, that’s about 31 pixels. Of the 576 × 216 pixels under a new mask, 19 × 7 = 133 colors remain. In 16-pixel text, each averages three or four letters. You can’t read that, and in <a href="https://petsymposium.org/popets/2016/popets-2016-0047.php">the 2016 study</a>, squares larger than the font were much harder to decode. But the colors still depend on the letters, and more strength doesn’t change that. <b>Solid</b> keeps one color, the average of the whole area.</p>
 
 <h2 id="scroll-zoom">Does a mask stay on the text when you scroll or zoom?</h2>
-<p>In Kadraj 2.2, a mask stays on the text when the picture zooms in, but not when the page scrolls. The mask is tied to a spot in the recording, not to the text.</p>
-<p>Zooming in reveals nothing new, because the squares are calculated before the zoom. When the page scrolls, cut that part out or cover the whole area the text passes through with <b>Solid</b>: text moving under squares gives away more. The camera picture and the subtitles lie above the masks, so no mask can cover them.</p>
+<p>In Kadraj 2.7, a mask stays on the text when the picture zooms in, but not when the page scrolls. The mask is tied to a spot in the recording, not to the text.</p>
+<p>Zooming in reveals nothing new, because the squares are calculated before the zoom. When the page scrolls, cut that part out or cover the whole area the text passes through with <b>Solid</b>: text moving under squares gives away more. The camera picture, a character in its place (Windows) and the subtitles lie above the masks, so no mask can cover them. If you enlarge the face from inside a finished video, though, a mask you put on the video stays there, too.</p>
 
 <h2 id="check">What should you check before you share the video?</h2>
 <p>Watch the finished video once from start to end, slowly and with the sound on. Go frame by frame where a mask begins and ends: one uncovered frame is enough for anyone who pauses there. Do it in the exported file: Kadraj’s editor steps through only <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Editor/EditorModel.cs#L40">every other frame</a> of a 60 fps export.</p>
 <ul>
-<li>A mask doesn’t hide sound. Cut a spoken password out with <b>Split</b> and <b>Delete</b>; Kadraj 2.2 can’t mute just one part. If you had the speech transcribed, you can also select the password on the <b>Text</b> tab and delete it: the video is cut there, and the words stay out of the subtitles and the .srt file. Listen to that spot afterwards, because a word that was misheard or never written down stays in the video. If you’re going to transcribe with your own paid Wiro account, cut the password out first, because the microphone sound of every part still in the video goes to wiro.ai.</li>
+<li>A mask doesn’t hide sound. Cut a spoken password out with <b>Split</b> and <b>Delete</b>; Kadraj 2.7 still can’t mute just one part. If you had the speech transcribed, you can also select the password on the <b>Text</b> tab and delete it: the video is cut there, and the words stay out of the subtitles and the .srt file. Listen to that spot afterwards, because a word that was misheard or never written down stays in the video. If you’re going to transcribe with your own paid Wiro account, cut the password out first, because the microphone sound of every part still in the video goes to wiro.ai. For a video from another program, it’s the video’s own sound.</li>
 <li>Take the thumbnail from the finished video, not from the raw recording.</li>
 <li>The recording in Kadraj’s library and its preview picture stay uncovered. Share the exported video, not the project folder in <code>Videos\Kadraj</code> (on a Mac <code>~/Movies/Kadraj</code>).</li>
 </ul>
@@ -118,5 +118,5 @@
 <li><a href="https://www.jeffgeerling.com/blog/2025/its-easier-ever-de-censor-videos/">Jeff Geerling: It’s easier than ever to de-censor videos</a>, read on December 13, 2026</li>
 <li><a href="https://docs.github.com/en/code-security/tutorials/remediate-leaked-secrets/remediating-a-leaked-secret">GitHub Docs: Remediating a leaked secret in your repository</a>, read on December 13, 2026</li>
 <li><a href="https://github.com/tugrawork-creator/kadraj/tree/v2.1.0">Kadraj: source code of version 2.1.0</a>, read on December 13, 2026</li>
-<li><a href="https://github.com/tugrawork-creator/kadraj/tree/v2.2.0">Kadraj: source code of version 2.2.0</a>, read on December 14, 2026</li>
+<li><a href="https://github.com/tugrawork-creator/kadraj/tree/v2.7.0">Kadraj: source code of version 2.7.0</a>, read on December 24, 2026</li>
 </ul>
