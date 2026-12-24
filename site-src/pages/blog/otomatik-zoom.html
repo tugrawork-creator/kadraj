@@ -9,7 +9,7 @@
  "card": "Zoom hangi tıklamada başlar, ne zaman biter, görüntü ne zaman bulanıklaşır: kurallar sayılarıyla.",
  "og_title": "Ekran kaydında otomatik zoom nasıl çalışır?",
  "og_alt": "Renkli bir gradyan üzerinde yazının başlığı, Ekran kaydında otomatik zoom nasıl çalışır, ve Tuğra Avcı adı",
- "date": "2026-12-14",
+ "date": "2026-12-14", "changed": "2026-12-24",
  "script": "zoom.js",
  "note": "Kadraj ücretsiz ve açık kaynaklıdır.",
  "related": [
@@ -23,11 +23,11 @@
 <h2 id="nasil-anlar">Ekran kaydı programı nereye yakınlaşacağını nasıl anlar?</h2>
 <p>Ekran kaydı programı nereye yakınlaşacağını, kayıt sırasında tuttuğu notlardan anlar. Kadraj <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Capture/InputTracker.cs#L13-L19">farenin nerede olduğuna saniyede 60 kez bakar</a>, tıklamalarının anını ve yerini de not eder. Klavyede yazdıkların bu notlara girmez.</p>
 <p>Notlar kaydın klasöründeki <code>events.json</code> dosyasında durur, görüntü ise yakınlaştırılmadan, bütün olarak saklanır. Zoom'lar <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Recorder/RecordingFolder.cs#L341">kayıt bitince bu notlardan hesaplanır</a>. Bu yüzden her birini sonradan taşıyabilir, değiştirebilir ya da silebilirsin.</p>
-<p>Elinde yalnızca bir video dosyası varsa (örneğin <a href="/ekran-kaydi-alma">Windows'un ya da Mac'in kendi aracıyla</a> aldığın bir kayıt) <a href="#elle">zoom'u elle eklersin</a>. Kadraj 2.2 yalnızca kendi kayıtlarını açar.</p>
+<p>Elinde yalnızca bir video dosyası varsa (örneğin <a href="/ekran-kaydi-alma">Windows'un ya da Mac'in kendi aracıyla</a> aldığın bir kayıt) <a href="#elle">zoom'u elle eklersin</a>. Kadraj böyle bir videoyu da açar: kütüphanede <b>Video Aç…</b>'a bas (MP4 ve MOV, Windows'ta MKV de). İçinde tıklama notu olmadığı için otomatik zoom çıkmaz. Zoom'u <kbd>Z</kbd> ile sen eklersin, büyütülecek yeri de önizlemede tıklayarak seçersin.</p>
 
 <h2 id="kurallar">Otomatik zoom ne zaman başlar, ne zaman biter?</h2>
 <p>Kadraj'da otomatik zoom ilk tıklamadan 0,6 saniye önce başlar, son tıklamadan 1,8 saniye sonra biter. Görüntünün iki tıklama arasında uzaklaşması için aralarında en az 3,4 saniye olmalı. Kadraj açık kaynaklı, yani bütün kuralları kodunda okuyabilirsin:</p>
-<div class="scroll"><table><caption>Kadraj 2.1.0 ve 2.2.0'ın otomatik zoom kuralları</caption>
+<div class="scroll"><table><caption>Kadraj 2.1.0'dan 2.7.0'a kadar otomatik zoom kuralları</caption>
 <thead><tr><th scope="col">Kural</th><th scope="col">Değer</th><th scope="col">Kaynak kodda</th></tr></thead>
 <tbody>
 <tr><th scope="row">Sayılan tıklama</th><td>Sol tuş, kaydedilen alanın içinde</td><td><a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Rendering/ZoomTimeline.cs#L179">satır 179</a></td></tr>
@@ -41,8 +41,8 @@
 <tr><th scope="row">Yakınlaşma ve uzaklaşma</th><td>Her biri 0,8 saniye (0,2 ile 2 arasında ayarlanır)</td><td><a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Models/Project.cs#L309-L310">Project.cs, satır 310</a></td></tr>
 <tr><th scope="row">Görüntünün durduğu alan</th><td>Görünen bölümün ortası (eninin ve boyunun yarısı)</td><td><a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Rendering/ZoomTimeline.cs#L28-L29">satır 29</a></td></tr>
 </tbody></table></div>
-<p>Tablodaki bağlantılar Windows sürümünün 2.1.0'daki kodunu açar. 2.2.0'da kurallar ve satırlar aynıdır, yalnızca Project.cs'teki satır 351'e kaymıştır. <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/Sources/Kadraj/Rendering/ZoomEngine.swift#L194-L203">Mac sürümünde sayılar aynıdır</a>. 3,4 saniyenin hesabı: 1,8 (önceki zoom'un bitmesi) + 1 (boşluk) + 0,6 (sonrakinin erken başlaması). Başka programların sayıları farklı olabilir.</p>
-<p>Hiç tıklamazsan otomatik zoom da olmaz. Sağ tıklamak, yazı yazmak, sayfayı kaydırmak, klavye kısayolları ve Kadraj'ın kendi pencerelerine tıklamak sayılmaz.</p>
+<p>Tablodaki bağlantılar Windows sürümünün 2.1.0'daki kodunu açar. 2.7.0'da kurallar ve satırlar aynıdır, yalnızca Project.cs'teki satır 438'e kaymıştır. <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/Sources/Kadraj/Rendering/ZoomEngine.swift#L194-L203">Mac sürümünde sayılar aynıdır</a>. 3,4 saniyenin hesabı: 1,8 (önceki zoom'un bitmesi) + 1 (boşluk) + 0,6 (sonrakinin erken başlaması). Başka programların sayıları farklı olabilir.</p>
+<p>Hiç tıklamazsan otomatik zoom da olmaz. Oyun kaydında (Windows'ta <b>Oyun</b>, Mac'te <b>Oyun kaydı</b>) Kadraj fareyi hiç not etmez, o kayıtta da otomatik zoom çıkmaz. Sağ tıklamak, yazı yazmak, sayfayı kaydırmak, klavye kısayolları ve Kadraj'ın kendi pencerelerine tıklamak sayılmaz. Canlı yayında (Windows) sonraki tıklama bilinmediği için kural başkadır: zoom tıklamayla birlikte başlar ve en az 2 saniye sürer. İstemezsen <b>Tıkladığın yere yakınlaştır</b>'ı kapat.</p>
 
 <h3 id="ornek">Örnek: üç tıklama, iki zoom</h3>
 <p>Kayıt başladıktan 3 saniye, 4,5 saniye ve 9 saniye sonra birer kez tıkladığını düşün. Kadraj iki zoom oluşturur:</p>
@@ -95,8 +95,8 @@
 <ul>
 <li>Taşımak için çubuğu, uzatmak ya da kısaltmak için ucunu sürükle.</li>
 <li>Silmek için çubuğu seçip <b>Sil</b>'e bas.</li>
-<li>Ne kadar yakınlaşacağını <b>Zoom</b> sekmesindeki <b>Ölçek</b> ile ayarla.</li>
-<li>Görüntüyü tek noktada tutmak için <b>Odak</b> altında <b>Sabit nokta</b>'yı seç, önizlemede o noktaya tıkla.</li>
+<li>Ne kadar yakınlaşacağını <b>Zoom</b> sekmesindeki <b>Büyütme</b> ile ayarla (Mac'te <b>Ölçek</b>).</li>
+<li>Görüntüyü tek noktada tutmak için <b>Büyütülen yer</b> altında (Mac'te <b>Odak</b>) <b>Sabit nokta</b>'yı seç, önizlemede o noktaya tıkla.</li>
 <li>Kendi zoom'unu eklemek için oynatma başlığını istediğin ana getir, <kbd>Z</kbd> tuşuna bas. Bu zoom 2 saniye sürer, görüntü yalnızca 0,4 saniye tam yakınlaşmış kalır.</li>
 <li><b>Otomatik Zoom › Yeniden Oluştur</b> otomatik zoom'ları baştan hesaplar. <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Editor/EditorModel.cs#L676-L686">Elle eklediklerin ve değiştirdiklerin kalır</a>, sildiğin otomatik zoom'lar geri gelir.</li>
 </ul>
@@ -119,5 +119,5 @@
 <li><a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Capture/InputTracker.cs">Kadraj: InputTracker.cs, fare notlarının tutulması</a>, 13 Aralık 2026'da okundu</li>
 <li><a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Rendering/FrameRenderer.cs">Kadraj: FrameRenderer.cs, görüntünün büyütülmesi</a>, 13 Aralık 2026'da okundu</li>
 <li><a href="https://github.com/tugrawork-creator/kadraj/tree/v2.1.0">Kadraj: 2.1.0 sürümünün kaynak kodu</a>, 13 Aralık 2026'da okundu</li>
-<li><a href="https://github.com/tugrawork-creator/kadraj/tree/v2.2.0">Kadraj: 2.2.0 sürümünün kaynak kodu</a>, 14 Aralık 2026'da okundu</li>
+<li><a href="https://github.com/tugrawork-creator/kadraj/tree/v2.7.0">Kadraj: 2.7.0 sürümünün kaynak kodu</a>, 24 Aralık 2026'da okundu</li>
 </ul>

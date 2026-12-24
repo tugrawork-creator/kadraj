@@ -65,7 +65,7 @@
 <p>Kişisel bilgiyi sansürlemek için düz renkli bir alan kullan, harflerden iz bırakmaz. Alanı yazıdan epey büyük çiz, çünkü dar bir çubuk yazının uzunluğunu ele verir. Windows'ta Clipchamp'in <a href="https://support.microsoft.com/tr-tr/clipchamp/how-to-edit-a-video-in-clipchamp">içerik kitaplığındaki bir şekli</a> videonun üstüne koyabilirsin. Mac'te iMovie'de tek renkli bir resmi <a href="https://support.apple.com/tr-tr/guide/imovie/mova1aaa682b/mac"><b>Resim İçinde Resim</b></a> olarak kullanabilirsin. Örtü, yazıdan bir saniye önce başlasın, bir saniye sonra bitsin.</p>
 
 <h2 id="kadraj">Kadraj'da şifre nasıl maskelenir?</h2>
-<p>Kadraj ekran kaydı programında şifreyi bir maskeyle örter, maskenin türünü <b>Düz</b> yaparsın. Kadraj ücretsiz ve açık kaynaklıdır, ama 2.2 sürümü yalnızca kendi kayıtlarını düzenler.</p>
+<p>Kadraj ekran kaydı programında şifreyi bir maskeyle örter, maskenin türünü <b>Düz</b> yaparsın. Kadraj ücretsiz ve açık kaynaklıdır. Başka bir programla aldığın bitmiş bir videoyu da düzenler: kütüphanede <b>Video Aç…</b>'a bas (MP4 ve MOV, Windows'ta MKV de).</p>
 <ol>
 <li>Zaman çizelgesinde yazının ilk göründüğü ana git, <b>Maske Ekle</b>'ye ya da <kbd>M</kbd> tuşuna bas.</li>
 <li><b>Maske</b> sekmesinde <b>Düz</b>'ü seç.</li>
@@ -74,18 +74,18 @@
 <li><b>Dışa Aktar</b>'a bas.</li>
 </ol>
 <div class="note"><p>Yeni maske <b>Bulanık</b> türünde gelir ve 3 saniye sürer. Şifre için ikisini de değiştir.</p></div>
-<figure><img src="/assets/masks.webp" alt="Uydurma bir parolanın dört hâli. Maskesiz kutuda mavi-kedi-42 okunuyor. Bulanık kutuda harflerin gölgesi, Mozaik kutusunda koyu ve açık kareler kalmış. Düz kutuda tek renk var."><figcaption>Kadraj 2.2'nin üç maskesi uydurma bir parolanın üstünde, yoğunluk yüzde 50. İlk ikisinde harflerin koyu ve açık yerleri seçiliyor, <b>Düz</b>'de hiçbir şey kalmıyor.</figcaption></figure>
+<figure><img src="/assets/masks.webp" alt="Uydurma bir parolanın dört hâli. Maskesiz kutuda mavi-kedi-42 okunuyor. Bulanık kutuda harflerin gölgesi, Mozaik kutusunda koyu ve açık kareler kalmış. Düz kutuda tek renk var."><figcaption>Kadraj 2.7'nin üç maskesi uydurma bir parolanın üstünde, yoğunluk yüzde 50. İlk ikisinde harflerin koyu ve açık yerleri seçiliyor, <b>Düz</b>'de hiçbir şey kalmıyor.</figcaption></figure>
 <p>Windows'ta 2.8'den beri Kadraj arar da: <b>Maske</b> sekmesinde <b>Özel Bilgileri Bul</b> videoda e-posta, telefon, IBAN, kart numarası ve anahtarları arar, bulduklarını <b>Düz</b> maskeyle örter. Arama bilgisayarında yapılır. Sıradan bir parolayı tanıyamaz, başka bir şeyi de kaçırabilir; videoyu yine kendin izle.</p>
 <p><b>Bulanık</b> ve <b>Mozaik</b> alanı karelere böler, her kareden yalnızca ortalama rengi bırakır. <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Rendering/FrameRenderer.cs#L353">Kaynak koddaki kurala göre</a> karenin kenarı, kaydın kısa kenarı × (0,012 + 0,033 × yoğunluk) kadardır. 1920 × 1080 kayıtta, yüzde 50 yoğunlukta bu yaklaşık 31 piksel eder. Yeni maskenin örttüğü 576 × 216 pikselden 19 × 7 = 133 renk kalır. 16 piksellik yazıda her renk üç dört harfin ortalamasıdır. Bunu gözle okuyamazsın, <a href="https://petsymposium.org/popets/2016/popets-2016-0047.php">2016'daki araştırmada</a> da yazı boyundan büyük kareleri çözmek çok daha zordu. Ama renkler yine harflere bağlıdır, yoğunluğu artırmak bunu değiştirmez. <b>Düz</b>'de tek renk kalır, o da bütün alanın ortalamasıdır.</p>
 
 <h2 id="kaydirma-zoom">Sayfa kayınca ya da görüntü yakınlaşınca maske yazının üstünde kalır mı?</h2>
-<p>Kadraj 2.2'de maske, görüntü yakınlaşınca yazının üstünde kalır, sayfa kayınca kalmaz. Maske, kayıttaki bir yere bağlıdır, yazıya değil.</p>
-<p>Zoom yeni bir ayrıntı göstermez, çünkü maskenin kareleri yakınlaşmadan önceki görüntüden hesaplanır. Sayfa kayıyorsa o bölümü kes ya da yazının geçtiği bütün alanı <b>Düz</b> ile ört, çünkü karelerin altında hareket eden yazı daha çok iz bırakır. Kamera görüntüsü ve altyazı maskelerin üstünde durur, onları hiçbir maske örtmez.</p>
+<p>Kadraj 2.7'de maske, görüntü yakınlaşınca yazının üstünde kalır, sayfa kayınca kalmaz. Maske, kayıttaki bir yere bağlıdır, yazıya değil.</p>
+<p>Zoom yeni bir ayrıntı göstermez, çünkü maskenin kareleri yakınlaşmadan önceki görüntüden hesaplanır. Sayfa kayıyorsa o bölümü kes ya da yazının geçtiği bütün alanı <b>Düz</b> ile ört, çünkü karelerin altında hareket eden yazı daha çok iz bırakır. Kamera görüntüsü, onun yerine geçen karakter (Windows) ve altyazı maskelerin üstünde durur, onları hiçbir maske örtmez. Bitmiş bir videonun içindeki yüzü büyütüp ayrı gösterdiğinde ise videoya koyduğun maske orada da kalır.</p>
 
 <h2 id="kontrol">Videoyu paylaşmadan önce neye bakmalısın?</h2>
 <p>Bitmiş videoyu bir kez baştan sona, yavaş hızda ve sesi açık izle. Maskenin başladığı ve bittiği yerde kare kare ilerle: açıkta kalan tek kare, videoyu orada durduran birine yeter. Bunu dışa aktardığın dosyada yap: video saniyede 60 kareyse Kadraj'ın düzenleyicisi <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Editor/EditorModel.cs#L40">ikişer kare atlar</a>.</p>
 <ul>
-<li>Maske sesi gizlemez. Sesli söylenen şifreyi <b>Böl</b> ve <b>Sil</b> ile kes, Kadraj 2.2'de sesi yalnızca bir bölümde kapatamazsın. Konuşmayı yazıya döktürdüysen şifreyi <b>Yazı</b> sekmesinde seçip de silebilirsin: video orada kesilir, o sözler altyazıya ve .srt dosyasına da girmez. Sonra o yeri bir kez dinle, çünkü metne yanlış geçen ya da hiç geçmeyen bir söz videoda kalır. Yazıya dökme işini kendi ücretli Wiro hesabınla yaptıracaksan şifreyi önce kes, çünkü videoda kalan her bölümün mikrofon sesi wiro.ai'ye gider.</li>
+<li>Maske sesi gizlemez. Sesli söylenen şifreyi <b>Böl</b> ve <b>Sil</b> ile kes, Kadraj 2.7'de sesi yalnızca bir bölümde kapatamazsın. Konuşmayı yazıya döktürdüysen şifreyi <b>Yazı</b> sekmesinde seçip de silebilirsin: video orada kesilir, o sözler altyazıya ve .srt dosyasına da girmez. Sonra o yeri bir kez dinle, çünkü metne yanlış geçen ya da hiç geçmeyen bir söz videoda kalır. Yazıya dökme işini kendi ücretli Wiro hesabınla yaptıracaksan şifreyi önce kes, çünkü videoda kalan her bölümün mikrofon sesi wiro.ai'ye gider. Başka bir programla alınmış bir videoda ise videonun kendi sesi gider.</li>
 <li>Videonun kapak resmini ham kayıttan değil, bitmiş videodan al.</li>
 <li>Kadraj'ın kütüphanesindeki kayıt ve onun önizleme resmi maskesiz kalır. <code>Videolar\Kadraj</code> (Mac'te <code>~/Movies/Kadraj</code>) içindeki proje klasörünü değil, dışa aktardığın videoyu paylaş.</li>
 </ul>
@@ -120,5 +120,5 @@
 <li><a href="https://www.jeffgeerling.com/blog/2025/its-easier-ever-de-censor-videos/">Jeff Geerling: It's easier than ever to de-censor videos</a>, 13 Aralık 2026'da okundu</li>
 <li><a href="https://docs.github.com/en/code-security/tutorials/remediate-leaked-secrets/remediating-a-leaked-secret">GitHub Docs: Remediating a leaked secret in your repository</a>, 13 Aralık 2026'da okundu</li>
 <li><a href="https://github.com/tugrawork-creator/kadraj/tree/v2.1.0">Kadraj: 2.1.0 sürümünün kaynak kodu</a>, 13 Aralık 2026'da okundu</li>
-<li><a href="https://github.com/tugrawork-creator/kadraj/tree/v2.2.0">Kadraj: 2.2.0 sürümünün kaynak kodu</a>, 14 Aralık 2026'da okundu</li>
+<li><a href="https://github.com/tugrawork-creator/kadraj/tree/v2.7.0">Kadraj: 2.7.0 sürümünün kaynak kodu</a>, 24 Aralık 2026'da okundu</li>
 </ul>

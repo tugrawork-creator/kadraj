@@ -39,6 +39,14 @@
     <summary>Cap, Capptivo, Kadraj, Native Screen, OpenScreen and Recordly zoom in on your clicks. Their licenses, systems and limits, checked in December 2026.</summary>
   </entry>
   <entry>
+    <title>How to record your Mac’s screen with the computer’s own sound</title>
+    <link href="https://kadraj.space/en/mac-screen-recording-with-audio"/>
+    <id>https://kadraj.space/en/mac-screen-recording-with-audio</id>
+    <published>2026-12-14T09:00:00+03:00</published>
+    <updated>2026-12-24T09:00:00+03:00</updated>
+    <summary>On macOS 27, Include System Audio records your Mac’s own sound. On macOS 26 and earlier you need an extra program. Steps, microphone, permissions, fixes.</summary>
+  </entry>
+  <entry>
     <title>Kadraj vs OBS Studio</title>
     <link href="https://kadraj.space/en/kadraj-vs-obs"/>
     <id>https://kadraj.space/en/kadraj-vs-obs</id>
@@ -53,6 +61,14 @@
     <published>2026-12-21T09:00:00+03:00</published>
     <updated>2026-12-24T09:00:00+03:00</updated>
     <summary>Bandicam’s free version stops at 5 minutes and marks edited videos. Kadraj records without limit or watermark. Prices, auto zoom and what each does, December 2026.</summary>
+  </entry>
+  <entry>
+    <title>How to clip on PC</title>
+    <link href="https://kadraj.space/en/how-to-clip-on-pc"/>
+    <id>https://kadraj.space/en/how-to-clip-on-pc</id>
+    <published>2026-12-15T09:00:00+03:00</published>
+    <updated>2026-12-24T09:00:00+03:00</updated>
+    <summary>Win + Alt + G saves what just happened in your game, once background recording is on. Game Bar, the NVIDIA and AMD apps, Steam and Kadraj side by side.</summary>
   </entry>
   <entry>
     <title>Free screen recorders for Windows, compared</title>
@@ -79,12 +95,12 @@
     <summary>A 1-hour screen recording takes about 3.6 GB at 1080p and 30 fps, 5.4 GB at 60 fps. Calculator for any length, a table up to 4K, and ways to shrink the file.</summary>
   </entry>
   <entry>
-    <title>How to clip on PC</title>
-    <link href="https://kadraj.space/en/how-to-clip-on-pc"/>
-    <id>https://kadraj.space/en/how-to-clip-on-pc</id>
-    <published>2026-12-15T09:00:00+03:00</published>
-    <updated>2026-12-23T09:00:00+03:00</updated>
-    <summary>Win + Alt + G saves what just happened in your game, once background recording is on. Game Bar, the NVIDIA and AMD apps, Steam and Kadraj side by side.</summary>
+    <title>How does automatic zoom in a screen recording work?</title>
+    <link href="https://kadraj.space/en/blog/automatic-zoom-screen-recording"/>
+    <id>https://kadraj.space/en/blog/automatic-zoom-screen-recording</id>
+    <published>2026-12-14T09:00:00+03:00</published>
+    <updated>2026-12-24T09:00:00+03:00</updated>
+    <summary>In Kadraj, a zoom starts 0.6 seconds before the first click and ends 1.8 seconds after the last. All the rules, when the picture blurs, and zooming by hand.</summary>
   </entry>
   <entry>
     <title>How do you make a horizontal video vertical?</title>
@@ -93,21 +109,5 @@
     <published>2026-12-15T09:00:00+03:00</published>
     <updated>2026-12-23T09:00:00+03:00</updated>
     <summary>Two ways to turn a 16:9 video into 9:16: crop the middle, or keep everything and fill the space with a blurred copy. When to use which, on Windows and Mac.</summary>
-  </entry>
-  <entry>
-    <title>How to record your Mac’s screen with the computer’s own sound</title>
-    <link href="https://kadraj.space/en/mac-screen-recording-with-audio"/>
-    <id>https://kadraj.space/en/mac-screen-recording-with-audio</id>
-    <published>2026-12-14T09:00:00+03:00</published>
-    <updated>2026-12-14T09:00:00+03:00</updated>
-    <summary>On macOS 27, Include System Audio records your Mac’s own sound. On macOS 26 and earlier you need an extra program. Steps, microphone, permissions, fixes.</summary>
-  </entry>
-  <entry>
-    <title>How does automatic zoom in a screen recording work?</title>
-    <link href="https://kadraj.space/en/blog/automatic-zoom-screen-recording"/>
-    <id>https://kadraj.space/en/blog/automatic-zoom-screen-recording</id>
-    <published>2026-12-14T09:00:00+03:00</published>
-    <updated>2026-12-14T09:00:00+03:00</updated>
-    <summary>In Kadraj, a zoom starts 0.6 seconds before the first click and ends 1.8 seconds after the last. All the rules, when the picture blurs, and zooming by hand.</summary>
   </entry>
 </feed>
