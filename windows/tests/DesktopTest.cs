@@ -1139,9 +1139,13 @@ static class DesktopTest
         Check(Math.Abs(value - wanted) <= tolerance, what + " " + value.ToString("0.000") + " (beklenen " + wanted.ToString("0.000") + ")");
     }
 
+    /// <param name="seconds">
+    /// Three and more are for something that will happen: there is three times as much, because now and then a machine of GitHub
+    /// stands still for some seconds. Less than that is for a look whether something is there.
+    /// </param>
     static bool Until(Func<bool> condition, double seconds)
     {
-        double end = Now + seconds;
+        double end = Now + (seconds < 3 ? seconds : 3 * seconds);
         while (true)
         {
             if (condition()) return true;
