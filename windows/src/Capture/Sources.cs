@@ -21,6 +21,16 @@ namespace Kadraj.Capture
         public string Program = "";
         /// <summary>Finds the display again after a restart ("\\.\DISPLAY1").</summary>
         public string Device = "";
+        /// <summary>
+        /// What Windows calls the monitor at its connector: still the same after it was away, and never that of another one, also
+        /// if both are of the same model. Empty if Windows does not tell.
+        /// </summary>
+        public string Identity = "";
+        /// <summary>The title is the name of the monitor, and not only its place in the list ("Ekran 2").</summary>
+        public bool IsNamed;
+        /// <summary>The identities of the displays that were there besides this one.</summary>
+        string[] others = new string[0];
+        double lastScale = 1;
         /// <summary>Where it was on the desktop when the list was made, in pixels.</summary>
         public RectI Bounds;
         public bool IsPrimary;
@@ -32,7 +42,9 @@ namespace Kadraj.Capture
             {
                 uint x, y;
                 if (IsWindow) return Math.Max(96, Desktop.GetDpiForWindow(Handle)) / 96.0;
-                return Desktop.GetDpiForMonitor(Handle, 0, out x, out y) >= 0 ? x / 96.0 : 1;
+                // While a display is away it is as large as it was.
+                if (Desktop.GetDpiForMonitor(Handle, 0, out x, out y) >= 0) lastScale = x / 96.0;
+                return lastScale;
             }
         }
 
@@ -95,7 +107,12 @@ namespace Kadraj.Capture
                 if (!Desktop.GetMonitorInfo(monitor, ref info)) return true;
                 CaptureSource s = new CaptureSource { Handle = monitor, Device = info.Device, Bounds = info.Bounds, IsPrimary = (info.Flags & 1) != 0 };
                 DisplayDetails d;
-                if (details.TryGetValue(info.Device, out d)) s.Title = d.IsInternal ? Text.Get("Yerleşik Ekran") : d.Name;
+                if (details.TryGetValue(info.Device, out d))
+                {
+                    s.Title = d.IsInternal ? Text.Get("Yerleşik Ekran") : d.Name;
+                    s.IsNamed = s.Title.Length > 0;
+                    s.Identity = d.Path;
+                }
                 all.Add(s);
                 return true;
             };
@@ -108,7 +125,25 @@ namespace Kadraj.Capture
                 return c != 0 ? c : a.Bounds.Top.CompareTo(b.Bounds.Top);
             });
             for (int i = 0; i < all.Count; i++) if (all[i].Title.Length == 0) all[i].Title = Text.Format("Ekran %lld", i + 1);
+            Introduce(all);
             return all;
+        }
+
+        /// <summary>Tells every display which others are there.</summary>
+        public static void Introduce(List<CaptureSource> all)
+        {
+            foreach (CaptureSource s in all) s.others = all.FindAll(o => o != s).ConvertAll(o => o.Identity).ToArray();
+        }
+
+        /// <summary>This display in a list that was made later; null = it is not there, or nobody can tell which one it is.</summary>
+        public CaptureSource Among(List<CaptureSource> all)
+        {
+            if (Identity.Length == 0) return all.Find(s => s.Device == Device && s.Title == Title);
+            CaptureSource same = all.Find(s => s.Identity == Identity);
+            if (same != null || !IsNamed) return same;
+            // At another connector it has got another identity. One of the same model that was there before is not the one.
+            List<CaptureSource> moved = all.FindAll(s => s.IsNamed && s.Title == Title && s.Identity.Length > 0 && Array.IndexOf(others, s.Identity) < 0);
+            return moved.Count == 1 ? moved[0] : null;
         }
 
         /// <summary>The display on which most of the window is; or the source itself.</summary>
@@ -127,21 +162,26 @@ namespace Kadraj.Capture
             if (IsWindow || Exists) return this;
             // By now the name of the device could stand for another display, and nobody has chosen to show that one.
             List<CaptureSource> all = Displays();
-            CaptureSource same = all.Find(delegate(CaptureSource s) { return s.Device == Device && s.Title == Title; });
-            if (same != null) return same;
+            CaptureSource same = Among(all);
+            if (same != null || Identity.Length > 0) return same;
             List<CaptureSource> named = all.FindAll(delegate(CaptureSource s) { return s.Title == Title; });
             return named.Count == 1 ? named[0] : null;
         }
 
         /// <summary>
         /// False: it is not there. A display that was away for a moment has got another handle; whoever has this source finds
-        /// it under that one from now on.
+        /// it under that one from now on. Only for who records it, see ScreenRecorder.IsThere.
         /// </summary>
         public bool Renew()
         {
             if (Exists) return true;
-            CaptureSource now = IsWindow ? null : Again();
+            CaptureSource now = IsWindow ? null : Among(Displays());
             if (now == null) return false;
+            List<string> known = new List<string>(others);
+            known.AddRange(now.others);
+            known.RemoveAll(o => o == now.Identity);
+            others = known.ToArray();
+            Identity = now.Identity;
             Device = now.Device;
             Handle = now.Handle;
             return true;
@@ -252,6 +292,8 @@ namespace Kadraj.Capture
     sealed class DisplayDetails
     {
         public string Name = "";
+        /// <summary>See CaptureSource.Identity</summary>
+        public string Path = "";
         public bool IsInternal;
         /// <summary>The display shows more than ordinary colours (HDR or a wide gamut).</summary>
         public bool IsAdvanced;
@@ -279,6 +321,7 @@ namespace Kadraj.Capture
                     uint technology = BitConverter.ToUInt32(target, 24);
                     d.IsInternal = technology == 0x80000000 || technology == 6 || technology == 11 || technology == 13;
                     d.Name = TextAt(target, 36, 128);
+                    d.Path = TextAt(target, 164, 256);
                 }
                 byte[] color = Ask(9, 32, p.TargetAdapter, p.TargetId);
                 d.IsAdvanced = color != null && (BitConverter.ToUInt32(color, 20) & 2) != 0;

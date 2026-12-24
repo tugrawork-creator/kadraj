@@ -185,8 +185,18 @@ namespace Kadraj.App
                 recorder.Refresh();
                 Wait(150);
                 ((Action<CaptureSource>)Field(finder, "Picked"))(windows[count - 1]);
-                Wait(50);
-                RadioButton tile = All<RadioButton>(gallery).First(t => t.IsChecked == true);
+                RadioButton tile = null;
+                // Windows stands still for a second or two while a display goes off or on.
+                for (int i = 0; i < 100 && tile == null; i++)
+                {
+                    Wait(50);
+                    tile = All<RadioButton>(gallery).FirstOrDefault(t => t.IsChecked == true);
+                }
+                if (tile == null)
+                {
+                    off.Add(count + ": none");
+                    continue;
+                }
                 FrameworkElement picture = (FrameworkElement)Field(tile, "picture");
                 Point there = picture.TranslatePoint(new Point(), finder);
                 if (Math.Abs(there.X - finder.Place.X) > 0.6 || Math.Abs(there.Y - finder.Place.Y) > 0.6) off.Add(count + ": " + there + " / " + finder.Place.TopLeft);

@@ -38,6 +38,7 @@ namespace Kadraj.Recorder
         /// <summary>Clicks go through all of it.</summary>
         protected bool IsOnlySeen;
         readonly bool isGlass = UsesGlass;
+        readonly CaptureSource recorded;
         RectI cut;
         DispatcherTimer away;
 
@@ -63,19 +64,28 @@ namespace Kadraj.Recorder
             TextOptions.SetTextRenderingMode(this, TextRenderingMode.Grayscale);
             TextOptions.SetTextFormattingMode(this, TextFormattingMode.Ideal);
 
-            IntPtr monitor = source.Monitor;
+            recorded = source;
+            // It went off just now: then on the main display.
+            const uint main = 1;
+            if (!FindDisplay() && !Measure(Desktop.MonitorFromPoint(new Desktop.PointI(), main))) Area = new RectI(0, 0, 1280, 720);
+        }
+
+        /// <summary>Where the recorded display is now; false = it is away.</summary>
+        bool FindDisplay()
+        {
+            CaptureSource now = recorded.Again();
+            return now != null && Measure(now.Monitor);
+        }
+
+        bool Measure(IntPtr monitor)
+        {
             Desktop.MonitorInfo info = new Desktop.MonitorInfo();
             info.Size = Marshal.SizeOf(typeof(Desktop.MonitorInfo));
-            if (!Desktop.GetMonitorInfo(monitor, ref info))
-            {
-                // It went off just now: then on the main display.
-                const uint main = 1;
-                monitor = Desktop.MonitorFromPoint(new Desktop.PointI(), main);
-                if (!Desktop.GetMonitorInfo(monitor, ref info)) info.WorkArea = new RectI(0, 0, 1280, 720);
-            }
+            if (!Desktop.GetMonitorInfo(monitor, ref info)) return false;
             Area = info.WorkArea;
             uint x, y;
             if (Desktop.GetDpiForMonitor(monitor, 0, out x, out y) >= 0) Scale = x / 96.0;
+            return true;
         }
 
         protected IntPtr Handle { get { return new WindowInteropHelper(this).Handle; } }
@@ -95,7 +105,10 @@ namespace Kadraj.Recorder
             Desktop.HideFromCapture(Handle);
             source.AddHook(delegate(IntPtr window, int message, IntPtr w, IntPtr l, ref bool handled)
             {
-                const int mouseActivate = 0x21, doNotActivate = 3, hitTest = 0x84;
+                const int mouseActivate = 0x21, doNotActivate = 3, hitTest = 0x84, displayChange = 0x7E;
+                // Windows takes it to another display when that one goes off, and does not always bring it back. What the user
+                // can move stays where it is.
+                if (message == displayChange && IsOnlySeen) Dispatcher.BeginInvoke((Action)delegate { if (Handle != IntPtr.Zero && FindDisplay()) Place(); });
                 if (message == hitTest && isGlass && IsOnlySeen) MakeWay();
                 if (message != mouseActivate) return IntPtr.Zero;
                 handled = true;
