@@ -100,13 +100,14 @@
 <tr><th scope="row">Cutting idle parts</th><td>Usually less than their share of the time</td><td>Pauses viewers need for reading can go, too</td></tr>
 </tbody>
 </table></div>
-<p>Half the frame rate makes the exported file only about a third smaller; YouTube’s recommendation for 1080p also drops from 12 to 8 Mbps. Kadraj 2.2 cuts idle parts with <b>Clip › Idle Parts › Cut Out</b>, but only in its own recordings. <b>Text › Clean Up › Silence</b>, new in 2.2, is something else: it finds pauses of more than a second in your speech, and cutting them also removes whatever happens on the screen meanwhile. It needs a transcript first; on a Mac, macOS can make one for free, and on Windows that takes your own paid Wiro account.</p>
+<p>Half the frame rate makes the exported file only about a third smaller; YouTube’s recommendation for 1080p also drops from 12 to 8 Mbps. Kadraj 2.7 cuts idle parts out of a screen recording with <b>Clip › Idle Parts › Cut Out</b>. In a finished video you open in Kadraj, and in a recording of the camera alone, the same place shows <b>Silent Parts</b>: there it doesn’t look at the screen, but finds the parts where nobody speaks from the sound. <b>Text › Clean Up › Silence</b>, new in 2.2, is something else: it finds pauses of more than a second in your speech, and cutting them also removes whatever happens on the screen meanwhile. It needs a transcript first; on a Mac, macOS can make one for free, and on Windows that takes your own paid Wiro account.</p>
 <p>These steps only shrink the new video, not the original recording. To keep that small, choose 30 fps before you start, turn off a camera you don’t need, and record one window instead of the whole screen. A 1280 × 720 window has only 44% of the pixels of a 1920 × 1080 screen. <a href="/en/screen-recording-for-youtube#built-in">The recording tools built into Windows 11 and macOS</a> can record part of the screen, too.</p>
 <h3 id="existing-file">If a video you already have is too big</h3>
 <p>To make a finished video smaller, export it again at a lower resolution:</p>
 <ul>
   <li>On a Mac, choose <b>File › Export As</b> in QuickTime Player and pick 1080p, 720p or 480p. At 1080p, <b>Smaller File Size</b> in the <b>Format</b> menu <a href="https://support.apple.com/guide/quicktime-player/export-movies-qtp20e395859/mac">saves the video as HEVC</a>.</li>
   <li>On Windows, pick a lower resolution when you export from Microsoft Clipchamp. If its default frame rate and bitrate are higher than your video’s, <a href="https://support.microsoft.com/en-us/clipchamp/why-your-output-video-file-may-be-larger-than-the-original">the new file can even come out larger</a>.</li>
+  <li>On Windows, Kadraj 2.7 opens finished videos, too: pick the video with <kbd>Ctrl</kbd> + <kbd>O</kbd> in the library, open it in the editor and choose 10, 20, 50 or 100 MB for <b>File Size</b> when you export. Kadraj finds the resolution that fits; 100 MB holds 25 minutes at most.</li>
 </ul>
 
 <h2 id="disk">How much free disk space does a screen recording need?</h2>
@@ -148,5 +149,5 @@
   <li><a href="https://support.google.com/youtube/answer/157177?hl=en">YouTube Help: Change video privacy settings</a>, read on December 14, 2026</li>
   <li><a href="https://support.google.com/youtube/answer/71673?hl=en">YouTube Help: Upload videos longer than 15 minutes</a>, read on December 14, 2026</li>
   <li><a href="https://github.com/tugrawork-creator/kadraj/tree/v2.1.0">Kadraj: source code of version 2.1.0</a>, read on December 13, 2026</li>
-  <li><a href="https://github.com/tugrawork-creator/kadraj/tree/v2.2.0">Kadraj: source code of version 2.2.0</a>, read on December 14, 2026</li>
+  <li><a href="https://github.com/tugrawork-creator/kadraj/tree/v2.7.0">Kadraj: source code of version 2.7.0</a>, read on December 24, 2026</li>
 </ul>

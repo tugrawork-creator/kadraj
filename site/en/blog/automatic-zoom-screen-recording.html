@@ -59,7 +59,7 @@
     "https://kadraj.space/assets/og/en-blog-automatic-zoom-screen-recording.jpg"
    ],
    "datePublished": "2026-12-14T09:00:00+03:00",
-   "dateModified": "2026-12-14T09:00:00+03:00",
+   "dateModified": "2026-12-24T09:00:00+03:00",
    "author": {
     "@id": "https://kadraj.space/#tugra-avci"
    }
@@ -174,7 +174,7 @@
   <p class="answer">Automatic zoom usually follows your mouse clicks. The screen recorder notes when you click and where the pointer goes, and once you stop, it zooms in at those moments. In the Kadraj screen recorder, a zoom starts 0.6 seconds before the first click and ends 1.8 seconds after the last. Without such a program, four keyframes in a video editor give you a similar zoom.</p>
   <div class="byline">
     <img class="bubble" src="/assets/tugra-avci-96.webp" width="46" height="46" alt="">
-    <p>By <a href="/en/tugra-avci"><b>Tuğra Avcı</b></a>, the developer of Kadraj · <a rel="me" href="https://www.linkedin.com/in/tugravci/">LinkedIn</a> · <a rel="me" href="https://x.com/growthtugra">X</a><br>Kadraj is free and open source. Last checked: <time datetime="2026-12-14">December 14, 2026</time>.</p>
+    <p>By <a href="/en/tugra-avci"><b>Tuğra Avcı</b></a>, the developer of Kadraj · <a rel="me" href="https://www.linkedin.com/in/tugravci/">LinkedIn</a> · <a rel="me" href="https://x.com/growthtugra">X</a><br>Kadraj is free and open source. Last checked: <time datetime="2026-12-24">December 24, 2026</time>.</p>
   </div>
   <nav class="toc" aria-label="On this page">
     <b>On this page</b>
@@ -192,11 +192,11 @@
 <h2 id="how-it-knows">How does a screen recorder know where to zoom in?</h2>
 <p>A screen recorder knows where to zoom in because it takes notes while recording. Kadraj <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Capture/InputTracker.cs#L13-L19">checks the mouse position 60 times a second</a> and notes when and where you click, but never what you type.</p>
 <p>The picture is saved whole, and the notes go into <code>events.json</code> next to it. <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Recorder/RecordingFolder.cs#L341">The zooms are worked out from the notes</a> after you stop.</p>
-<p>If all you have is a video file, for example from the recorder built into Windows or macOS, <a href="#by-hand">add the zooms by hand</a>. Kadraj 2.2 opens only its own recordings.</p>
+<p>If all you have is a video file, for example from the recorder built into Windows or macOS, <a href="#by-hand">add the zooms by hand</a>. Kadraj opens such a video, too: click <b>Open Video…</b> in the library (MP4 and MOV, on Windows also MKV). It holds no notes about clicks, so there are no automatic zooms. You add a zoom with <kbd>Z</kbd> and click the spot to enlarge in the preview.</p>
 
 <h2 id="rules">When does an automatic zoom start and end?</h2>
 <p>In Kadraj, an automatic zoom starts 0.6 seconds before the first click and ends 1.8 seconds after the last. The picture zooms out between two clicks only if they’re at least 3.4 seconds apart. Kadraj is open source, so you can read every rule in its code:</p>
-<div class="scroll"><table><caption>The automatic zoom rules in Kadraj 2.1.0 and 2.2.0</caption>
+<div class="scroll"><table><caption>The automatic zoom rules in Kadraj 2.1.0 to 2.7.0</caption>
 <thead><tr><th scope="col">Rule</th><th scope="col">Value</th><th scope="col">In the code</th></tr></thead>
 <tbody>
 <tr><th scope="row">Clicks that count</th><td>Left button, inside the recorded area</td><td><a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Rendering/ZoomTimeline.cs#L179">line 179</a></td></tr>
@@ -210,8 +210,8 @@
 <tr><th scope="row">Zooming in and out</th><td>0.8 seconds each (adjustable, 0.2 to 2)</td><td><a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Models/Project.cs#L309-L310">Project.cs, line 310</a></td></tr>
 <tr><th scope="row">Area where the picture holds still</th><td>The middle, half as wide and half as high as what you see</td><td><a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Rendering/ZoomTimeline.cs#L28-L29">line 29</a></td></tr>
 </tbody></table></div>
-<p>The links in the table open the Windows code of version 2.1.0. In 2.2.0 the rules and the lines are the same, except that the one in Project.cs is now line 351; <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/Sources/Kadraj/Rendering/ZoomEngine.swift#L194-L203">the Mac version uses the same numbers</a>. The 3.4 seconds are 1.8 (until the first zoom ends) + 1 (the gap) + 0.6 (the early start of the next). Other <a href="/en/open-source-screen-recorder">screen recorders with automatic zoom</a> have numbers of their own.</p>
-<p>Without clicks, there are no automatic zooms. Right-clicks, typing, scrolling, keyboard shortcuts and clicks on Kadraj’s own windows don’t count.</p>
+<p>The links in the table open the Windows code of version 2.1.0. In 2.7.0 the rules and the lines are the same, except that the one in Project.cs is now line 438; <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/Sources/Kadraj/Rendering/ZoomEngine.swift#L194-L203">the Mac version uses the same numbers</a>. The 3.4 seconds are 1.8 (until the first zoom ends) + 1 (the gap) + 0.6 (the early start of the next). Other <a href="/en/open-source-screen-recorder">screen recorders with automatic zoom</a> have numbers of their own.</p>
+<p>Without clicks, there are no automatic zooms. In a game recording (<b>Game</b> on Windows, <b>Game recording</b> on a Mac), Kadraj doesn’t note the mouse at all, so there are none either. Right-clicks, typing, scrolling, keyboard shortcuts and clicks on Kadraj’s own windows don’t count. In a live stream (Windows), nobody knows the next click, so the rule is different: a zoom starts with the click and lasts at least 2 seconds. If you don’t want that, turn off <b>Zoom in where you click</b>.</p>
 
 <h3 id="example">Example: three clicks, two zooms</h3>
 <p>Say you click 3.0, 4.5 and 9.0 seconds into a recording. Kadraj makes two zooms:</p>
@@ -264,8 +264,8 @@
 <ul>
 <li>Drag the bar to move it, or one of its ends to stretch or shorten it.</li>
 <li>To remove it, select the bar and click <b>Delete</b>.</li>
-<li>Set how far it zooms in with <b>Scale</b> on the <b>Zoom</b> tab.</li>
-<li>To hold the picture on one spot, choose <b>Fixed Point</b> under <b>Focus</b> and click the spot in the preview.</li>
+<li>Set how far it zooms in with <b>Magnification</b> on the <b>Zoom</b> tab (on a Mac, <b>Scale</b>).</li>
+<li>To hold the picture on one spot, choose <b>Fixed Point</b> under <b>Enlarged Spot</b> (on a Mac, <b>Focus</b>) and click the spot in the preview.</li>
 <li>To add a zoom of your own, move the playhead to the right moment and press <kbd>Z</kbd>. It lasts 2 seconds, only 0.4 of them fully zoomed in.</li>
 <li><b>Auto Zoom › Regenerate</b> works out the automatic zooms again. <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Editor/EditorModel.cs#L676-L686">Zooms you added or changed stay</a>; automatic ones you deleted come back.</li>
 </ul>
@@ -288,7 +288,7 @@
 <li><a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Capture/InputTracker.cs">Kadraj: InputTracker.cs, how the mouse is noted</a>, read on December 13, 2026</li>
 <li><a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Rendering/FrameRenderer.cs">Kadraj: FrameRenderer.cs, how the picture is enlarged</a>, read on December 13, 2026</li>
 <li><a href="https://github.com/tugrawork-creator/kadraj/tree/v2.1.0">Kadraj: source code of version 2.1.0</a>, read on December 13, 2026</li>
-<li><a href="https://github.com/tugrawork-creator/kadraj/tree/v2.2.0">Kadraj: source code of version 2.2.0</a>, read on December 14, 2026</li>
+<li><a href="https://github.com/tugrawork-creator/kadraj/tree/v2.7.0">Kadraj: source code of version 2.7.0</a>, read on December 24, 2026</li>
 </ul>
 
   <div class="get-it">
