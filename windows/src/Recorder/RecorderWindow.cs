@@ -66,7 +66,8 @@ namespace Kadraj.Recorder
 
         List<CaptureSource> displays = new List<CaptureSource>(), windows = new List<CaptureSource>();
         List<CaptureDevice> cameras = new List<CaptureDevice>(), microphones = new List<CaptureDevice>();
-        string selectedDisplay;
+        /// <summary>As it was when the user chose it; see CaptureSource.Among. null = the main one</summary>
+        CaptureSource selectedDisplay;
         /// <summary>The window that is recorded; and that of a game, zero when a whole display is recorded for it.</summary>
         IntPtr selectedWindow, gameWindow;
         /// <summary>As the settings say, looked up once: the user's own are in a file.</summary>
@@ -174,7 +175,8 @@ namespace Kadraj.Recorder
             levels.Heard += Hear;
             ShowKind();
 
-            Activated += delegate { Refresh(); };
+            // When it opens it has just begun to look.
+            Activated += delegate { if (!isRefreshing) Refresh(); };
             // Meanwhile a recording may have hidden it. And after a game it comes back without being activated.
             IsVisibleChanged += delegate { if (IsVisible) Refresh(); };
             coordinator.PhaseChanged += ShowStart;
@@ -307,16 +309,22 @@ namespace Kadraj.Recorder
                         newCameras = CameraList();
                         newMicrophones = MicrophoneList();
                     });
+                    displays = newDisplays;
+                    windows = newWindows;
+                    cameras = newCameras;
+                    microphones = newMicrophones;
+                    ShowLists();
                 }
             }
             finally
             {
                 isRefreshing = false;
             }
-            displays = newDisplays;
-            windows = newWindows;
-            cameras = newCameras;
-            microphones = newMicrophones;
+            TakePictures();
+        }
+
+        void ShowLists()
+        {
             devicesListed = true;
             if (!Settings.DidPickDefaults && microphones.Count > 0)
             {
@@ -327,7 +335,6 @@ namespace Kadraj.Recorder
             }
             ShowDevices();
             ShowSource();
-            TakePictures();
         }
 
         /// <summary>Only of what the viewfinder shows.</summary>
@@ -351,7 +358,8 @@ namespace Kadraj.Recorder
 
         CaptureSource ChosenDisplay
         {
-            get { return displays.Find(delegate(CaptureSource s) { return s.Device == selectedDisplay; }) ?? (displays.Count > 0 ? displays[0] : null); }
+            // While it is away it is another one, but it stays the choice of the user: Windows may give its name to that one.
+            get { return (selectedDisplay != null ? selectedDisplay.Among(displays) : null) ?? (displays.Count > 0 ? displays[0] : null); }
         }
 
         CaptureSource Chosen
@@ -451,7 +459,7 @@ namespace Kadraj.Recorder
             ContextMenu menu = new ContextMenu();
             foreach (CaptureSource each in displays) menu.Items.Add(SourceItem(each, Glyph.Display, delegate(CaptureSource s)
             {
-                selectedDisplay = s.Device;
+                selectedDisplay = s;
                 gameWindow = IntPtr.Zero;
             }));
             if (!IsGame || windows.Count == 0) return menu;
