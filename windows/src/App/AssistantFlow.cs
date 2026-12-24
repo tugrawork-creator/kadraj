@@ -496,6 +496,14 @@ namespace Kadraj.App
             Project same = m.Project;
             Press(Button(page, "Başlık ve Açıklama Yaz"));
             Check(IsDone(w) && m.Project == same && Has(page, "Kopyala") && !Has(page, "Geri Al"), "yalnızca metin: kurgu değişmedi");
+            Outside.Opened.Clear();
+            Func<string, string[], int> usual = Dialog.Robot;
+            Dialog.Robot = (title, buttons) => title == Text.Get("Bildirimin herkese açık olur") ? 0 : buttons.Length - 1;
+            Press(Button(page, "Sonucu Bildir…"));
+            Dialog.Robot = usual;
+            string form = Outside.Opened.Count == 1 ? Uri.UnescapeDataString(Outside.Opened[0]) : "";
+            Check(Tells(w, Text.Get("Yapay zekâ yanılabilir, paylaşmadan önce bak.")) && form.StartsWith("https://github.com/tugrawork-creator/kadraj/issues/new?title=") && form.Contains(Text.Get("Yapay Zekâ")),
+                "sonuç bildirilebiliyor");
             Ui.Copied = null;
             Press(Button(page, "Kopyala"));
             Check(Ui.Copied != null && Ui.Copied.StartsWith("1. Kaleyi"), "kopyalandı");

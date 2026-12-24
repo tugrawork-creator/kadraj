@@ -1038,7 +1038,7 @@
 /* Editing with AI */
 "Yapay Zekâ" = "AI";
 "Yapay Zekâ ile Düzenle" = "Edit with AI";
-"Ne istediğini yaz, kurguyu ChatGPT ya da Claude yapsın: keser, kısa klipler çıkarır, dikeye çevirir, altyazıyı ve yakınlaştırmayı ayarlar." = "Say what you want, and ChatGPT or Claude edits: it cuts, finds short clips, turns the video vertical, and sets subtitles and zooms.";
+"Ne istediğini yaz, kurguyu yapay zekâ yapsın: keser, kısa klipler çıkarır, dikeye çevirir, altyazıyı ve yakınlaştırmayı ayarlar." = "Say what you want, and AI edits: it cuts, finds short clips, turns the video vertical, and sets subtitles and zooms.";
 "Ne istediğini yaz ya da birini seç. Kaydına bakar, kurguyu senin yerine yapar. Beğenmezsen tek tıkla geri alırsın." = "Say what you want, or pick one. It looks at your recording and edits it for you. If you don't like it, one click undoes it.";
 "ChatGPT hesabınla girersin, işler planının kullanım hakkından düşer. OpenAI bazı hesaplarda buna izin vermiyor; o zaman kendi anahtarın gerekir." = "You sign in with your ChatGPT account, and the work counts toward the usage of your plan. OpenAI doesn't allow this for some accounts; then you need a key of your own.";
 "ChatGPT ile Devam Et" = "Continue with ChatGPT";
@@ -1054,7 +1054,7 @@
 "Harcadığın kadar Claude Console hesabındaki bakiyeden düşer; en az 5 $ yüklenir. Anahtarı oluştururken kapsamını (Scope) tek bir çalışma alanı yap." = "What you use is taken from the balance of your Claude Console account; the smallest top-up is $5. When you create the key, set its scope to one workspace.";
 "Claude aboneliğin mi var? O, anahtar yerine Claude uygulamasında geçer: Kadraj'ı oraya tanıt, kurguyu Claude'dan iste." = "Do you have a Claude subscription? It works in the Claude app instead of a key: connect Kadraj there and ask Claude for the edit.";
 "Uygulamaya Bağla" = "Connect to the App";
-"Kaydının metni, tıklama ve kısayol zamanları ve videodan küçük resimler seçtiğin şirkete gider: ChatGPT'de OpenAI'a, Claude'da Anthropic'e. Kaydın tamamı sayılır, kesip attığın yerler de; kapattığın yerler resimlerde de kapalıdır. Video ve ses dosyaların bilgisayarında kalır. Kadraj ücretsizdir, araya girip para almaz." = "The text of your recording, the times of clicks and shortcuts, and small pictures of the video go to the company you choose: OpenAI for ChatGPT, Anthropic for Claude. That means the whole recording, including what you cut out; areas you covered are covered in the pictures, too. Your video and audio files stay on your computer. Kadraj is free and takes no money in between.";
+"Yazdığın istek, kaydının adı, tarihi, metni ve kurgusu, işaretlerin, farenin yeri, tıklamaların ve kısayolların, sesin nerede yükseldiği ve ekranından ya da kamerandan resimler seçtiğin şirkete gider: ChatGPT'de OpenAI'a, Claude'da Anthropic'e. Kaydın tamamı sayılır, kesip attığın yerler de; kapattığın yerler resimlerde de kapalıdır. Video ve ses dosyaların bilgisayarında kalır. Kadraj ücretsizdir, araya girip para almaz." = "What you write, the name, date, text and edit of your recording, your marks, clicks, shortcuts and mouse, when it gets loud, and pictures of your screen or camera go to the company you choose: OpenAI for ChatGPT, Anthropic for Claude. That means the whole recording, including what you cut out; areas you covered are covered in the pictures, too. Your video and audio files stay on your computer. Kadraj is free and takes no money in between.";
 "Anahtar bu bilgisayarda, Windows'un kimlik kasasında durur ve yalnızca %@ şirketine gönderilir." = "The key stays on this computer, in Windows Credential Manager, and is sent to nobody but %@.";
 "Anahtarın bağlı" = "Your key is connected";
 "Anahtar Sayfasını Aç" = "Open Key Page";
@@ -1071,7 +1071,7 @@
 "Kim yapsın?" = "Who should do it?";
 "%@ (kendi anahtarın)" = "%@ (your own key)";
 "Yeni Sohbete Başla" = "Start a New Chat";
-"Hazır istekler" = "Ready-Made Wishes";
+"Hazır istekler" = "Ready-Made Requests";
 "Başka ne yapılsın?" = "What Else?";
 "Kısa Klipler Çıkar" = "Find Short Clips";
 "Baştan Sona Düzenle" = "Edit All of It";
@@ -1159,4 +1159,4 @@
 "OpenAI girişi tamamlamadı. Biraz sonra yeniden dene." = "OpenAI did not finish the sign-in. Try again in a while.";
 "Giriş tamamlanamadı: bilgisayarının saati yanlış görünüyor. Windows ayarlarından düzeltip yeniden dene." = "Signing in failed: the clock of this computer seems to be wrong. Correct it in the settings of Windows and try again.";
 "%@ bunu yapmak istemedi. İsteğini başka sözlerle yazmayı dene." = "%@ declined to do this. Try saying it in other words.";
-"%@ yanıtını yarıda kesti. Daha küçük bir istekle yeniden dene." = "%@ broke off its answer. Try again with a smaller wish.";
+"%@ yanıtını yarıda kesti. Daha küçük bir istekle yeniden dene." = "%@ broke off its answer. Try again with a smaller request.";
