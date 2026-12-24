@@ -319,7 +319,7 @@ namespace Kadraj.App
                 Func<long, bool, double, Action<ScreenRecorder, CaptureSource, Func<bool>>, double> record = delegate(long endures, bool hasName, double wait, Action<ScreenRecorder, CaptureSource, Func<bool>> then)
                 {
                     CaptureSource source = CaptureSource.Displays()[0];
-                    string name = source.Title, path = Path.Combine(folder, "away" + ++number + ".mov");
+                    string name = source.Title, identity = source.Identity, path = Path.Combine(folder, "away" + ++number + ".mov");
                     RecordingClock clock = new RecordingClock();
                     long newest = 0, ended = 0;
                     double after = -1;
@@ -336,7 +336,7 @@ namespace Kadraj.App
                         long left = RecordingClock.Now;
                         // Windows counts the upper half of such a number up before it gives the lower one away again.
                         source.Handle = new IntPtr(source.Handle.ToInt64() + 0x20000);
-                        if (!hasName) source.Title = "Yok";
+                        if (!hasName) source.Title = source.Identity = "Yok";
                         while (RecordingClock.Now - left < wait * second && ended == 0)
                         {
                             recorder.Tend();
@@ -344,6 +344,7 @@ namespace Kadraj.App
                         }
                         if (ended != 0) after = (ended - left) / (double)second;
                         source.Title = name;
+                        source.Identity = identity;
                         if (then != null) then(recorder, source, () => ended == 0 && RecordingClock.Now - Interlocked.Read(ref newest) < second / 2);
                         clock.Stop(RecordingClock.Now);
                         recorder.Finish();

@@ -72,6 +72,8 @@ namespace Kadraj.Capture
         bool isGone;
         /// <summary>Since when the display is away, and when it was last looked for; 0 = it is there</summary>
         long awaySince, soughtAt;
+        /// <summary>The display as it was opened last</summary>
+        IntPtr opened;
         /// <summary>The display is back under another handle: what comes from the old one is over.</summary>
         volatile bool isBack;
         Area content = Area.Unit;
@@ -117,6 +119,7 @@ namespace Kadraj.Capture
         {
             this.gpu = gpu;
             this.source = source;
+            opened = source.Handle;
             this.clock = clock;
             this.withPointer = withPointer;
             interval = Second / fps;
@@ -638,27 +641,38 @@ namespace Kadraj.Capture
         /// <summary>Whether to go on: the source is there, or it is a display that may still come back.</summary>
         bool IsThere()
         {
-            if (source.Exists)
-            {
-                awaySince = 0;
-                return true;
-            }
-            if (source.IsWindow || Endures == 0) return false;
+            bool exists = source.Exists;
+            if (source.IsWindow || Endures == 0) return exists;
             long now = RecordingClock.Now;
-            if (awaySince == 0) awaySince = now;
-            // It may sleep all night, and all of Windows waits while the displays are listed.
-            if (now - soughtAt >= (now - awaySince < 60 * Second ? Second / 2 : 5 * Second))
+            if (!exists)
             {
-                soughtAt = now;
-                if (source.Renew())
+                if (awaySince == 0) awaySince = now;
+                // It may sleep all night, and all of Windows waits while the displays are listed.
+                if (now - soughtAt >= (now - awaySince < 60 * Second ? Second / 2 : 5 * Second))
                 {
-                    awaySince = 0;
-                    isBack = true;
-                    wake.Set();
-                    return true;
+                    soughtAt = now;
+                    if (exists = source.Renew()) opened = IntPtr.Zero;
                 }
+                if (!exists) return now - awaySince < Endures;
             }
-            return now - awaySince < Endures;
+            awaySince = 0;
+            if (opened != source.Handle)
+            {
+                opened = source.Handle;
+                isBack = true;
+                wake.Set();
+            }
+            return true;
+        }
+
+        /// <summary>For how long the display has been away (100 ns units); 0 = it is there.</summary>
+        public long AwayFor
+        {
+            get
+            {
+                long since = Interlocked.Read(ref awaySince);
+                return since == 0 ? 0 : RecordingClock.Now - since;
+            }
         }
 
         /// <summary>After the clock has been stopped: waits for the last picture of the film. "Latest" stays as it is from then on.</summary>

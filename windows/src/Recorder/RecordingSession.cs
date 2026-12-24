@@ -710,6 +710,8 @@ namespace Kadraj.Recorder
             long from = ended && !isBegun ? -1 : screen.BeginningFor(until - options.Replay * Second);
             if (from >= 0 && cameraFile != null) from = Math.Max(from, cameraFile.EarliestSound);
             if (from < 0 || until - from < Second / 2) throw new UserException(Text.Get("Henüz saklanan bir şey yok. Birkaç saniye sonra yeniden dene."));
+            // All of it would be the last picture of a display that is still away.
+            if (screen.AwayFor >= until - from) throw new UserException(Text.Get("Kaydedilen ekranın bağlantısı kesildi."));
             return from;
         }
 
@@ -722,6 +724,8 @@ namespace Kadraj.Recorder
         {
             RectI place = options.Source.Bounds;
             options.Source.Locate(ref place);
+            // While the display is away, another one may lie where it was.
+            if (!options.Source.Exists) return null;
             lock (clipSync)
             {
                 if (ended || !IsKeeping) return null;
