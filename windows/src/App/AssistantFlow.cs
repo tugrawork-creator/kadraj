@@ -12,6 +12,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Kadraj.Assistant;
+using Kadraj.Capture;
 using Kadraj.Design;
 using Kadraj.Editor;
 using Kadraj.Interop;
@@ -526,7 +527,8 @@ namespace Kadraj.App
             Check(make != null, "seçilmeyen sayılmıyor");
             if (make == null) return;
             Press(make);
-            Check(Kadraj.Highlights.HighlightClips.Making == 1, "Kadraj bu sırada kapanmaz");
+            // If Windows stands still for a moment, they are finished by now.
+            Check(Kadraj.Highlights.HighlightClips.Making == 1 || store.Projects.Count == before + 2, "Kadraj bu sırada kapanmaz");
             Check(WaitFor(() => store.Projects.Count == before + 2 && Kadraj.Highlights.HighlightClips.Making == 0, 30000), "iki klip kütüphanede");
             Wait(200);
             Project made = store.Projects.Find(p => !known.Contains(p.Id) && p.Name.StartsWith("Kale savunması")), second = store.Projects.Find(p => !known.Contains(p.Id) && p.Name.StartsWith("Girişteki plan"));
@@ -588,15 +590,28 @@ namespace Kadraj.App
                 }
             // Covered while the pictures are being drawn: one of them is finished by then, or has just been begun.
             string many = "\"view\":\"screen\",\"times\":[5,7,9,11,13,14,15,17,19,21,23,25,27,29,31,33]}";
-            minds.Plan(Says("", "look", "{" + many, "look", "{\"clip\":2," + many), Says("Baktım."));
-            Wish(w, "İyice bak");
-            bool wasLooking = WaitFor(() => Tells(w, Text.Get("Görüntülere bakıyor…")), 30000);
-            Wait(60);
-            m.Update("Sınama", p => p.Masks.Add(Json.Copy(secret)), false);
-            IsDone(w);
-            // Between so many small pictures there is more that is not covered. Two sheets with nothing but covers look the same.
-            double one = PlainShare(minds.Questions[1].Body, 1, "covered-1"), other = PlainShare(minds.Questions[1].Body, 0, "covered-2");
-            Check(wasLooking && minds.Complaints.Length == 0 && one > 0.3 && Math.Abs(one - other) < 0.02, "resimler çizilirken kapatılan yer hepsinde kapalı: " + (one * 100).ToString("0") + " ve " + (other * 100).ToString("0") + " % tek renk");
+            bool wasLooking = false;
+            double one = 0, other = 0, ahead = 0;
+            for (int round = 0; round < 5; round++)
+            {
+                minds.Plan(Says("", "look", "{" + many, "look", "{\"clip\":2," + many), Says("Baktım."));
+                Wish(w, "İyice bak");
+                wasLooking = WaitFor(() => Tells(w, Text.Get("Görüntülere bakıyor…")), 30000);
+                Wait(60);
+                m.Update("Sınama", p => p.Masks.Add(Json.Copy(secret)), false);
+                long coveredAt = RecordingClock.Now;
+                IsDone(w);
+                // Between so many small pictures there is more that is not covered. Two sheets with nothing but covers look the same.
+                one = PlainShare(minds.Questions[1].Body, 1, "covered-1");
+                other = PlainShare(minds.Questions[1].Body, 0, "covered-2");
+                // Windows can stand still for seconds, this test with it. If the pictures were gone by then, this round says nothing.
+                ahead = (minds.Questions[1].At - coveredAt) / (double)RecordingClock.Second;
+                if (one > 0.3 || ahead > 0.2) break;
+                Console.WriteLine("  (kapatıldığında resimler gitmişti, " + ahead.ToString("0.00") + " sn: bir daha)");
+                m.Undo();
+            }
+            Check(wasLooking && minds.Complaints.Length == 0 && one > 0.3 && Math.Abs(one - other) < 0.02,
+                "resimler çizilirken kapatılan yer hepsinde kapalı: " + (one * 100).ToString("0") + " ve " + (other * 100).ToString("0") + " % tek renk, gitmelerinden " + ahead.ToString("0.0") + " sn önce");
             Press(Button(page, Text.Format("%lld Klibi Yap", 2)));
             WaitFor(() => Kadraj.Highlights.HighlightClips.Making == 0 && named("Klibi Aç") == 3, 30000);
             foreach (string clipName in new[] { "Girişteki plan", "Kapanış, kısa" })

@@ -45,6 +45,8 @@ namespace Kadraj.App
         public sealed class Asked
         {
             public string Method, Path, Body;
+            /// <summary>When it came in (100 ns units)</summary>
+            public readonly long At = Kadraj.Capture.RecordingClock.Now;
             public Dictionary<string, string> Heads = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             public Dictionary<string, object> Json { get { return Models.Json.Parse(Body) as Dictionary<string, object>; } }
             public string Head(string name)
