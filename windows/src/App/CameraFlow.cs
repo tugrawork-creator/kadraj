@@ -289,8 +289,10 @@ namespace Kadraj.App
                 Wait(1500);
                 DiskQueue.Hindrance = delegate { awake.WaitOne(); };
                 Wait(1500);
-                double length = Coordinator.Status.Elapsed;
+                // Not what the bar says: that is as old as this thread was held up.
+                RecordingClock clock = ((RecordingSession)Field(Coordinator, "session")).Clock;
                 t = Coordinator.Stop();
+                double length = clock.Length / (double)RecordingClock.Second;
                 if (!Reaches(RecordingPhase.Idle, 8000)) return;
                 WaitFor(delegate { return questions.Count > 0; }, 1000);
                 Check(questions.Count == 1 && questions[0] == Text.Get("Kayıt kaydedilemedi") && store.Projects.Count == before, "beklemeden söylüyor: " + string.Join(", ", questions));
