@@ -74,7 +74,7 @@ namespace Kadraj.Recorder
         /// <summary>What the sentence last said of them, and the card of the microphone.</summary>
         bool saidCamera;
         DeviceProblem saidMicrophone, shownMicrophone;
-        bool isRefreshing, isStarting, isClosed, devicesListed;
+        bool isRefreshing, isOutdated, isStarting, isClosed, devicesListed;
         /// <summary>The microphone was heard, or at least listened to, the last time.</summary>
         bool isListening;
         /// <summary>As far as one can tell the voice will be in the recording.</summary>
@@ -289,19 +289,25 @@ namespace Kadraj.Recorder
 
         public async void Refresh()
         {
+            // Something has changed while the lists are being made: they may not have it yet.
+            isOutdated = true;
             if (isRefreshing) return;
             isRefreshing = true;
             List<CaptureSource> newDisplays = null, newWindows = null;
             List<CaptureDevice> newCameras = null, newMicrophones = null;
             try
             {
-                await Task.Run(delegate
+                while (isOutdated)
                 {
-                    newDisplays = DisplayList();
-                    newWindows = WindowList();
-                    newCameras = CameraList();
-                    newMicrophones = MicrophoneList();
-                });
+                    isOutdated = false;
+                    await Task.Run(delegate
+                    {
+                        newDisplays = DisplayList();
+                        newWindows = WindowList();
+                        newCameras = CameraList();
+                        newMicrophones = MicrophoneList();
+                    });
+                }
             }
             finally
             {
