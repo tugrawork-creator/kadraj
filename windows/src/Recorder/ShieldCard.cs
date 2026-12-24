@@ -70,7 +70,7 @@ namespace Kadraj.Recorder
             texts.Content = Ui.Column(1, Ui.Text(Text.Get("Özel yazıları kapat"), 14.5, FontWeights.Bold), kinds);
             texts.Height = 56;
             texts.FocusVisualStyle = Theme.Style("LineSwitchFocus");
-            Ui.Explain(texts, Text.Get("Görünen programların içindeki e-posta, telefon, IBAN, kart ve anahtarlar bulunup kapatılır. Yardımcıdır, gözden kaçan olabilir."));
+            Ui.Explain(texts, Text.Get("Görünen programların içindeki e-posta, telefon, IBAN, kart ve anahtarlar bulunup kapatılır. Ekranı kaplayan oyunun içi okunmaz. Yardımcıdır, gözden kaçan olabilir."));
 
             words = Ui.Button("", delegate { if (NeverShown.Edit(window)) Show(); }, "PlainButton");
             words.Height = 32;

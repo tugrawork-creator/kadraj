@@ -101,6 +101,13 @@ namespace Kadraj.Live
             return s;
         }
 
+        /// <summary>The page of the chat at Twitch, where messages can be reported.</summary>
+        /// <param name="channel">As ChannelOf gives it</param>
+        public static string Page(string channel)
+        {
+            return "https://www.twitch.tv/popout/" + channel + "/chat";
+        }
+
         /// <summary>What has arrived since the last time, in its order. Any thread, one at a time.</summary>
         public void Read(IChatReader reader)
         {

@@ -27,6 +27,7 @@ namespace Kadraj.Editor
             // What was written comes first; whoever does not like it finds below it how to have it written again.
             Add(ShownWhile(() => Texts != null && Texts.Titles.Count > 0, Titles()),
                 ShownWhile(() => Texts != null && FullText.Length > 0, Description()),
+                ShownWhile(() => Texts != null, AiNote.Below(Text.Get("YouTube Metinleri"))),
                 ShownWhile(() => Texts == null || IsConnected || job != null, Section(() => Texts == null ? Text.Get("YouTube Metinleri") : Text.Get("Beğenmedin mi?"),
                     ShownWhile(() => Texts == null, Ui.Note(Text.Get("Videoda anlattıklarından başlık, açıklama ve bölüm önerileri çıkarır."), 14)),
                     Trouble(() => job == null && used == WiroAccount.Key ? problem : null, () => cause), Notice(() => job == null),

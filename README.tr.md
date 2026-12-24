@@ -162,8 +162,9 @@ Mac'teki ve zip'ten kurduğun Kadraj, yeni sürüm çıkınca haber verir.
 
 - **macOS**: `Kadraj.app`'i Çöp Sepeti'ne taşı. Wiro'yu bağladıysan önce Kadraj'da bağlantısını kaldır; yoksa anahtar
   Anahtar Zinciri'nde kalır.
-- **Windows**: Ayarlar › Uygulamalar › Yüklü uygulamalar › Kadraj › **Kaldır**. Yalnızca Store'dakini kullanıyorsan önce
-  Kadraj'da Wiro bağlantısını kaldır ve yayın anahtarlarını sil; yoksa Windows'un Kimlik Bilgileri Yöneticisi'nde kalırlar.
+- **Windows**: Ayarlar › Uygulamalar › Yüklü uygulamalar › Kadraj › **Kaldır**. Yalnızca Store'dakini kullanıyorsan ya da
+  Kadraj'ı kurmadan kullanıyorsan önce Kadraj'da Wiro bağlantısını kaldır, yayın anahtarlarını sil ve **Asla Görünmesin**
+  listeni boşalt; yoksa anahtarların ve listen Windows'un Kimlik Bilgileri Yöneticisi'nde kalır.
 
 Kayıtların iki durumda da bilgisayarında kalır.
 
@@ -209,6 +210,8 @@ klasöründe durur; Kadraj hiçbir veri toplamaz. İnternete yalnızca şunlar i
 - Claude'u bağlarsan Kadraj bunun için de internete çıkmaz: bilgisayarındaki Claude programı gerekeni Kadraj'dan ister ve
   senin hesabınla Claude'a gönderir. Bunlar kayıtlarının listesi, üstünde çalıştığı kaydın metni, tıklamaları, kısayolları
   ve işaretleri, bir de resimleridir. Video ve ses dosyaların hiçbir zaman gitmez.
+- Windows'ta canlı yayın açarsan görüntü ve ses seçtiğin servislere gider. Twitch sohbetini açarsan Kadraj, adını
+  yazdığın kanalın sohbetini konuk olarak okur.
 - Mac yazıya dökmeyi kendisi yaparsa hiçbir şey dışarı çıkmaz. macOS bir dilin dosyalarını Apple'dan bir kez alır.
 
 ## Kaynaktan derleme
