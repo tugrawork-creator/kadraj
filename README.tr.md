@@ -123,35 +123,41 @@ Sistem Ayarları › Gizlilik ve Güvenlik'ten izin ver, sonra Kadraj'ı yeniden
 
 ### Windows
 
-[`Kadraj-windows-x64.zip`](https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-windows-x64.zip)
-dosyasını indir (Windows 11 ya da Windows 10 sürüm 2004 ve üstü, 64 bit), zip'i aç ve `Kadraj.exe`'yi çalıştır.
-Windows'un “N” sürümlerine önce **Medya Özellik Paketi**'ni eklemen gerekir (Ayarlar › İsteğe bağlı özellikler);
-eksikse Kadraj söyler.
+[Kadraj'ı Microsoft Store'dan yükle](https://apps.microsoft.com/detail/9PM8FCLDHMRZ). Paketi Microsoft imzalar, bu yüzden
+uyarı çıkmaz; yeni sürümleri de Store getirir.
 
-Uygulama paralı bir sertifikayla imzalı değil, bu yüzden Windows bilgisayarını koruduğunu söyleyebilir: **Ek bilgi**'ye,
+Ya da [`Kadraj-windows-x64.zip`](https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-windows-x64.zip)
+dosyasını indir, zip'i aç ve `Kadraj.exe`'yi çalıştır.
+
+İkisi için de Windows 11 ya da Windows 10 sürüm 2004 ve üstü (64 bit) gerekir. Windows'un “N” sürümlerine önce
+**Medya Özellik Paketi**'ni ekle (Ayarlar › İsteğe bağlı özellikler); eksikse Kadraj söyler.
+
+Zip'teki dosya paralı bir sertifikayla imzalı değil, bu yüzden Windows bilgisayarını koruduğunu söyleyebilir: **Ek bilgi**'ye,
 sonra **Yine de çalıştır**'a tıkla. Akıllı Uygulama Denetimi açıksa Windows, güvenli olduğundan emin olamadığı
-imzasız uygulamaları engeller, Kadraj da bunlardan biri olabilir; tek bir uygulamaya ayrıca izin veremezsin.
+imzasız uygulamaları engeller, bu dosya da bunlardan biri olabilir; tek bir uygulamaya ayrıca izin veremezsin. O zaman
+Store'dakini yükle.
 
-Kadraj ardından kendini kurmayı önerir. Yönetici izni gerekmez: kendini senin programlar klasörüne kopyalar ve Başlat
+Zip'teki Kadraj ardından kendini kurmayı önerir. Yönetici izni gerekmez: kendini senin programlar klasörüne kopyalar ve Başlat
 menüsüne ekler. Kurmadan da çalışır.
 
 ### Güncelleme
 
-Yeni sürüm çıktığında uygulama haber verir.
+Mac'teki ve zip'ten kurduğun Kadraj, yeni sürüm çıkınca haber verir.
 
 - **macOS**: önce Kadraj'dan çık (menü çubuğundaki simge › **Kadraj'dan Çık**), sonra yeni Kadraj'ı eskisinin üzerine
   taşı. macOS her yeni sürümün ilk açılışını yeniden engeller: yukarıdaki iki adımı yinele. Ekran kaydı izni açık
   göründüğü hâlde çalışmıyorsa Sistem Ayarları › Gizlilik ve Güvenlik › Ekran ve Sistem Sesi Kaydı listesinden Kadraj'ı
   eksi (−) düğmesiyle silip yeniden ekle. Wiro kullanıyorsan macOS her güncellemeden sonra bir kez, Kadraj'ın Anahtar
   Zinciri'ndeki anahtarını kullanmasına izin verip vermediğini sorar; Mac parolanla izin ver.
-- **Windows**: yeni `Kadraj.exe`'yi aç. Kurulu olanın yerine geçmeyi önerir. Kadraj'ı kurmadan kullanıyorsan yenisi
-  açık olan eskisini kapatır ve onun yerine açılır.
+- **Windows**: Store'dan yüklediğin Kadraj'ı Store günceller. Zip'i kullanıyorsan yeni `Kadraj.exe`'yi aç; kurulu
+  olanın yerine geçmeyi önerir. Kadraj'ı kurmadan kullanıyorsan yenisi açık olan eskisini kapatır ve onun yerine açılır.
 
 ### Kaldırma
 
 - **macOS**: `Kadraj.app`'i Çöp Sepeti'ne taşı. Wiro'yu bağladıysan önce Kadraj'da bağlantısını kaldır; yoksa anahtar
   Anahtar Zinciri'nde kalır.
-- **Windows**: Ayarlar › Uygulamalar › Yüklü uygulamalar › Kadraj › **Kaldır**.
+- **Windows**: Ayarlar › Uygulamalar › Yüklü uygulamalar › Kadraj › **Kaldır**. Yalnızca Store'dakini kullanıyorsan önce
+  Kadraj'da Wiro bağlantısını kaldır ve yayın anahtarlarını sil; yoksa Windows'un Kimlik Bilgileri Yöneticisi'nde kalırlar.
 
 Kayıtların iki durumda da bilgisayarında kalır.
 
@@ -189,7 +195,7 @@ konuşan başka programlar da aynı araçları kullanabilir: `Kadraj mcp` komutu
 Kayıtların bilgisayarında, `~/Movies/Kadraj` ya da `Videolar\Kadraj` klasöründe, ekran görüntülerin `Resimler\Kadraj`
 klasöründe durur; Kadraj hiçbir veri toplamaz. İnternete yalnızca şunlar için çıkar:
 
-- Günde en fazla bir kez GitHub'a yeni sürüm olup olmadığını sorar. Bunu **Güncellemeleri Otomatik Denetle** ile
+- Günde en fazla bir kez GitHub'a yeni sürüm olup olmadığını sorar; Microsoft Store'daki hiç sormaz. Bunu **Güncellemeleri Otomatik Denetle** ile
   kapatabilirsin: Mac'te Kadraj menüsünde, Windows'ta kütüphanedeki ••• menüsünde.
 - Wiro hesabınla yazıya dökersen videoda kalan bölümlerin mikrofon sesi ve bunun için yazdığın özel adlar wiro.ai'ya
   gider; görüntü asla gitmez. Metin gelince ses oradan silinir; anahtarının buna izni yoksa bir ay kalır. YouTube
@@ -257,7 +263,8 @@ düzenler, dışa aktarır, kendi arayüzlerini kullanır ve birbirlerinin proje
 
 [Tuğra Avcı](https://www.linkedin.com/in/tugravci/)'nın kişisel projesi, olduğu gibi paylaşılıyor. Issue ve pull request'ler memnuniyetle karşılanır. Windows'ta Kadraj
 beklenmedik bir sorun bildirirse ayrıntısı `%LOCALAPPDATA%\Kadraj\log.txt` dosyasındadır. Issue'ya eklemeden önce göz
-at, içinde klasör adları geçebilir.
+at, içinde klasör adları geçebilir. Yalnızca Store'dakini kullanıyorsan dosya, `%LOCALAPPDATA%\Packages` altında
+Kadraj'ın klasöründe, `LocalCache\Local\Kadraj` içindedir.
 
 ## Lisans
 

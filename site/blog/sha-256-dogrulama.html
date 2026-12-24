@@ -59,7 +59,7 @@
     "https://kadraj.space/assets/og/blog-sha-256-dogrulama.jpg"
    ],
    "datePublished": "2026-12-14T09:00:00+03:00",
-   "dateModified": "2026-12-14T09:00:00+03:00",
+   "dateModified": "2026-12-24T09:00:00+03:00",
    "author": {
     "@id": "https://kadraj.space/#tugra-avci"
    }
@@ -146,7 +146,7 @@
       <a href="/oyuncular"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.6 7.5h8.8a4.6 4.6 0 0 1 4.6 4.9l-.3 3a2.6 2.6 0 0 1-4.7 1.2l-1-1.4H9l-1 1.4a2.6 2.6 0 0 1-4.7-1.2l-.3-3a4.6 4.6 0 0 1 4.6-4.9zM8.3 10v3M6.8 11.5h3M15.4 10.6h.1M17.2 12.6h.1"/></svg></i><b>Oyun klipleri</b><span>Az önce olan, tek tuşla klip</span></a>
       <a href="/yayincilar"><i><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="10" r="2.2" fill="currentColor"/><path d="M12 12.5V21M8.3 13.8a5.3 5.3 0 0 1 0-7.6M15.7 13.8a5.3 5.3 0 0 0 0-7.6M5.4 16.6a9.4 9.4 0 0 1 0-13.2M18.6 16.6a9.4 9.4 0 0 0 0-13.2"/></svg></i><b>Canlı yayın</b><span>Ne görüneceğini sen seç</span></a>
       <a href="/ozellikler#dikey"><i><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="3" width="10" height="18" rx="2.4"/><path d="M7 11h10M12 6.9h.1"/></svg></i><b>Dikey video</b><span>Shorts, Reels ve TikTok için</span></a>
-      <a href="/windows"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 5h17v14h-17zM3.5 9.2h17M6.2 7.1h.1M8.7 7.1h.1"/></svg></i><b>Windows için Kadraj</b><span>Windows 10 ve 11, 1,6 MB</span></a>
+      <a href="/windows"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 5h17v14h-17zM3.5 9.2h17M6.2 7.1h.1M8.7 7.1h.1"/></svg></i><b>Windows için Kadraj</b><span>Windows 10 ve 11, Microsoft Store'dan</span></a>
       <a href="/mac"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 5.5h13v9.5h-13zM2.8 18.5h18.4"/></svg></i><b>Mac için Kadraj</b><span>Apple çipli Mac'ler, 3,7 MB</span></a>
       <a class="row" href="/ozellikler"><b>Bütün özellikler</b></a>
     </div></details>
@@ -173,7 +173,7 @@
   <p class="answer">İndirdiğin dosyanın SHA-256 özetini (hash değerini) hesapla ve geliştiricinin sayfasında yazan özetle karşılaştır. Windows'ta PowerShell'in Get-FileHash, Mac'te Terminal'in shasum -a 256 komutu yeter, ek program gerekmez. İki özet aynıysa elindeki dosya, yayımlanan dosyanın aynısıdır. Farklıysa dosyayı açma, sil ve yeniden indir. Özetlerin aynı olması, programın güvenli olduğunu göstermez.</p>
   <div class="byline">
     <img class="bubble" src="/assets/tugra-avci-96.webp" width="46" height="46" alt="">
-    <p><a href="/tugra-avci"><b>Tuğra Avcı</b></a>, Kadraj'ın geliştiricisi · <a rel="me" href="https://www.linkedin.com/in/tugravci/">LinkedIn</a> · <a rel="me" href="https://x.com/growthtugra">X</a><br>Kadraj ücretsiz ve açık kaynaklıdır; adımlar, hangi dosyayı indirirsen indir aynıdır. Son kontrol: <time datetime="2026-12-14">14 Aralık 2026</time>.</p>
+    <p><a href="/tugra-avci"><b>Tuğra Avcı</b></a>, Kadraj'ın geliştiricisi · <a rel="me" href="https://www.linkedin.com/in/tugravci/">LinkedIn</a> · <a rel="me" href="https://x.com/growthtugra">X</a><br>Kadraj ücretsiz ve açık kaynaklıdır; adımlar, hangi dosyayı indirirsen indir aynıdır. Son kontrol: <time datetime="2026-12-24">24 Aralık 2026</time>.</p>
   </div>
   <nav class="toc" aria-label="Bu sayfada">
     <b>Bu sayfada</b>
@@ -247,7 +247,7 @@ SHA256          C5377F85BE99D4C2FF6D085D983A1320EA06529A4572F31AE010A18D914D512E
 <pre><code>(Get-FileHash Kadraj-2.1.0-windows-x64.zip).Hash -eq "c5377f85be99d4c2ff6d085d983a1320ea06529a4572f31ae010a18d914d512e"</code></pre>
 <p>Mac'te şu satır <code><span class="combo">Kadraj-2.1.0-macos-arm64.zip:</span> OK</code> yazar:</p>
 <pre><code>echo "cc4e2d2cbc5f4265ddbc60f6f381c374c0b29aa8ce4fc4ef615de275b321b9ea  Kadraj-2.1.0-macos-arm64.zip" | shasum -a 256 -c</code></pre>
-<p>Sitedeki düğmeler her zaman en yeni sürümü indirir, dosyanın adında da sürüm numarası yoktur (<code><span class="combo">Kadraj-windows-x64.zip</span></code>). O dosya için satırdaki adı değiştir, özeti de <a href="https://github.com/tugrawork-creator/kadraj/releases/latest">en yeni sürümün sayfasından</a> al. Kadraj'ı <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/release.ps1">Windows için</a> ve <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/scripts/release.sh">Mac için</a> paketleyen betikler de özeti aynı komutlarla hesaplar.</p>
+<p>Mac için indirme düğmesi ve Windows için <b>Dosya olarak indir</b> bağlantısı her zaman en yeni sürümü indirir, dosyanın adında da sürüm numarası yoktur (<code><span class="combo">Kadraj-windows-x64.zip</span></code>). O dosya için satırdaki adı değiştir, özeti de <a href="https://github.com/tugrawork-creator/kadraj/releases/latest">en yeni sürümün sayfasından</a> al. Kadraj'ı <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/release.ps1">Windows için</a> ve <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/scripts/release.sh">Mac için</a> paketleyen betikler de özeti aynı komutlarla hesaplar. Microsoft Store'dan yüklediğin Kadraj'da bu kontrol gerekmez, paketi Microsoft imzalar.</p>
 
 <h2 id="tutmuyorsa">SHA-256 özetleri farklıysa ne yapmalı?</h2>
 <p>SHA-256 özetleri farklıysa indirdiğin dosyayı açma. Sil ve geliştiricinin kendi sayfasından yeniden indir.</p>
@@ -298,9 +298,9 @@ SHA256          C5377F85BE99D4C2FF6D085D983A1320EA06529A4572F31AE010A18D914D512E
     <p>Ücretsiz ve açık kaynak. Kayıt için hesap gerekmez; filigran ve süre sınırı yok.</p>
     <div class="cta">
       <a class="btn get mac" href="https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-macos-arm64.zip" download>Mac için indir</a>
-      <a class="btn get win" href="https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-windows-x64.zip" download>Windows için indir</a>
+      <a class="btn get win" href="https://apps.microsoft.com/detail/9PM8FCLDHMRZ">Windows için indir</a>
     </div>
-    <p class="meta"><span class="only-mac">Apple çipli Mac, macOS 26 ve üstü, 3,7 MB<i> · </i></span><span class="only-win">Windows 10 ve 11, 64 bit, 1,6 MB<i> · </i></span><a href="/#kurulum">İlk açılışta sistem uyarı verir, böyle açılır</a></p>
+    <p class="meta"><span class="only-mac">Apple çipli Mac, macOS 26 ve üstü, 3,7 MB · <a href="/#kurulum">İlk açılışta sistem uyarı verir, böyle açılır</a></span> <span class="only-win">Microsoft Store'dan, Windows 10 ve 11 · <a href="https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-windows-x64.zip" download>Dosya olarak indir (1,6 MB)</a></span></p>
   </div>
 
   <div class="maker">

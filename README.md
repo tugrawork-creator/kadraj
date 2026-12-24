@@ -125,34 +125,41 @@ System Settings › Privacy & Security, then restart Kadraj.
 
 ### Windows
 
-Get [`Kadraj-windows-x64.zip`](https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-windows-x64.zip)
-(Windows 11, or Windows 10 version 2004 and later, 64-bit), open it and start `Kadraj.exe`. On the “N” editions of
-Windows, first add the **Media Feature Pack** (Settings › Optional features); Kadraj tells you if it is missing.
+Install [Kadraj from the Microsoft Store](https://apps.microsoft.com/detail/9PM8FCLDHMRZ). Microsoft signs it, so
+there is no warning, and the Store keeps it up to date.
 
-The app is not signed with a paid certificate, so Windows may say that it protected your PC: click
-**More info**, then **Run anyway**. If Smart App Control is switched on, Windows may block Kadraj: it stops unsigned
-apps that it can’t confirm as safe, and you can’t allow just one.
+Or get [`Kadraj-windows-x64.zip`](https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-windows-x64.zip),
+open it and start `Kadraj.exe`.
 
-Kadraj then offers to install itself. It needs no administrator: it copies itself to your own programs
+Both need Windows 11, or Windows 10 version 2004 or later, 64-bit. On the “N” editions of Windows, first add the
+**Media Feature Pack** (Settings › Optional features); Kadraj tells you if it is missing.
+
+The file in the zip is not signed with a paid certificate, so Windows may say that it protected your PC: click
+**More info**, then **Run anyway**. If Smart App Control is switched on, Windows may block this file: it stops
+unsigned apps that it can’t confirm as safe, and you can’t allow just one. Install Kadraj from the Store then.
+
+The one from the zip then offers to install itself. It needs no administrator: it copies itself to your own programs
 folder and adds itself to the Start menu. It also works without being installed.
 
 ### Updating
 
-The app tells you when a new version is out.
+The Mac version and the one from the zip tell you when a new version is out.
 
 - **macOS**: quit Kadraj (menu bar icon › **Quit Kadraj**), then move the new one over the old one. macOS blocks the
   first launch of every new version: repeat the two steps above. If screen recording is switched on but does not work,
   remove Kadraj from System Settings › Privacy & Security › Screen & System Audio Recording with the minus (−) button
   and add it again. If you transcribe with Wiro, macOS asks once after every update whether Kadraj may use its key in the
   keychain; allow it with your Mac password.
-- **Windows**: open the new `Kadraj.exe`. It offers to replace the installed one. If you use Kadraj without installing
-  it, the new one closes the old one and opens in its place.
+- **Windows**: the Store updates the Kadraj you installed from there. If you use the zip, open the new
+  `Kadraj.exe`. It offers to replace the installed one. If you use Kadraj without installing it, the new one closes the
+  old one and opens in its place.
 
 ### Removing
 
 - **macOS**: move `Kadraj.app` to the Trash. If you have connected Wiro, disconnect it in Kadraj first; otherwise the key
   stays in your keychain.
-- **Windows**: Settings › Apps › Installed apps › Kadraj › **Uninstall**.
+- **Windows**: Settings › Apps › Installed apps › Kadraj › **Uninstall**. If you have only the one from the Store, first
+  disconnect Wiro and remove your stream keys in Kadraj; otherwise they stay in Windows Credential Manager.
 
 Your recordings stay on your computer either way.
 
@@ -192,7 +199,7 @@ Recordings stay on your computer, in `~/Movies/Kadraj` or `Videos\Kadraj`, scree
 collects nothing. It goes online only
 for this:
 
-- At most once a day it asks GitHub whether there is a new version. You can switch that off with **Check for Updates
+- At most once a day it asks GitHub whether there is a new version; the one from the Microsoft Store never does. You can switch that off with **Check for Updates
   Automatically**: in the Kadraj menu on the Mac, in the ••• menu of the library on Windows.
 - If you transcribe with your Wiro account, the microphone sound of the parts that are in the video goes to wiro.ai,
   together with the names you typed in for it. The picture never does. Once the text has arrived, the sound is deleted
@@ -261,7 +268,8 @@ interface, and open each other's projects to compare the pictures.
 
 A personal project of [Tuğra Avcı](https://www.linkedin.com/in/tugravci/), shared as is. Issues and pull requests are welcome. If Kadraj for Windows reports an unexpected
 problem, `%LOCALAPPDATA%\Kadraj\log.txt` says more about it. Look through it before you attach it to an issue: it may
-contain names of folders.
+contain names of folders. If you have Kadraj only from the Store, the file is in its folder under
+`%LOCALAPPDATA%\Packages`, in `LocalCache\Local\Kadraj`.
 
 ## License
 
