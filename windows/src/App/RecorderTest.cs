@@ -171,7 +171,11 @@ namespace Kadraj.App
                 Thread.Sleep(200);
                 return now;
             };
+            Func<string, bool> flag = delegate(string name) { return (bool)Field(recorder, name); };
+            WaitFor(delegate { return !flag("isRefreshing"); }, 5000);
             recorder.Refresh();
+            typeof(Window).GetMethod("OnActivated", Inner).Invoke(recorder, new object[] { EventArgs.Empty });
+            Check(flag("isRefreshing") && !flag("isOutdated"), "öne gelince baştan listelemiyor");
             WaitFor(delegate { return lists > 0; }, 5000);
             windows.Clear();
             recorder.Refresh();
@@ -227,6 +231,29 @@ namespace Kadraj.App
                 return null;
             };
             Check(keysOf("Yeni Kayıt…") == "", "pencere açıkken kısayol simgenin menüsünde yazmıyor");
+
+            // Two of the same model. When one of them was away, Windows may deal out their names anew.
+            Func<List<CaptureSource>> usual = RecorderWindow.DisplayList;
+            Func<string, string, CaptureSource> twin = delegate(string identity, string device)
+            {
+                return new CaptureSource { Identities = new List<string> { identity }, Title = "LG", Device = device, Bounds = new RectI { Right = 2560, Bottom = 1440 } };
+            };
+            List<CaptureSource> plugged = null;
+            RecorderWindow.DisplayList = delegate { return plugged; };
+            Func<CaptureSource[], string> after = delegate(CaptureSource[] now)
+            {
+                plugged = new List<CaptureSource>(now);
+                recorder.Refresh();
+                WaitFor(delegate { return plugged.Contains(chosen()); }, 5000);
+                return chosen().Identities[0];
+            };
+            string order = after(new[] { twin("A", "1"), twin("B", "2") });
+            ((MenuItem)recorder.BuildSources().Items[1]).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            order += chosen().Identities[0] + after(new[] { twin("B", "1") }) + after(new[] { twin("B", "1"), twin("A", "2") }) + after(new[] { twin("A", "1") }) + after(new[] { twin("A", "1"), twin("B", "2") });
+            Check(order == "ABBBAB", "seçilen ekran, adı öbürüne geçse de seçili kalıyor: " + order);
+            RecorderWindow.DisplayList = usual;
+            recorder.Refresh();
+            WaitFor(delegate { return !plugged.Contains(chosen()); }, 5000);
 
             LiveServices.ForgetKey(LiveServices.Other);
             Press(Button(recorder, "Kaydederken canlı yayın yap"));
