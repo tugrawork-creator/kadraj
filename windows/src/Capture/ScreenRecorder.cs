@@ -70,6 +70,10 @@ namespace Kadraj.Capture
         bool isAwaited;
         volatile bool closing;
         bool isGone;
+        /// <summary>Since when the display is away, and when it was last looked for; 0 = it is there</summary>
+        long awaySince, soughtAt;
+        /// <summary>The display is back under another handle: what comes from the old one is over.</summary>
+        volatile bool isBack;
         Area content = Area.Unit;
 
         public readonly int Width, Height;
@@ -95,6 +99,12 @@ namespace Kadraj.Capture
 
         /// <summary>The display was unplugged, the window closed, or the recording is not possible any more.</summary>
         public event Action Ended;
+        /// <summary>
+        /// How long a display may be away before that is the end (100 ns units). A cable moves, a monitor is switched off and on, or
+        /// it sleeps, and some leave Windows then and come back again and again. All displays get other handles each time. Until it
+        /// is back the film shows what was seen last.
+        /// </summary>
+        public long Endures;
         /// <summary>Why it ended; null = the source is gone</summary>
         public Exception Failure { get; private set; }
 
@@ -284,8 +294,16 @@ namespace Kadraj.Capture
         bool HasEnded()
         {
             long now = RecordingClock.Now;
+            if (isBack)
+            {
+                isBack = isAwaited = false;
+                patience = 2 * Second;
+                lookedAt = now;
+                return true;
+            }
             if (now - pictureAt < Second * 3 / 2 || now - lookedAt < patience) return false;
             lookedAt = now;
+            if (!source.Exists) return false;       // there is nothing to open; see IsThere
             if (isAwaited) return true;
             SizeInt32 s;
             if (!AskSize(out s)) return true;
@@ -601,7 +619,7 @@ namespace Kadraj.Capture
         public void Tend()
         {
             // Windows would only tell a thread that handles messages.
-            if (!isGone && !source.Exists)
+            if (!isGone && !IsThere())
             {
                 isGone = true;
                 Action ended = Ended;
@@ -615,6 +633,32 @@ namespace Kadraj.Capture
             {
                 Fail(e);
             }
+        }
+
+        /// <summary>Whether to go on: the source is there, or it is a display that may still come back.</summary>
+        bool IsThere()
+        {
+            if (source.Exists)
+            {
+                awaySince = 0;
+                return true;
+            }
+            if (source.IsWindow || Endures == 0) return false;
+            long now = RecordingClock.Now;
+            if (awaySince == 0) awaySince = now;
+            // It may sleep all night, and all of Windows waits while the displays are listed.
+            if (now - soughtAt >= (now - awaySince < 60 * Second ? Second / 2 : 5 * Second))
+            {
+                soughtAt = now;
+                if (source.Renew())
+                {
+                    awaySince = 0;
+                    isBack = true;
+                    wake.Set();
+                    return true;
+                }
+            }
+            return now - awaySince < Endures;
         }
 
         /// <summary>After the clock has been stopped: waits for the last picture of the film. "Latest" stays as it is from then on.</summary>

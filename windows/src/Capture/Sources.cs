@@ -133,6 +133,20 @@ namespace Kadraj.Capture
             return named.Count == 1 ? named[0] : null;
         }
 
+        /// <summary>
+        /// False: it is not there. A display that was away for a moment has got another handle; whoever has this source finds
+        /// it under that one from now on.
+        /// </summary>
+        public bool Renew()
+        {
+            if (Exists) return true;
+            CaptureSource now = IsWindow ? null : Again();
+            if (now == null) return false;
+            Device = now.Device;
+            Handle = now.Handle;
+            return true;
+        }
+
         // ------------------------------------------------------------------ Windows
 
         static readonly Dictionary<string, string> programNames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);

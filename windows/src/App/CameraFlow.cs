@@ -170,6 +170,8 @@ namespace Kadraj.App
             Check(!asleep.Exists && found != null && found.Handle == real.Handle, "yeni kimliğiyle bulunuyor");
             Check(CaptureSource.Displays().Count(s => s.Title == real.Title) > 1 || moved.Again() != null && moved.Again().Handle == real.Handle, "başka yere takılınca adıyla bulunuyor");
             Check(gone.Again() == null, "yerine başka ekran konmuyor");
+            CaptureSource shared = asleep, other = without(real.Title, real.Device);
+            Check(!gone.Renew() && gone.Handle == old && other.Renew() && other.Exists && other.Handle == real.Handle && other.Title == real.Title && shared.Handle == old, "kayıt sürerken de yeni kimliğini alıyor");
 
             Func<CaptureSource, RecordingOptions> camera = delegate(CaptureSource source)
             {

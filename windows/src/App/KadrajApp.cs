@@ -212,6 +212,16 @@ namespace Kadraj.App
             app.DispatcherUnhandledException += delegate(object sender, System.Windows.Threading.DispatcherUnhandledExceptionEventArgs e)
             {
                 if (KadrajWindow.IsTest) return;
+                // WPF asks for the size of a display that has just gone off, whenever one of its windows changes then. Nothing is
+                // lost by it, and a display that sleeps may do that all night.
+                const int invalidMonitorHandle = 1461;
+                System.ComponentModel.Win32Exception problem = e.Exception as System.ComponentModel.Win32Exception;
+                if (problem != null && problem.NativeErrorCode == invalidMonitorHandle)
+                {
+                    CrashLog.Write(e.Exception);
+                    e.Handled = true;
+                    return;
+                }
                 // Better a message than a program that is gone, perhaps in the middle of a recording.
                 CrashLog.Write(e.Exception);
                 e.Handled = ++errors <= 20;
