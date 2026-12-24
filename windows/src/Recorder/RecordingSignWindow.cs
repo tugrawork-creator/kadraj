@@ -42,7 +42,7 @@ namespace Kadraj.Recorder
             if (coordinator.IsKeeping && HotKeys.CanMark) Say(Text.Format(o != null && o.Reactions && o.MicrophoneId != null ? "Klip: bağır ya da %@" : "Klip: %@", HotKeys.MarkName), 6);
             else if (!coordinator.IsKeeping && HotKeys.IsAvailable) Say(Text.Format("Durdurmak için %@", HotKeys.RecordName), 6);
             IsHitTestVisible = false;
-            IsOnlySeen = true;
+            IsOnlySeen = Returns = true;
             Corner = 10;
             System.Windows.Documents.Typography.SetNumeralAlignment(clock, FontNumeralAlignment.Tabular);
             Border sign = new Border

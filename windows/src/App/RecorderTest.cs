@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Threading;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -161,10 +162,23 @@ namespace Kadraj.App
             recorder.Refresh();
             Wait(300);
             Check(chosen() == null && Says(recorder, Text.Get("Önce bir pencere seç")), "seçilen kapanınca yerine başkası konmuyor");
+            // A list takes its time, and meanwhile the next change comes.
+            Func<List<CaptureSource>> list = RecorderWindow.WindowList;
+            int lists = 0;
+            RecorderWindow.WindowList = delegate
+            {
+                List<CaptureSource> now = list();
+                Interlocked.Increment(ref lists);
+                Thread.Sleep(200);
+                return now;
+            };
+            recorder.Refresh();
+            WaitFor(delegate { return lists > 0; }, 5000);
             windows.Clear();
             recorder.Refresh();
-            Wait(300);
-            Check(chosen() == null && Says(recorder, Text.Get("Önce bir pencere aç")), "hiç pencere yokken seç demiyor");
+            recorder.Refresh();
+            Check(WaitFor(delegate { return Says(recorder, Text.Get("Önce bir pencere aç")); }, 5000) && chosen() == null, "hiç pencere yokken seç demiyor, liste yapılırken kapanan da gidiyor");
+            RecorderWindow.WindowList = list;
             System.Reflection.FieldInfo game = typeof(RecorderWindow).GetField("gameWindow", Inner);
             Press(Button(recorder, "Oyun"));
             game.SetValue(recorder, new IntPtr(1));

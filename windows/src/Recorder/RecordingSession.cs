@@ -75,6 +75,8 @@ namespace Kadraj.Recorder
     sealed class RecordingStatus
     {
         public DeviceState Camera, Microphone;
+        /// <summary>The recorded display has left Windows, and nobody knows yet whether it comes back.</summary>
+        public bool IsAway;
         public bool IsPaused;
         /// <summary>camera.mov (camera and microphone) cannot be written any more.</summary>
         public bool CameraFileFailed;
@@ -161,9 +163,9 @@ namespace Kadraj.Recorder
 
         /// <summary>
         /// Worth a sound as well: something is lost if nobody does anything about it. A stream mends itself, and whoever has
-        /// spoken before has switched the microphone off on purpose.
+        /// spoken before has switched the microphone off on purpose. A display that is away has mostly just gone to sleep.
         /// </summary>
-        public bool IsUrgent { get { return ClipFailed || DiskLow || DeviceWarning != null || Live == LiveState.Failed || IsMuted && !WasHeard; } }
+        public bool IsUrgent { get { return ClipFailed || DiskLow || !IsAway && DeviceWarning != null || Live == LiveState.Failed || IsMuted && !WasHeard; } }
 
         /// <summary>Everything runs, and yet the user is not heard. Many find that out only when they watch the recording.</summary>
         string VoiceWarning
@@ -171,11 +173,12 @@ namespace Kadraj.Recorder
             get { return IsMuted ? Text.Get("Mikrofonun Windows'ta kapalı") : IsSilent ? Text.Get("Mikrofonundan henüz hiç ses gelmedi") : null; }
         }
 
-        /// <summary>These come first: nothing else says that the camera or the microphone is missing.</summary>
+        /// <summary>These come first: nothing else says that the display, the camera or the microphone is missing.</summary>
         string DeviceWarning
         {
             get
             {
+                if (IsAway) return Text.Get("Kaydedilen ekran yok, gelmesi bekleniyor");
                 bool camera = Camera == DeviceState.Lost, microphone = Microphone == DeviceState.Lost;
                 if (camera && microphone) return CameraFileFailed ? Text.Get("Kamera ve sesin artık kaydedilmiyor") : Text.Get("Kamera ve mikrofon yanıt vermiyor");
                 if (camera) return CameraFileFailed ? Text.Get("Kamera artık kaydedilmiyor") : Text.Get("Kameradan görüntü gelmiyor");
@@ -705,6 +708,9 @@ namespace Kadraj.Recorder
                         if (gone != null) gone();
                     }
                 }
+                // Some displays leave for a second and come back, again and again.
+                long since = screen != null ? screen.AwaySince : 0;
+                s.IsAway = since != 0 && RecordingClock.Now - since > 2 * Second;
                 if (cameraFile != null)
                 {
                     cameraFile.Tend();
@@ -803,7 +809,8 @@ namespace Kadraj.Recorder
             if (from >= 0 && cameraFile != null) from = Math.Max(from, cameraFile.EarliestSound);
             if (from < 0 || until - from < Second / 2) throw new UserException(Text.Get("Henüz saklanan bir şey yok. Birkaç saniye sonra yeniden dene."));
             // All of it would be the last picture of a display that is still away.
-            if (screen.AwayFor >= until - from) throw new UserException(Text.Get("Kaydedilen ekranın bağlantısı kesildi."));
+            long since = screen.AwaySince;
+            if (since != 0 && Clock.Position(since) <= from) throw new UserException(Text.Get("Kaydedilen ekranın bağlantısı kesildi."));
             return from;
         }
 

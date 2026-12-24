@@ -665,15 +665,8 @@ namespace Kadraj.Capture
             return true;
         }
 
-        /// <summary>For how long the display has been away (100 ns units); 0 = it is there.</summary>
-        public long AwayFor
-        {
-            get
-            {
-                long since = Interlocked.Read(ref awaySince);
-                return since == 0 ? 0 : RecordingClock.Now - since;
-            }
-        }
+        /// <summary>Since when the display is away, by RecordingClock.Now; 0 = it is there.</summary>
+        public long AwaySince { get { return Interlocked.Read(ref awaySince); } }
 
         /// <summary>After the clock has been stopped: waits for the last picture of the film. "Latest" stays as it is from then on.</summary>
         public bool WaitForLast(int milliseconds)
