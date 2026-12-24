@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 using Kadraj.App;
@@ -23,13 +24,9 @@ namespace Kadraj.Capture
         public string Device = "";
         /// <summary>
         /// What Windows calls the monitor at its connector: still the same after it was away, and never that of another one, also
-        /// if both are of the same model. Empty if Windows does not tell.
+        /// if both are of the same model. Several if they all show the same picture, none if Windows does not tell.
         /// </summary>
-        public string Identity = "";
-        /// <summary>The title is the name of the monitor, and not only its place in the list ("Ekran 2").</summary>
-        public bool IsNamed;
-        /// <summary>The identities of the displays that were there besides this one.</summary>
-        string[] others = new string[0];
+        public List<string> Identities = new List<string>();
         double lastScale = 1;
         /// <summary>Where it was on the desktop when the list was made, in pixels.</summary>
         public RectI Bounds;
@@ -110,8 +107,7 @@ namespace Kadraj.Capture
                 if (details.TryGetValue(info.Device, out d))
                 {
                     s.Title = d.IsInternal ? Text.Get("Yerleşik Ekran") : d.Name;
-                    s.IsNamed = s.Title.Length > 0;
-                    s.Identity = d.Path;
+                    s.Identities = d.Paths;
                 }
                 all.Add(s);
                 return true;
@@ -125,25 +121,31 @@ namespace Kadraj.Capture
                 return c != 0 ? c : a.Bounds.Top.CompareTo(b.Bounds.Top);
             });
             for (int i = 0; i < all.Count; i++) if (all[i].Title.Length == 0) all[i].Title = Text.Format("Ekran %lld", i + 1);
-            Introduce(all);
             return all;
-        }
-
-        /// <summary>Tells every display which others are there.</summary>
-        public static void Introduce(List<CaptureSource> all)
-        {
-            foreach (CaptureSource s in all) s.others = all.FindAll(o => o != s).ConvertAll(o => o.Identity).ToArray();
         }
 
         /// <summary>This display in a list that was made later; null = it is not there, or nobody can tell which one it is.</summary>
         public CaptureSource Among(List<CaptureSource> all)
         {
-            if (Identity.Length == 0) return all.Find(s => s.Device == Device && s.Title == Title);
-            CaptureSource same = all.Find(s => s.Identity == Identity);
-            if (same != null || !IsNamed) return same;
-            // At another connector it has got another identity. One of the same model that was there before is not the one.
-            List<CaptureSource> moved = all.FindAll(s => s.IsNamed && s.Title == Title && s.Identity.Length > 0 && Array.IndexOf(others, s.Identity) < 0);
-            return moved.Count == 1 ? moved[0] : null;
+            if (Identities.Count == 0) return all.Find(s => s.Device == Device && s.Title == Title);
+            foreach (string identity in Identities)
+            {
+                CaptureSource same = all.Find(s => s.Identities.Contains(identity));
+                if (same != null) return same;
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// The same display as it is now, and certainly no other one; null = it is away, or Windows is just about to change
+        /// something. A window is always there.
+        /// </summary>
+        public CaptureSource Now()
+        {
+            if (IsWindow || Exists) return this;
+            CaptureSource now = Among(Displays());
+            // The numbers of the displays may have been dealt out anew while the list was being made.
+            return now != null && DisplayDetails.Of(now.Handle).Paths.SequenceEqual(now.Identities) ? now : null;
         }
 
         /// <summary>The display on which most of the window is; or the source itself.</summary>
@@ -153,18 +155,18 @@ namespace Kadraj.Capture
         }
 
         /// <summary>
-        /// The same display as it is now; null = it is not there any more. Windows gives displays other handles when one of
-        /// them goes off or on, and that they do by themselves whenever nobody has been there for a while. A window keeps its
-        /// handle: whether it is still open is another question.
+        /// What to begin a new recording with; null = it is not there any more. Windows gives displays other handles when one
+        /// of them goes off or on, and that they do by themselves whenever nobody has been there for a while. A window keeps
+        /// its handle: whether it is still open is another question.
         /// </summary>
         public CaptureSource Again()
         {
-            if (IsWindow || Exists) return this;
-            // By now the name of the device could stand for another display, and nobody has chosen to show that one.
-            List<CaptureSource> all = Displays();
-            CaptureSource same = Among(all);
-            if (same != null || Identity.Length > 0) return same;
-            List<CaptureSource> named = all.FindAll(delegate(CaptureSource s) { return s.Title == Title; });
+            // It may have been listed in a moment in which Windows did not know what it is.
+            if (!IsWindow && Exists && Identities.Count == 0) return Displays().Find(s => s.Handle == Handle) ?? this;
+            CaptureSource same = Now();
+            if (same != null) return same;
+            // At another connector it is another one for Windows, but it has kept its name.
+            List<CaptureSource> named = Displays().FindAll(delegate(CaptureSource s) { return s.Title == Title; });
             return named.Count == 1 ? named[0] : null;
         }
 
@@ -175,13 +177,8 @@ namespace Kadraj.Capture
         public bool Renew()
         {
             if (Exists) return true;
-            CaptureSource now = IsWindow ? null : Among(Displays());
+            CaptureSource now = IsWindow ? null : Now();
             if (now == null) return false;
-            List<string> known = new List<string>(others);
-            known.AddRange(now.others);
-            known.RemoveAll(o => o == now.Identity);
-            others = known.ToArray();
-            Identity = now.Identity;
             Device = now.Device;
             Handle = now.Handle;
             return true;
@@ -292,8 +289,8 @@ namespace Kadraj.Capture
     sealed class DisplayDetails
     {
         public string Name = "";
-        /// <summary>See CaptureSource.Identity</summary>
-        public string Path = "";
+        /// <summary>See CaptureSource.Identities</summary>
+        public readonly List<string> Paths = new List<string>();
         public bool IsInternal;
         /// <summary>The display shows more than ordinary colours (HDR or a wide gamut).</summary>
         public bool IsAdvanced;
@@ -321,14 +318,17 @@ namespace Kadraj.Capture
                     uint technology = BitConverter.ToUInt32(target, 24);
                     d.IsInternal = technology == 0x80000000 || technology == 6 || technology == 11 || technology == 13;
                     d.Name = TextAt(target, 36, 128);
-                    d.Path = TextAt(target, 164, 256);
+                    string path = TextAt(target, 164, 256);
+                    if (path.Length > 0) d.Paths.Add(path);
                 }
                 byte[] color = Ask(9, 32, p.TargetAdapter, p.TargetId);
                 d.IsAdvanced = color != null && (BitConverter.ToUInt32(color, 20) & 2) != 0;
                 byte[] white = Ask(11, 24, p.TargetAdapter, p.TargetId);
                 if (white != null) d.White = Math.Max(1, BitConverter.ToUInt32(white, 20) / 1000.0);
                 string device = TextAt(source, 20, 64);
-                if (!all.ContainsKey(device)) all.Add(device, d);
+                DisplayDetails first;
+                if (all.TryGetValue(device, out first)) first.Paths.AddRange(d.Paths);
+                else all.Add(device, d);
             }
             return all;
         }

@@ -83,6 +83,7 @@
 "Kaydedilecek ekranın bağlantısı kesildi." = "The display to be recorded was disconnected.";
 "Kaydedilen pencere kapandı." = "The recorded window was closed.";
 "Kaydedilen ekranın bağlantısı kesildi." = "The recorded display was disconnected.";
+"Kaydedilen ekran yok, gelmesi bekleniyor" = "The recorded display is gone; waiting for it";
 "Ekrandan hiç görüntü alınamadı. Tekrar dene." = "No picture came from the screen. Try again.";
 "Seçilen pencere simge durumunda. Görev çubuğundan geri getirip tekrar dene." = "The chosen window is minimized. Bring it back from the taskbar and try again.";
 " Dosyalar silinmedi; Videolar klasöründeki Kadraj klasöründe duruyorlar." = " The files were not deleted; they are in the Kadraj folder in your Videos folder.";

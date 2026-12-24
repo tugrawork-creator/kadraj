@@ -173,7 +173,7 @@ namespace Kadraj.Capture
             Desktop.PointI p;
             bool running;
             long now = RecordingClock.Now, position = clock.Position(now, out running);
-            if (!running || !Desktop.GetCursorPos(out p)) return;
+            if (!running || IsAway || !Desktop.GetCursorPos(out p)) return;
             CursorSample s = new CursorSample { T = Seconds(position) };
             Vec at = Place(p);
             s.X = at.X;
@@ -197,6 +197,9 @@ namespace Kadraj.Capture
                 cursor.Add(s);
             }
         }
+
+        /// <summary>The recorded display. Windows puts another one where it was, and what the user does there is no part of the recording.</summary>
+        bool IsAway { get { return !source.IsWindow && !source.Exists; } }
 
         /// <summary>From pixels of the desktop to fractions of the recorded picture.</summary>
         internal Vec Place(Desktop.PointI p)
@@ -226,7 +229,7 @@ namespace Kadraj.Capture
             bool running;
             long position = clock.Position(RecordingClock.Now, out running);
             Desktop.PointI p;
-            if (!running || !Desktop.GetCursorPos(out p)) return;
+            if (!running || IsAway || !Desktop.GetCursorPos(out p)) return;
             IntPtr window = Desktop.GetAncestor(Desktop.WindowFromPoint(p), 2);
             uint process = Desktop.ProcessOf(window);
             if (process == ownProcess && !CountsOwnWindows) return;

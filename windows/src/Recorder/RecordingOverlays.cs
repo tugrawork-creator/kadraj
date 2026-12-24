@@ -37,10 +37,12 @@ namespace Kadraj.Recorder
         protected double Corner, Shade = 1;
         /// <summary>Clicks go through all of it.</summary>
         protected bool IsOnlySeen;
+        /// <summary>It belongs to a place on the recorded display, and nobody can move it there: if Windows takes it to another one, it returns.</summary>
+        protected bool Returns;
         readonly bool isGlass = UsesGlass;
         readonly CaptureSource recorded;
         RectI cut;
-        DispatcherTimer away;
+        DispatcherTimer away, returning;
 
         /// <param name="source">What is recorded: the window appears on the same display.</param>
         protected OverlayWindow(double width, double height, CaptureSource source)
@@ -73,7 +75,7 @@ namespace Kadraj.Recorder
         /// <summary>Where the recorded display is now; false = it is away.</summary>
         bool FindDisplay()
         {
-            CaptureSource now = recorded.Again();
+            CaptureSource now = recorded.Now();
             return now != null && Measure(now.Monitor);
         }
 
@@ -106,15 +108,29 @@ namespace Kadraj.Recorder
             source.AddHook(delegate(IntPtr window, int message, IntPtr w, IntPtr l, ref bool handled)
             {
                 const int mouseActivate = 0x21, doNotActivate = 3, hitTest = 0x84, displayChange = 0x7E;
-                // Windows takes it to another display when that one goes off, and does not always bring it back. What the user
-                // can move stays where it is.
-                if (message == displayChange && IsOnlySeen) Dispatcher.BeginInvoke((Action)delegate { if (Handle != IntPtr.Zero && FindDisplay()) Place(); });
+                if (message == displayChange && Returns) ReturnSoon();
                 if (message == hitTest && isGlass && IsOnlySeen) MakeWay();
                 if (message != mouseActivate) return IntPtr.Zero;
                 handled = true;
                 return new IntPtr(doNotActivate);
             });
             Place();
+        }
+
+        /// <summary>The displays have changed. It takes Windows a moment until it knows them all.</summary>
+        void ReturnSoon()
+        {
+            if (returning != null) returning.Stop();
+            int tries = 0;
+            returning = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(700) };
+            returning.Tick += delegate
+            {
+                bool isThere = FindDisplay();
+                if (isThere) Place();
+                // If it comes back later than that, Windows tells again.
+                if (isThere || ++tries == 5) returning.Stop();
+            };
+            returning.Start();
         }
 
         // ------------------------------------------------------------------ Only for glass
@@ -158,6 +174,7 @@ namespace Kadraj.Recorder
         protected override void OnClosed(EventArgs e)
         {
             if (away != null) away.Stop();
+            if (returning != null) returning.Stop();
             base.OnClosed(e);
         }
 
