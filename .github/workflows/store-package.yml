@@ -1,0 +1,38 @@
+# Packs the released Kadraj.exe, byte for byte, for the Microsoft Store.
+name: Store package
+
+on:
+  push:
+    branches: [store-2.7]
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Pack the released program
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          gh release download v2.7.0 --repo tugrawork-creator/kadraj --pattern Kadraj-2.7.0-windows-x64.zip --dir released
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Expand-Archive released\Kadraj-2.7.0-windows-x64.zip released\program
+          $hash = (Get-FileHash released\program\Kadraj.exe).Hash.ToLowerInvariant()
+          if ($hash -ne "f3abbdebcad67b0d62b78ca477521326371e47b37c99ab1fbbc09ccd2fc2f0c8") { Write-Output "another program: $hash"; exit 1 }
+          windows\store.ps1 2.7.0 -Exe released\program\Kadraj.exe
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Kadraj-store-2.7.0
+          path: dist/*-store.msix
+          if-no-files-found: error
+          retention-days: 30
