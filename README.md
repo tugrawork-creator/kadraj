@@ -161,8 +161,9 @@ The Mac version and the one from the zip tell you when a new version is out.
 
 - **macOS**: move `Kadraj.app` to the Trash. If you have connected Wiro, disconnect it in Kadraj first; otherwise the key
   stays in your keychain.
-- **Windows**: Settings › Apps › Installed apps › Kadraj › **Uninstall**. If you have only the one from the Store, first
-  disconnect Wiro and remove your stream keys in Kadraj; otherwise they stay in Windows Credential Manager.
+- **Windows**: Settings › Apps › Installed apps › Kadraj › **Uninstall**. If you have only the one from the Store, or
+  use Kadraj without installing it, first disconnect Wiro, remove your stream keys and empty your **Never Show** list in
+  Kadraj; otherwise the keys and the list stay in Windows Credential Manager.
 
 Your recordings stay on your computer either way.
 
@@ -211,6 +212,8 @@ for this:
 - If you connect Claude, Kadraj itself still does not go online for it: the Claude program on your computer asks for what it
   needs and sends it to Claude, in your account. That is the list of your recordings, the text, clicks, shortcuts and marks
   of those it works on, and pictures of them. Your video and sound files never go there.
+- If you stream on Windows, the picture and sound go to the services you chose. With Twitch chat on, Kadraj reads the chat
+  of the channel you typed in, as a guest.
 - If the Mac transcribes by itself, nothing leaves it. macOS gets the files for a language from Apple once.
 
 ## Build from source

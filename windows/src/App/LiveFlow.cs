@@ -70,10 +70,15 @@ namespace Kadraj.App
             };
             Check(!card.IsReady() && title == Text.Get("Kimin sohbeti görünsün?"), "kanal adı yokken soruyor");
             TextBox channel = (TextBox)Field(card, "channel");
+            ButtonBase page = Button(recorder, "Sohbeti Twitch'te aç, uygunsuz mesajı orada bildir");
             channel.Text = "iki kelime";
+            Check(!page.IsEnabled, "ad olmayan şeyle Twitch'teki sohbet açılamıyor");
             Check(!card.IsReady() && channel.Text == "iki kelime" && all.ChatChannel == "", "ad olmayan şey yerinde duruyor, ayarlara yazılmıyor");
             channel.Text = "https://www.twitch.tv/Ornek_Kanal";
             Check(card.IsReady() && channel.Text == "ornek_kanal" && all.ChatChannel == "ornek_kanal", "adresten kanal adı çıktı: " + channel.Text);
+            Outside.Opened.Clear();
+            Press(page);
+            Check(Outside.Opened.Count == 1 && Outside.Opened[0] == "https://www.twitch.tv/popout/ornek_kanal/chat", "mesajların bildirilebildiği yer açılıyor: " + string.Join(" ", Outside.Opened));
             Press(Button(recorder, "Sağ üst"));
             ChatOptions chosen = card.Chosen();
             Check(chosen != null && chosen.Channel == "ornek_kanal" && chosen.Corner == 1 && chosen.Clips == ChatOptions.Trusted, "seçilenler kayda gidiyor");

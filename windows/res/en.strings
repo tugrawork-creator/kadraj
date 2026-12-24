@@ -499,7 +499,7 @@
 "Ekranın tamamı görünür, yalnızca özel yazılar kapanır" = "The whole screen is seen, only private texts are covered";
 "Özel yazıları kapat" = "Cover private texts";
 "E-posta, telefon, kart gibi" = "Such as e-mail, phone and card";
-"Görünen programların içindeki e-posta, telefon, IBAN, kart ve anahtarlar bulunup kapatılır. Yardımcıdır, gözden kaçan olabilir." = "E-mail addresses, phone numbers, IBANs, cards and keys in the programs that are seen are found and covered. It is a help and may miss some.";
+"Görünen programların içindeki e-posta, telefon, IBAN, kart ve anahtarlar bulunup kapatılır. Ekranı kaplayan oyunun içi okunmaz. Yardımcıdır, gözden kaçan olabilir." = "E-mail addresses, phone numbers, IBANs, cards and keys in the programs that are seen are found and covered. Text inside a game that fills the screen is not read. It is a help and may miss some.";
 "Adın ya da sokağın gibi, hiç görünmemesini istediğin sözler" = "Words that you never want to be seen, such as your name or your street";
 "Yayında görünenler" = "What the stream shows";
 "Bu pencerede e-posta, telefon, IBAN, kart ve anahtar gibi yazılar bulunup kapatılır. Yardımcıdır, gözden kaçan olabilir." = "Texts such as e-mail addresses, phone numbers, IBANs, cards and keys are found in this window and covered. It is a help and may miss some.";
@@ -620,7 +620,8 @@
 "Aboneler" = "Subscribers";
 "Herkes" = "Everybody";
 "Biri sohbete !klip yazınca o an kaydında işaretlenir ya da klip olur, en fazla 30 saniyede bir. Yetkililer: sen, moderatörlerin ve VIP'lerin." = "When somebody types !clip in the chat, that moment is marked in your recording or becomes a clip, at most once in 30 seconds. Moderators: you, your moderators and your VIPs.";
-"Sen görürsün, izleyicin görmez. Oyun “kenarlıksız pencere” kipinde olmalı." = "You see it, your viewers do not. The game has to run in “borderless window” mode.";
+"Sen görürsün, izleyicin görmez. Oyun “kenarlıksız pencere” kipinde olmalı. Mesajları Twitch kullanıcıları yazar, Kadraj süzmez." = "You see it, your viewers do not. The game has to run in “borderless window” mode. Twitch users write the messages, and Kadraj does not filter them.";
+"Sohbeti Twitch'te aç, uygunsuz mesajı orada bildir" = "Open the chat on Twitch, and report an inappropriate message there";
 "Bu bir kanal adı değil" = "This is not a channel name";
 "Kanal adını yaz" = "Type the channel name";
 "Kimin sohbeti görünsün?" = "Whose chat should be shown?";
@@ -639,6 +640,15 @@
 "BAĞLANIYOR" = "CONNECTING";
 "YAYIN DURDU" = "OFF AIR";
 "Yayın durdu, kayıt duraklatıldı" = "The stream stopped, the recording is paused";
+
+/* Below what an AI has made */
+"Yapay zekâ yanılabilir, paylaşmadan önce bak." = "AI can be wrong, so check before you share.";
+"Sonucu Bildir…" = "Report This Result…";
+"Bildirimin herkese açık olur" = "Your report will be public";
+"Tarayıcında GitHub'ın bir formu açılır ve yazdığını herkes görür; GitHub hesabı gerekir. Kadraj forma yalnızca kendi sürümünü ve sonucun yerini yazar, kaydından ya da sonuçtan bir şey eklemez." = "A form on GitHub opens in your browser, and everyone can see what you write there. You need a GitHub account. Kadraj fills in only its own version and where the result was, and adds nothing from your recording or the result.";
+"Formu Aç" = "Open the Form";
+"Yapay zekâ sonucu: %@" = "AI result: %@";
+"Sonuçta uygunsuz ya da yanlış olan neydi? Bu sayfa herkese açık, özel bilgi yazma." = "What was inappropriate or wrong in the result? This page is public, so leave out private information.";
 
 /* Small enough for a chat */
 "Discord için Kopyala (%lld MB)" = "Copy for Discord (%lld MB)";
