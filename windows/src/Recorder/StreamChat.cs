@@ -129,7 +129,7 @@ namespace Kadraj.Recorder
             this.chat = chat;
             room = new ChatRoom(options, () => RecordingClock.Now / (double)RecordingClock.Second, clip, said);
             IsHitTestVisible = false;
-            IsOnlySeen = true;
+            IsOnlySeen = Returns = true;
             Corner = 14;
             status.TextWrapping = TextWrapping.Wrap;
             Theme.Paint(status, TextBlock.ForegroundProperty, Theme.Text2);

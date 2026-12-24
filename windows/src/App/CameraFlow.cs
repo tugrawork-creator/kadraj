@@ -173,28 +173,33 @@ namespace Kadraj.App
             CaptureSource shared = asleep, other = without(real.Title, real.Device);
             Check(!gone.Renew() && gone.Handle == old && other.Renew() && other.Exists && other.Handle == real.Handle && other.Title == real.Title && shared.Handle == old, "kayıt sürerken de yeni kimliğini alıyor");
 
-            Func<string, string, string, bool, CaptureSource> display = delegate(string identity, string title, string device, bool isNamed)
+            Func<string, string, string, CaptureSource> display = delegate(string identities, string title, string device)
             {
-                return new CaptureSource { Identity = identity, Title = title, Device = device, IsNamed = isNamed, Handle = old };
+                return new CaptureSource { Identities = identities.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries).ToList(), Title = title, Device = device, Handle = old };
             };
             Func<CaptureSource, CaptureSource[], CaptureSource> among = delegate(CaptureSource which, CaptureSource[] now) { return which.Among(new List<CaptureSource>(now)); };
-            CaptureSource left = display("L", "LG", "1", true), right = display("R", "LG", "2", true), promoted = display("R", "LG", "1", true);
-            CaptureSource elsewhere = display("X", "LG", "3", true), another = display("Y", "LG", "4", true), leftLater = display("L", "LG", "2", true);
-            CaptureSource.Introduce(new List<CaptureSource> { left, right });
-            Check(among(left, new[] { right }) == null && among(left, new[] { promoted }) == null, "iki aynı ekrandan biri gidince öbürüne geçilmiyor");
+            CaptureSource left = display("L", "LG", "1"), right = display("R", "LG", "2"), promoted = display("R", "LG", "1"), leftLater = display("L", "LG", "2");
+            CaptureSource elsewhere = display("X", "LG", "3"), unknown = display("", "Ekran 1", "1"), leftUnknown = display("", "LG", "1");
+            Check(among(left, new[] { right }) == null && among(left, new[] { promoted }) == null && among(left, new[] { unknown, right }) == null, "iki aynı ekrandan biri gidince öbürüne geçilmiyor");
             Check(among(left, new[] { promoted, leftLater }) == leftLater && among(right, new[] { promoted, leftLater }) == promoted, "ikisi yer değiştirse de doğrusu bulunuyor");
-            Check(among(left, new[] { right, elsewhere }) == elsewhere && among(left, new[] { right, elsewhere, another }) == null, "kablosu başka yere takılınca bulunuyor, belirsizse seçilmiyor");
-            CaptureSource plain = display("P", "Ekran 1", "1", false), stranger = display("Q", "Ekran 1", "1", false), plainLater = display("P", "Ekran 2", "2", false);
-            CaptureSource standIn = display("", "Ekran 1", "1", false);
-            Check(among(plain, new[] { stranger }) == null && among(plain, new[] { standIn }) == null && among(plain, new[] { stranger, plainLater }) == plainLater, "adı olmayan ekran sırasıyla karıştırılmıyor");
-            Check(among(standIn, new[] { stranger }) == stranger && among(standIn, new[] { plainLater }) == null, "kimliği bilinmeyen yalnızca yerinde ve adıyla");
+            Check(among(left, new[] { elsewhere }) == null && among(left, new[] { leftUnknown }) == null, "emin olunmayana geçilmiyor");
+            CaptureSource plain = display("P", "Ekran 1", "1"), stranger = display("Q", "Ekran 1", "1"), plainLater = display("P", "Ekran 2", "2");
+            Check(among(plain, new[] { stranger }) == null && among(plain, new[] { unknown }) == null && among(plain, new[] { stranger, plainLater }) == plainLater, "adı olmayan ekran sırasıyla karıştırılmıyor");
+            Check(among(unknown, new[] { stranger }) == stranger && among(unknown, new[] { plainLater }) == null, "kimliği bilinmeyen yalnızca yerinde ve adıyla");
+            CaptureSource both = display("T L", "TV", "1"), television = display("T", "TV", "1");
+            Check(among(left, new[] { both }) == both && among(both, new[] { right, left }) == left && among(both, new[] { left, television }) == television, "aynı görüntüyü gösteren ekranlardan biri kalınca da bulunuyor");
+            Check(new RecordingStatus { IsAway = true, Camera = DeviceState.Lost }.Warning == Text.Get("Kaydedilen ekran yok, gelmesi bekleniyor"), "ekran yokken söyleniyor");
             CaptureSource whole = CaptureSource.Displays()[0];
-            if (whole.Identity.Length > 0)
+            if (whole.Identities.Count > 0)
             {
                 whole.Handle = old;
                 whole.Device = @"\\.\DISPLAY98";
                 Check(whole.Renew() && whole.Handle == real.Handle && whole.Device == real.Device, "gerçek ekran kimliğiyle bulunuyor");
                 whole.Handle = old;
+                whole.Title = "Yok";
+                Check(whole.Again() != null && whole.Again().Handle == real.Handle, "adı değişse de yeni kayıt onunla başlıyor");
+                CaptureSource vague = new CaptureSource { Handle = real.Handle, Title = "Ekran 1", Device = real.Device };
+                Check(vague.Again().Identities.SequenceEqual(real.Identities) && vague.Again().Title == real.Title, "kimliği eksik listelenen, kayıt başlarken tamamlanıyor");
                 Check(whole.Scale == real.Scale, "ekran yokken ölçeği aklında: " + whole.Scale.ToString("0.00"));
             }
 
@@ -428,7 +433,8 @@ namespace Kadraj.App
             watch.Choose("", false);
             WaitFor(rests, 5000);
             watch.Choose("file:" + film, false);
-            Check(!rests(), "kamera açılıyor");
+            // If a display goes off or on just now, the window looks for everything anew and has opened it by itself.
+            Check(!rests() || watch.State == CameraState.Showing, "kamera açılıyor");
             System.Threading.Tasks.Task<CameraCapture> given = watch.Give();
             watch.Update();
             Check(WaitFor(delegate { return given.IsCompleted; }, 10000) && given.Result != null && given.Result.Width == width, "daha açılırken başlayan kayıt da kamerayı alıyor");
