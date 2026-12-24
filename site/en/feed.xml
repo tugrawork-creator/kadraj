@@ -63,6 +63,14 @@
     <summary>Snipping Tool, Xbox Game Bar, Clipchamp, OBS Studio, ShareX, Bandicam and Kadraj: time limits, watermarks, camera, editing and streaming, checked December 2026.</summary>
   </entry>
   <entry>
+    <title>How to verify a download with SHA-256 on Windows and Mac</title>
+    <link href="https://kadraj.space/en/blog/verify-download-sha-256"/>
+    <id>https://kadraj.space/en/blog/verify-download-sha-256</id>
+    <published>2026-12-14T09:00:00+03:00</published>
+    <updated>2026-12-24T09:00:00+03:00</updated>
+    <summary>Get-FileHash or certutil on Windows and shasum on a Mac calculate a file’s SHA-256 checksum. If it matches the one on the page, you have the published file.</summary>
+  </entry>
+  <entry>
     <title>How much space does a screen recording take?</title>
     <link href="https://kadraj.space/en/blog/screen-recording-file-size"/>
     <id>https://kadraj.space/en/blog/screen-recording-file-size</id>
@@ -93,14 +101,6 @@
     <published>2026-12-14T09:00:00+03:00</published>
     <updated>2026-12-14T09:00:00+03:00</updated>
     <summary>On macOS 27, Include System Audio records your Mac’s own sound. On macOS 26 and earlier you need an extra program. Steps, microphone, permissions, fixes.</summary>
-  </entry>
-  <entry>
-    <title>How to verify a download with SHA-256 on Windows and Mac</title>
-    <link href="https://kadraj.space/en/blog/verify-download-sha-256"/>
-    <id>https://kadraj.space/en/blog/verify-download-sha-256</id>
-    <published>2026-12-14T09:00:00+03:00</published>
-    <updated>2026-12-14T09:00:00+03:00</updated>
-    <summary>Get-FileHash or certutil on Windows and shasum on a Mac calculate a file’s SHA-256 checksum. If it matches the one on the page, you have the published file.</summary>
   </entry>
   <entry>
     <title>How does automatic zoom in a screen recording work?</title>

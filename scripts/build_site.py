@@ -24,6 +24,7 @@ OUT = ROOT / "site"
 SITE = "https://kadraj.space"
 REPO = "https://github.com/tugrawork-creator/kadraj"
 DOWNLOAD = REPO + "/releases/latest/download/"
+STORE = "https://apps.microsoft.com/detail/9PM8FCLDHMRZ"  # where the buttons for Windows lead; the zip is a link beside them
 NAME = "Tuğra Avcı"
 LINKEDIN = "https://www.linkedin.com/in/tugravci/"
 X = "https://x.com/growthtugra"
@@ -45,7 +46,7 @@ T = {
         "panel": (("/ozellikler#kayit", "kayit", "Kayıt", "Ekran, kamera, mikrofon, sistem sesi"), ("/claude-ile-video-duzenleme", "claude", "Claude ile kurgu", "Yaz, kendi Claude'un kurgulasın"),
                   ("/oyuncular", "oyun", "Oyun klipleri", "Az önce olan, tek tuşla klip"), ("/yayincilar", "yayin", "Canlı yayın", "Ne görüneceğini sen seç"),
                   ("/ozellikler#dikey", "dikey", "Dikey video", "Shorts, Reels ve TikTok için"),
-                  ("/windows", "window", "Windows için Kadraj", "Windows 10 ve 11, 1,8 MB"), ("/mac", "laptop", "Mac için Kadraj", "Apple çipli Mac'ler, 3,7 MB")),
+                  ("/windows", "window", "Windows için Kadraj", "Windows 10 ve 11, Microsoft Store'dan"), ("/mac", "laptop", "Mac için Kadraj", "Apple çipli Mac'ler, 3,7 MB")),
         "all_features": "Bütün özellikler", "compare": "Karşılaştır", "play": "Canlandırmayı oynat", "pause": "Canlandırmayı duraklat",
         "end": "Kaydet. Düzenle. Paylaş.",
         "other": ("English", "en"), "download": "İndir", "locale": "tr_TR",
@@ -60,8 +61,8 @@ T = {
         "note": "Kadraj ücretsiz ve açık kaynaklıdır; bu sayfadaki diğer yollar da işini görür.", "checked": "Son kontrol",
         "toc": "Bu sayfada", "read": "Oku ›", "next": "Bunlar da var", "sources": "kaynaklar",
         "all_text": "Boyut hesabı, otomatik zoom, Game Bar ve diğerleri", "for_gamers_long": "Oyuncular için Kadraj", "for_streamers_long": "Yayıncılar için Kadraj", "get": "Kadraj'ı dene.", "get_text": "Ücretsiz ve açık kaynak. Kayıt için hesap gerekmez; filigran ve süre sınırı yok.",
-        "get_mac": "Mac için indir", "get_win": "Windows için indir", "mac_needs": "Apple çipli Mac, macOS 26 ve üstü, 3,7 MB", "win_needs": "Windows 10 ve 11, 64 bit, 1,8 MB",
-        "warning": "İlk açılışta sistem uyarı verir, böyle açılır", "code": "Kaynak kodu", "for_others": {"windows": "Mac'in mi var?", "mac": "Windows mu kullanıyorsun?"}, "feed_title": "Kadraj blogu",
+        "get_mac": "Mac için indir", "get_win": "Windows için indir", "mac_needs": "Apple çipli Mac, macOS 26 ve üstü, 3,7 MB", "win_needs": "Microsoft Store'dan, Windows 10 ve 11", "as_file": "Dosya olarak indir (1,8 MB)",
+        "warning": "İlk açılışta sistem uyarı verir, böyle açılır", "code": "Kaynak kodu", "for_others": {"windows": "Mac'in&nbsp;mi&nbsp;var?", "mac": "Windows&nbsp;mu&nbsp;kullanıyorsun?"}, "feed_title": "Kadraj blogu",
         "lost": ("Böyle bir sayfa yok.", "Adres değişmiş ya da yanlış yazılmış olabilir. Buradan devam et:", "Ana sayfa"),
     },
     "en": {
@@ -71,7 +72,7 @@ T = {
         "panel": (("/en/features#record", "kayit", "Record", "Screen, camera, microphone, system sound"), ("/en/edit-videos-with-claude", "claude", "Edit with Claude", "Say what you want, your Claude edits"),
                   ("/en/gamers", "oyun", "Game clips", "Keep what just happened with one key"), ("/en/streamers", "yayin", "Live streaming", "You choose what viewers see"),
                   ("/en/features#vertical", "dikey", "Vertical video", "For Shorts, Reels and TikTok"),
-                  ("/en/windows", "window", "Kadraj for Windows", "Windows 10 and 11, 1.8 MB"), ("/en/mac", "laptop", "Kadraj for Mac", "Apple silicon Macs, 3.7 MB")),
+                  ("/en/windows", "window", "Kadraj for Windows", "Windows 10 and 11, from the Microsoft Store"), ("/en/mac", "laptop", "Kadraj for Mac", "Apple silicon Macs, 3.7 MB")),
         "all_features": "All features", "compare": "Compare", "play": "Play the animation", "pause": "Pause the animation",
         "end": "Record. Edit. Share.",
         "other": ("Türkçe", "tr"), "download": "Download", "locale": "en_US",
@@ -86,8 +87,8 @@ T = {
         "note": "Kadraj is free and open source; the other ways on this page get the job done, too.", "checked": "Last checked",
         "toc": "On this page", "read": "Read ›", "next": "Read next", "sources": "sources",
         "all_text": "File sizes, automatic zoom, checksums and more", "for_gamers_long": "Kadraj for gamers", "for_streamers_long": "Kadraj for streamers", "get": "Try Kadraj.", "get_text": "Free and open source. No account needed to record, no watermark, no time limit.",
-        "get_mac": "Download for Mac", "get_win": "Download for Windows", "mac_needs": "Apple silicon, macOS 26 or later, 3.7 MB", "win_needs": "Windows 10 and 11, 64-bit, 1.8 MB",
-        "warning": "Your system shows a warning the first time you open Kadraj. Here’s what to do", "code": "Source code", "for_others": {"windows": "On a Mac?", "mac": "On Windows?"}, "feed_title": "Kadraj blog",
+        "get_mac": "Download for Mac", "get_win": "Download for Windows", "mac_needs": "Apple silicon, macOS 26 or later, 3.7 MB", "win_needs": "From the Microsoft Store, Windows 10 and 11", "as_file": "Download as a file (1.8 MB)",
+        "warning": "Your system shows a warning the first time you open Kadraj. Here’s what to do", "code": "Source code", "for_others": {"windows": "On&nbsp;a&nbsp;Mac?", "mac": "On&nbsp;Windows?"}, "feed_title": "Kadraj blog",
         "lost": ("There’s no such page.", "The address may have changed or been mistyped. Go on from here:", "Home page"),
     },
 }
@@ -211,13 +212,17 @@ def buttons(lang):
     t = T[lang]
     return f'''<div class="cta">
       <a class="btn get mac" href="{DOWNLOAD}Kadraj-macos-arm64.zip" download>{t["get_mac"]}</a>
-      <a class="btn get win" href="{DOWNLOAD}Kadraj-windows-x64.zip" download>{t["get_win"]}</a>
+      <a class="btn get win" href="{STORE}">{t["get_win"]}</a>
     </div>'''
+
+
+def as_file(lang):
+    return f'<a href="{DOWNLOAD}Kadraj-windows-x64.zip" download>{T[lang]["as_file"]}</a>'
 
 
 def needs(lang):
     t = T[lang]
-    return f'<p class="meta"><span class="only-mac">{t["mac_needs"]}<i> · </i></span><span class="only-win">{t["win_needs"]}<i> · </i></span><a href="{t["home"]}#{t["install"]}">{t["warning"]}</a></p>'
+    return f'<p class="meta"><span class="only-mac">{t["mac_needs"]} · <a href="{t["home"]}#{t["install"]}">{t["warning"]}</a></span> <span class="only-win">{t["win_needs"]} · {as_file(lang)}</span></p>'
 
 
 def footer(lang, path, other, pages):
@@ -309,8 +314,9 @@ def get(lang):
 def download(page):
     """The button of a page about one system."""
     t, mac = T[page.lang], page.system == "mac"
-    file, name, needs = ("Kadraj-macos-arm64.zip", t["get_mac"], t["mac_needs"]) if mac else ("Kadraj-windows-x64.zip", t["get_win"], t["win_needs"])
-    return f'''<div class="cta"><a class="btn get" href="{DOWNLOAD}{file}" download>{name}</a><a class="btn soft" href="{REPO}">{t["code"]}</a></div>
+    button = f'href="{DOWNLOAD}Kadraj-macos-arm64.zip" download>{t["get_mac"]}' if mac else f'href="{STORE}">{t["get_win"]}'
+    needs = t["mac_needs"] if mac else f'{t["win_needs"]} · {as_file(page.lang)}'
+    return f'''<div class="cta"><a class="btn get" {button}</a><a class="btn soft" href="{REPO}">{t["code"]}</a></div>
       <p class="meta">Kadraj {version()} · {needs} · <a href="{t["windows" if mac else "mac"]}">{t["for_others"][page.system]}</a></p>'''
 
 
@@ -360,7 +366,7 @@ def software(page):
     t, mac = T[page.lang], page.system == "mac"
     return {"@type": "SoftwareApplication", "@id": page.address + "#app", "name": "Kadraj", "url": page.address, "description": page.description,
             "applicationCategory": "MultimediaApplication", "applicationSubCategory": "Screen recorder", "softwareVersion": version(),
-            "operatingSystem": "macOS 26" if mac else "Windows 11, Windows 10", "downloadUrl": DOWNLOAD + ("Kadraj-macos-arm64.zip" if mac else "Kadraj-windows-x64.zip"),
+            "operatingSystem": "macOS 26" if mac else "Windows 11, Windows 10", "downloadUrl": DOWNLOAD + "Kadraj-macos-arm64.zip" if mac else STORE,
             "license": REPO + "/blob/main/LICENSE", "isAccessibleForFree": True, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "TRY" if page.lang == "tr" else "USD"},
             "screenshot": SITE + re.search(r'<img [^>]*src="([^"]+)"', page.body)[1], "author": {"@id": f"{SITE}/#tugra-avci"}, "publisher": {"@id": f"{SITE}/#org"}}
 

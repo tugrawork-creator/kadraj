@@ -134,7 +134,7 @@ addEventListener('DOMContentLoaded', () => {
 
   /* ---- the button in the menu ---- */
   const download = os && document.querySelector('.get.' + os);
-  if (download && $('get')) { $('get').href = download.href; $('get').download = ''; }
+  if (download && $('get')) { $('get').href = download.href; if (download.hasAttribute('download')) $('get').download = ''; }
 
   /* ---- on a phone: the address goes to the computer, the files wait behind a second button ---- */
   const turkish = document.documentElement.lang === 'tr';
@@ -185,7 +185,7 @@ addEventListener('DOMContentLoaded', () => {
       'Zip\'i aç, içindeki <b>Kadraj.exe</b>\'yi çalıştır.',
       'Windows bilgisayarını koruduğunu söylerse <b>Ek bilgi</b>\'ye, sonra <b>Yine de çalıştır</b>\'a bas.',
       '<b>Kur</b>\'a bas. Kurmadan da kullanabilirsin.'],
-      'Uyarı, Kadraj paralı bir sertifikayla imzalı olmadığı için çıkar; dosyada bir şey bulunduğu anlamına gelmez.'],
+      'Uyarı, bu dosya paralı bir sertifikayla imzalı olmadığı için çıkar; içinde bir şey bulunduğu anlamına gelmez. Windows dosyayı engellerse Kadraj\'ı <a href="https://apps.microsoft.com/detail/9PM8FCLDHMRZ">Microsoft Store\'dan</a> yükle.'],
     check: ['/blog/sha-256-dogrulama', 'Dosyayı kendin doğrula'], close: 'Tamam',
   } : {
     mac: ['Kadraj is downloading. The first start takes three steps:', [
@@ -197,7 +197,7 @@ addEventListener('DOMContentLoaded', () => {
       'Open the zip and start the <b>Kadraj.exe</b> inside.',
       'If Windows says that it protected your PC, click <b>More info</b>, then <b>Run anyway</b>.',
       'Click <b>Install</b>. You can use Kadraj without installing it, too.'],
-      'You see the warning because Kadraj isn’t signed with a paid certificate. It doesn’t mean that anything was found in the file.'],
+      'You see the warning because this file isn’t signed with a paid certificate. It doesn’t mean that anything was found in it. If Windows blocks the file, install Kadraj <a href="https://apps.microsoft.com/detail/9PM8FCLDHMRZ">from the Microsoft Store</a>.'],
     check: ['/en/blog/verify-download-sha-256', 'Check the file yourself'], close: 'Got it',
   };
   const tell = system => {
@@ -217,6 +217,8 @@ addEventListener('DOMContentLoaded', () => {
     count('Download', { system });
     if (!e.ctrlKey && !e.metaKey && !e.shiftKey) setTimeout(tell, 400, system); // the download itself comes first
   }));
+
+  document.querySelectorAll('a[href^="https://apps.microsoft.com/"]').forEach(a => a.addEventListener('click', () => count('Download', { system: 'win', from: 'store' })));
 
   /* ---- how to install: one system at a time ---- */
   const tabs = [...document.querySelectorAll('[role=tab]')];
