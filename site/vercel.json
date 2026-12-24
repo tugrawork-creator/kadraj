@@ -3,6 +3,8 @@
   "cleanUrls": true,
   "trailingSlash": false,
   "redirects": [
+    { "source": "/yayincilar", "destination": "/oyuncular", "permanent": false },
+    { "source": "/en/streamers", "destination": "/en/gamers", "permanent": false },
     {
       "source": "/:path(.*)",
       "has": [

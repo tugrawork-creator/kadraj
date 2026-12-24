@@ -9,7 +9,7 @@
  "card": "What to turn off before you record, why blurred text can be recovered, and how to cover a password properly.",
  "og_title": "Hide passwords in a screen recording",
  "og_alt": "The title Hide passwords in a screen recording on a colorful gradient, with the name Tuğra Avcı",
- "date": "2026-12-14", "changed": "2026-12-24",
+ "date": "2026-12-14",
  "related": [
   "/en/blog/automatic-zoom-screen-recording",
   "/en/screen-recording-for-youtube"
@@ -74,7 +74,6 @@
 </ol>
 <div class="note"><p>A new mask starts out as <b>Blur</b> and lasts 3 seconds. For a password, change both.</p></div>
 <figure><img src="/assets/masks-en.webp" alt="An invented password four times. Without a mask it reads blue-cat-42. Blur leaves the shadow of the letters, Pixelate leaves dark and light squares. Solid leaves a single color."><figcaption>The three masks of Kadraj 2.2 on an invented password, at 50 percent strength. With the first two, you can still make out where the letters are dark and light. <b>Solid</b> leaves nothing.</figcaption></figure>
-<p>On Windows, Kadraj can also search since version 2.8: on the <b>Mask</b> tab, <b>Find Private Info</b> looks through the video for e-mail addresses, phone numbers, IBANs, card numbers and keys, and covers what it finds with <b>Solid</b> masks. The search runs on your computer. It can’t recognize an ordinary password and may miss other things, so still watch the video yourself.</p>
 <p><b>Blur</b> and <b>Pixelate</b> divide the area into squares and keep only the average color of each. By <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Rendering/FrameRenderer.cs#L353">the rule in the source code</a>, the side of a square is the recording’s short side × (0.012 + 0.033 × strength). At 1920 × 1080 and 50 percent strength, that’s about 31 pixels. Of the 576 × 216 pixels under a new mask, 19 × 7 = 133 colors remain. In 16-pixel text, each averages three or four letters. You can’t read that, and in <a href="https://petsymposium.org/popets/2016/popets-2016-0047.php">the 2016 study</a>, squares larger than the font were much harder to decode. But the colors still depend on the letters, and more strength doesn’t change that. <b>Solid</b> keeps one color, the average of the whole area.</p>
 
 <h2 id="scroll-zoom">Does a mask stay on the text when you scroll or zoom?</h2>

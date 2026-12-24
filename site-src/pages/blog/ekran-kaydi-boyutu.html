@@ -10,7 +10,7 @@
  "og_title": "Ekran kaydı kaç GB yer tutar?",
  "og_alt": "Renkli bir gradyan üzerinde “Ekran kaydı kaç GB yer tutar?” başlığı ve Tuğra Avcı adı",
  "date": "2026-12-14",
- "changed": "2026-12-24",
+ "changed": "2026-12-23",
  "script": "size.js",
  "note": "Kadraj ücretsiz ve açık kaynaklıdır; hesap, kaydı hangi programla alırsan al aynıdır.",
  "related": [
@@ -41,7 +41,7 @@
 <ul>
   <li>Her 1 Mbit/s, saatte 0,45 GB demektir.</li>
   <li>8 Mbit/s'de 1 saniye tam 1 MB'tır.</li>
-  <li>Ses az yer tutar: 192 kbit/s'lik ses saatte yaklaşık 0,09 GB ekler. Kadraj, Windows'ta 2.8'den beri sesi çıkan her programı ayrıca yazar; her biri saatte yaklaşık 0,07 GB ekler.</li>
+  <li>Ses az yer tutar: 192 kbit/s'lik ses saatte yaklaşık 0,09 GB ekler.</li>
 </ul>
 <p>Bu sayfada 1 GB, 1 milyar bayttır; <a href="https://support.apple.com/tr-tr/102119">Mac de böyle sayar</a>. Windows'ta Dosya Gezgini <a href="https://devblogs.microsoft.com/oldnewthing/20090611-00/?p=17933">1 KB'ı 1.024 bayt saydığı için</a> 5,4 GB'lık kayıt orada 5,02 GB, yani yaklaşık %7 küçük görünür.</p>
 
@@ -68,7 +68,7 @@
 <h2 id="kadraj">Kadraj'da 1 saatlik kayıt ne kadar yer tutar?</h2>
 <p>Kadraj ekran kaydı programında 1080p ve 60 kareyle 1 saatlik kayıt için hesaplanan kılavuz değer Windows'ta 6,7 GB, Mac'te 4,5 GB'tır. Windows'ta belge okuyup yazı yazdığın bir saat çok daha az, durmadan değişen bir görüntü çok daha fazla yer tutar.</p>
 <div class="scroll"><table>
-<caption>Kadraj 2.1.0'dan 2.8.0'a kadar 1 saatlik görüntü, GB. Ölçüm değil, kaynak koddan hesaplanan kılavuz değerler; ses ve kamera hariç</caption>
+<caption>Kadraj 2.1.0'dan 2.7.0'a kadar 1 saatlik görüntü, GB. Ölçüm değil, kaynak koddan hesaplanan kılavuz değerler; ses ve kamera hariç</caption>
 <thead><tr><th scope="col">Görüntü</th><th scope="col">Kayıt, Windows</th><th scope="col">Kayıt, Mac</th><th scope="col">Dışa aktarma, H.264</th><th scope="col">Dışa aktarma, HEVC</th></tr></thead>
 <tbody>
 <tr><th scope="row">1080p, 30 kare</th><td>3,4</td><td>2,2</td><td>5,0</td><td>4,2</td></tr>
@@ -78,7 +78,7 @@
 <tr><th scope="row">4K, 60 kare</th><td>26,9</td><td>17,9</td><td>20,3</td><td>14,6</td></tr>
 </tbody>
 </table></div>
-<p>Kadraj 2.8'de bit hızı ayarı yok; Windows'ta dışa aktarırken dosyaya 10, 20, 50 ya da 100 MB sınırı koyabilirsin. Tablodaki kayıt değeri şu hesaptan çıkar: genişlik × yükseklik × saniyedeki kare × <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Capture/ScreenRecorder.cs#L109-L110">0,12 (Windows)</a> ya da <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/Sources/Kadraj/Recording/ScreenRecorder.swift#L359-L363">0,08 (Mac)</a>; sonuç Windows'ta 80, Mac'te 40 Mbit/s'yi geçmez. 1920 × 1080 × 60 × 0,12 çarpımı saniyede 14,9 milyon bit, yani 14,9 Mbit/s eder. Dışa aktarmanın <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Export/Exporter.cs#L47-L53">kendi formülü</a> var. Gerçek dosya bundan küçük de büyük de olabilir:</p>
+<p>Kadraj 2.7'de bit hızı ayarı yok; Windows'ta dışa aktarırken dosyaya 10, 20, 50 ya da 100 MB sınırı koyabilirsin. Tablodaki kayıt değeri şu hesaptan çıkar: genişlik × yükseklik × saniyedeki kare × <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Capture/ScreenRecorder.cs#L109-L110">0,12 (Windows)</a> ya da <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/Sources/Kadraj/Recording/ScreenRecorder.swift#L359-L363">0,08 (Mac)</a>; sonuç Windows'ta 80, Mac'te 40 Mbit/s'yi geçmez. 1920 × 1080 × 60 × 0,12 çarpımı saniyede 14,9 milyon bit, yani 14,9 Mbit/s eder. Dışa aktarmanın <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Export/Exporter.cs#L47-L53">kendi formülü</a> var. Gerçek dosya bundan küçük de büyük de olabilir:</p>
 <ul>
   <li>Windows'ta bu hesap yalnızca kılavuzdur: Kadraj <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Media/VideoEncoder.cs#L234-L240">sabit kaliteyle</a> kaydeder, boyutu ekranda olup biten belirler. Ekran hiç değişmiyorsa <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Capture/ScreenRecorder.cs#L27-L28">saniyede yalnızca 5 kare</a> yazar.</li>
   <li>Hareketli bir oyun kılavuz değerin üstüne çıkar. Ölçülen bir örnekte 2560 × 1440 bir oyun kaydı 5 dakika 17 saniyede 1,86 GB, yani saatte yaklaşık 21 GB tuttu; tablodaki değer 11,9 GB'tır. Oyun kaydının öbür ayarları <a href="/oyun-oynarken-ekran-kaydi">oyun oynarken ekran kaydı</a> rehberinde.</li>

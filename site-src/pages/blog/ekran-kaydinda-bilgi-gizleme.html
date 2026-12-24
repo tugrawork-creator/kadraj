@@ -9,7 +9,7 @@
  "card": "Kayıttan önce neyi kapatacağın, bulanık yazının neden çözülebildiği ve şifreyi düz alanla örtmenin adımları.",
  "og_title": "Ekran kaydında şifre ve kişisel bilgi gizleme",
  "og_alt": "Renkli bir gradyan üzerinde “Ekran kaydında şifre ve kişisel bilgi gizleme” başlığı ve Tuğra Avcı adı",
- "date": "2026-12-14", "changed": "2026-12-24",
+ "date": "2026-12-14",
  "related": [
   "/blog/otomatik-zoom",
   "/ekran-kaydi-alma"
@@ -75,7 +75,6 @@
 </ol>
 <div class="note"><p>Yeni maske <b>Bulanık</b> türünde gelir ve 3 saniye sürer. Şifre için ikisini de değiştir.</p></div>
 <figure><img src="/assets/masks.webp" alt="Uydurma bir parolanın dört hâli. Maskesiz kutuda mavi-kedi-42 okunuyor. Bulanık kutuda harflerin gölgesi, Mozaik kutusunda koyu ve açık kareler kalmış. Düz kutuda tek renk var."><figcaption>Kadraj 2.2'nin üç maskesi uydurma bir parolanın üstünde, yoğunluk yüzde 50. İlk ikisinde harflerin koyu ve açık yerleri seçiliyor, <b>Düz</b>'de hiçbir şey kalmıyor.</figcaption></figure>
-<p>Windows'ta 2.8'den beri Kadraj arar da: <b>Maske</b> sekmesinde <b>Özel Bilgileri Bul</b> videoda e-posta, telefon, IBAN, kart numarası ve anahtarları arar, bulduklarını <b>Düz</b> maskeyle örter. Arama bilgisayarında yapılır. Sıradan bir parolayı tanıyamaz, başka bir şeyi de kaçırabilir; videoyu yine kendin izle.</p>
 <p><b>Bulanık</b> ve <b>Mozaik</b> alanı karelere böler, her kareden yalnızca ortalama rengi bırakır. <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Rendering/FrameRenderer.cs#L353">Kaynak koddaki kurala göre</a> karenin kenarı, kaydın kısa kenarı × (0,012 + 0,033 × yoğunluk) kadardır. 1920 × 1080 kayıtta, yüzde 50 yoğunlukta bu yaklaşık 31 piksel eder. Yeni maskenin örttüğü 576 × 216 pikselden 19 × 7 = 133 renk kalır. 16 piksellik yazıda her renk üç dört harfin ortalamasıdır. Bunu gözle okuyamazsın, <a href="https://petsymposium.org/popets/2016/popets-2016-0047.php">2016'daki araştırmada</a> da yazı boyundan büyük kareleri çözmek çok daha zordu. Ama renkler yine harflere bağlıdır, yoğunluğu artırmak bunu değiştirmez. <b>Düz</b>'de tek renk kalır, o da bütün alanın ortalamasıdır.</p>
 
 <h2 id="kaydirma-zoom">Sayfa kayınca ya da görüntü yakınlaşınca maske yazının üstünde kalır mı?</h2>

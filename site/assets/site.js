@@ -87,21 +87,6 @@ addEventListener('DOMContentLoaded', () => {
     addEventListener('keydown', e => { if (e.code === 'KeyM' && e.altKey && (e.ctrlKey || e.metaKey) && !e.repeat) { e.preventDefault(); snap(); } }); // the real shortcut works here, too
   }
 
-  /* ---- one moment, two pictures: the line between them follows the mouse, the finger or the arrow keys ---- */
-  document.querySelectorAll('.both').forEach(box => {
-    const line = box.querySelector('input');
-    const show = () => box.style.setProperty('--x', line.value + '%');
-    const follow = e => {
-      const { left, width } = box.getBoundingClientRect();
-      line.value = (e.clientX - left) / width * 100;
-      show();
-    };
-    line.addEventListener('input', show);
-    box.addEventListener('pointerdown', e => { if (!e.button) { box.setPointerCapture(e.pointerId); follow(e); } });
-    box.addEventListener('pointermove', e => { if (box.hasPointerCapture(e.pointerId)) follow(e); });
-    show();
-  });
-
   /* ---- presses are counted like visits, without anything about who it was: see the privacy page ---- */
   const count = (name, data) => window.va?.('event', { name, data });
 
