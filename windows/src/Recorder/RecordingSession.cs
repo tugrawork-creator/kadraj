@@ -334,6 +334,9 @@ namespace Kadraj.Recorder
                     // Nobody follows the mouse in a game, so its film takes the pointer as the game shows it.
                     screen = new ScreenRecorder(gpu, options.Source, options.Fps, options.SystemAudio, IsKeeping ? null : Path.Combine(folder, RecordingFolder.ScreenFile), Clock,
                         options.Game, screenShare);
+                    // The last seconds are kept until the user has enough of it, and nothing keeps the display from sleeping
+                    // meanwhile. A stream does not wait: the shield follows the windows, and the last picture would not.
+                    screen.Endures = options.Live != null ? 0 : IsKeeping ? long.MaxValue : 15 * Second;
                 }
                 catch (Exception e)
                 {
