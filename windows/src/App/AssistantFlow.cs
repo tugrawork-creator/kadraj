@@ -502,7 +502,7 @@ namespace Kadraj.App
             Press(Button(page, "Sonucu Bildir…"));
             Dialog.Robot = usual;
             string form = Outside.Opened.Count == 1 ? Uri.UnescapeDataString(Outside.Opened[0]) : "";
-            Check(Tells(w, Text.Get("Yapay zekâ yanılabilir, paylaşmadan önce bak.")) && form.StartsWith("https://github.com/tugrawork-creator/kadraj/issues/new?title=") && form.Contains(Text.Get("Yapay Zekâ")),
+            Check(Tells(w, Text.Get("Yapay zekâ yanılabilir, paylaşmadan önce bak.")) && form.StartsWith("https://github.com/tugrawork-creator/kadraj/issues/new?title=") && form.Contains(Text.Get("Yapay Zekâ ile Düzenle")),
                 "sonuç bildirilebiliyor");
             Ui.Copied = null;
             Press(Button(page, "Kopyala"));
@@ -706,14 +706,14 @@ namespace Kadraj.App
             minds.Forget();
             minds.Plan(Refuses(429, "subscription_sharing_usage_limit_exceeded"));
             Press(Button(page, "Yaptır"));
-            Check(IsDone(w) && Tells(w, Text.Get("ChatGPT planının kullanım sınırına ulaşıldı.")) && Has(page, "Buraya Kadarını Uygula"), "yeniden denemek yarım kurguyu götürmüyor");
+            Check(IsDone(w) && Tells(w, Text.Get("ChatGPT planının kullanım sınırına ulaşıldı.")) && Has(page, "Buraya Kadarını Uygula") && Tells(w, Text.Get("Yapay zekâ yanılabilir, paylaşmadan önce bak.")), "yeniden denemek yarım kurguyu götürmüyor");
             m.Update("Sınama", p => p.CameraStyle.Corner = p.CameraStyle.Corner == ScreenCorner.TopLeft ? ScreenCorner.TopRight : ScreenCorner.TopLeft, false);
             Wait(100);
             Check(Tells(w, Text.Get("Yarıda kalan işin o ana kadarki kurgusu duruyor, ama sen kurguyu sonradan değiştirdin. Uygularsan seninkinin yerine geçer; geri alabilirsin.")), "kullanıcının kurgusunun yerine geçecekse söylüyor");
             ShootAssistant(w, "half-later");
             Press(Button(page, "Buraya Kadarını Uygula"));
             Wait(100);
-            Check(m.Project.Clips.Count == 1 && Math.Abs(m.Project.OutputDuration - 10) < 1.5 && Has(page, "Geri Al") && !Has(page, "Buraya Kadarını Uygula"), "isteyince uygulanıyor, geri alınabiliyor");
+            Check(m.Project.Clips.Count == 1 && Math.Abs(m.Project.OutputDuration - 10) < 1.5 && Has(page, "Geri Al") && !Has(page, "Buraya Kadarını Uygula") && Tells(w, Text.Get("Yapay zekâ yanılabilir, paylaşmadan önce bak.")), "isteyince uygulanıyor, geri alınabiliyor");
             Press(Button(page, "Geri Al"));
             m.Undo();
             Wait(80);

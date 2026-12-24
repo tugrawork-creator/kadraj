@@ -177,7 +177,7 @@ namespace Kadraj.Editor
                 ShownWhile(() => !isChoosing && job == null && (finding != null || ownWords != null), Result()),
                 ShownWhile(() => !isChoosing && job == null && (left != null || finding == null && ownWords == null && (isSame || CanTakeBack)), Waiting()),
                 ShownWhile(() => !isChoosing && job == null && choices.Count > 0, Ideas()),
-                ShownWhile(() => !isChoosing && job == null && (finding != null || choices.Count > 0), AiNote.Below(Text.Get("Yapay Zekâ"))),
+                ShownWhile(() => !isChoosing && job == null && (finding != null || choices.Count > 0 || left != null || ownWords == null && CanTakeBack), AiNote.Below(Text.Get("Yapay Zekâ ile Düzenle"))),
                 ShownWhile(() => IsReady && job == null, Wishes()),
                 ShownWhile(() => !IsReady, Beginning()));
 
@@ -715,6 +715,8 @@ namespace Kadraj.Editor
             Project edited = Json.Copy(left), before = Project;
             Session.KeepCovered(edited, before.Masks, leftBefore.Masks);
             left = null;
+            // What Kadraj has cut by itself is not the last thing that was done any more.
+            ownWords = null;
             Change(Text.Get("Yapay Zekâ Kurgusu"), p => Session.Take(edited, p), false);
             if (Project != before)
             {
@@ -1009,7 +1011,7 @@ namespace Kadraj.Editor
                     ShownWhile(() => Accounts.Current != Way.None, back),
                     ShownWhile(() => Accounts.Current == Way.None, Lead(Text.Get("Ne istediğini yaz, kurguyu yapay zekâ yapsın: keser, kısa klipler çıkarır, dikeye çevirir, altyazıyı ve yakınlaştırmayı ayarlar."))),
                     chatGpt, claude,
-                    Hint(Text.Get("Yazdığın istek, kaydının adı, tarihi, metni ve kurgusu, işaretlerin, farenin yeri, tıklamaların ve kısayolların, sesin nerede yükseldiği ve ekranından ya da kamerandan resimler seçtiğin şirkete gider: ChatGPT'de OpenAI'a, Claude'da Anthropic'e. Kaydın tamamı sayılır, kesip attığın yerler de; kapattığın yerler resimlerde de kapalıdır. Video ve ses dosyaların bilgisayarında kalır. Kadraj ücretsizdir, araya girip para almaz."), Glyph.Lock)),
+                    Hint(Text.Get("Yazdığın istek, kaydının adı, tarihi, metni ve kurgusu, kendi yaptığın karakterlerin adları, işaretlerin, farenin yeri, tıklamaların ve kısayolların, sesin nerede yükseldiği ve ekranından ya da kamerandan resimler seçtiğin şirkete gider: ChatGPT'de OpenAI'a, Claude'da Anthropic'e. Kaydın tamamı sayılır, kesip attığın yerler de; kapattığın yerler resimlerde de kapalıdır. Video ve ses dosyaların bilgisayarında kalır. Kadraj ücretsizdir, araya girip para almaz."), Glyph.Lock)),
                 ShownWhile(() => Accounts.Current == Way.None, Free()));
         }
 
