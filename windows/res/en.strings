@@ -499,11 +499,11 @@
 "Ekranın tamamı görünür, yalnızca özel yazılar kapanır" = "The whole screen is seen, only private texts are covered";
 "Özel yazıları kapat" = "Cover private texts";
 "E-posta, telefon, kart gibi" = "Such as e-mail, phone and card";
-"Görünen programların içindeki e-posta, telefon, IBAN, kart ve anahtarlar bulunup kapatılır. Ekranı kaplayan oyunun içi okunmaz. Yardımcıdır, gözden kaçan olabilir." = "E-mail addresses, phone numbers, IBANs, cards and keys in the programs that are seen are found and covered. Text inside a game that fills the screen is not read. It is a help and may miss some.";
+"Görünen programların içindeki e-posta, telefon, IBAN, kart ve anahtarlar bulunup kapatılır. Oyunların ve tarayıcı dışındaki tam ekran programların içi okunmaz. Yardımcıdır, gözden kaçan olabilir." = "E-mail addresses, phone numbers, IBANs, cards and keys in the programs that are seen are found and covered. Text inside games, and inside full-screen programs other than browsers, is not read. It is a help and may miss some.";
 "Adın ya da sokağın gibi, hiç görünmemesini istediğin sözler" = "Words that you never want to be seen, such as your name or your street";
 "Yayında görünenler" = "What the stream shows";
 "Bu pencerede e-posta, telefon, IBAN, kart ve anahtar gibi yazılar bulunup kapatılır. Yardımcıdır, gözden kaçan olabilir." = "Texts such as e-mail addresses, phone numbers, IBANs, cards and keys are found in this window and covered. It is a help and may miss some.";
-"Ekranın tamamı görünür. E-posta, telefon, IBAN, kart ve anahtar gibi yazılar bulunup kapatılır. Yardımcıdır, gözden kaçan olabilir." = "The whole screen is seen. Texts such as e-mail addresses, phone numbers, IBANs, cards and keys are found and covered. It is a help and may miss some.";
+"Ekranın tamamı görünür. E-posta, telefon, IBAN, kart ve anahtar gibi yazılar bulunup kapatılır. Oyunların ve tarayıcı dışındaki tam ekran programların içi okunmaz. Yardımcıdır, gözden kaçan olabilir." = "The whole screen is seen. Texts such as e-mail addresses, phone numbers, IBANs, cards and keys are found and covered. Text inside games, and inside full-screen programs other than browsers, is not read. It is a help and may miss some.";
 "Asla Görünmesin…" = "Never Show…";
 "Asla görünmesin: %lld söz" = "Never show: %lld word|Never show: %lld words";
 "Programları seç" = "Choose programs";
