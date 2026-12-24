@@ -269,7 +269,7 @@ SHA256          C5377F85BE99D4C2FF6D085D983A1320EA06529A4572F31AE010A18D914D512E
 <h2 id="warning">Why do Windows and macOS warn you if the checksum is right?</h2>
 <p>Windows and macOS don’t know the checksum on the developer’s page. They look for a signature, so a program without a paid certificate can trigger a warning even when its checksum is right.</p>
 <p>A checksum shows that a file hasn’t changed. A signature also shows who it comes from: an authority issues the certificate only after <a href="https://learn.microsoft.com/en-us/windows-hardware/drivers/install/authenticode">verifying the developer’s identity</a>.</p>
-<p>On Windows, <a href="https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation">SmartScreen</a> looks at the reputation of the publisher and of the file, so a new program can trigger the warning even if it’s signed; an unsigned one starts from zero with every version. On a Mac, <a href="https://support.apple.com/en-us/102445">Gatekeeper</a> looks for a Developer ID signature and Apple’s notarization, a check for known malware. Kadraj 2.1.0 and 2.2.0 have neither a paid certificate nor notarization: macOS blocks the first launch, and Windows may show a warning.</p>
+<p>On Windows, <a href="https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation">SmartScreen</a> looks at the reputation of the publisher and of the file, so a new program can trigger the warning even if it’s signed; an unsigned one starts from zero with every version. On a Mac, <a href="https://support.apple.com/en-us/102445">Gatekeeper</a> looks for a Developer ID signature and Apple’s notarization, a check for known malware. The Kadraj versions from 2.1.0 to 2.7.0 have neither a paid certificate nor notarization: macOS blocks the first launch, and Windows may show a warning.</p>
 <p>Get past the warning only if you’re sure the file hasn’t been tampered with and its source is trustworthy; <a href="https://support.apple.com/en-us/102445">Apple names the same two conditions</a>. The checksum shows the first, as long as nobody changed the page it’s on; the second is your decision. If you trust Kadraj, the steps are in the <a href="/en#install">install section</a>; if you don’t, the <a href="/en/screen-recording-for-youtube#built-in">tools in Windows and macOS</a> record the screen, too.</p>
 
 <h2 id="sources">Sources</h2>
@@ -288,7 +288,7 @@ SHA256          C5377F85BE99D4C2FF6D085D983A1320EA06529A4572F31AE010A18D914D512E
 <li><a href="https://blog.github.com/changelog/2025-06-03-releases-now-expose-digests-for-release-assets/">GitHub Changelog: Releases now expose digests for release assets</a>, read on December 13, 2026</li>
 <li><a href="https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases">GitHub Docs: Immutable releases</a>, read on December 13, 2026</li>
 <li><a href="https://github.com/tugrawork-creator/kadraj/releases/tag/v2.1.0">Kadraj: release page of version 2.1.0</a>, read on December 13, 2026</li>
-<li><a href="https://github.com/tugrawork-creator/kadraj/tree/v2.2.0">Kadraj: source code of version 2.2.0</a>, read on December 14, 2026</li>
+<li><a href="https://github.com/tugrawork-creator/kadraj/tree/v2.7.0">Kadraj: source code of version 2.7.0</a>, read on December 24, 2026</li>
 <li><a href="https://github.com/tugrawork-creator/kadraj/tree/v2.1.0">Kadraj: source code of version 2.1.0</a>, read on December 14, 2026</li>
 </ul>
 

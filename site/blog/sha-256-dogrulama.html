@@ -269,7 +269,7 @@ SHA256          C5377F85BE99D4C2FF6D085D983A1320EA06529A4572F31AE010A18D914D512E
 <h2 id="uyari">SHA-256 özeti doğruysa Windows ve Mac neden uyarıyor?</h2>
 <p>Windows ve macOS, geliştiricinin sayfasında yazan SHA-256 özetini bilmez. İkisi de imzaya bakar; ücretli sertifikası olmayan bir programda, özeti doğru olsa bile uyarı çıkabilir.</p>
 <p>Özet, dosyanın değişmediğini gösterir. İmza, kimden geldiğini de gösterir: sertifikayı veren kurum önce <a href="https://learn.microsoft.com/tr-tr/windows-hardware/drivers/install/authenticode">geliştiricinin kimliğini doğrular</a>.</p>
-<p>Windows'ta <a href="https://learn.microsoft.com/tr-tr/windows/apps/package-and-deploy/smartscreen-reputation">SmartScreen</a> yayımcının ve dosyanın itibarına bakar, bu yüzden imzalı ama yeni bir program da uyarı çıkarabilir; imzasız bir program ise her sürümde sıfırdan başlar. Mac'te <a href="https://support.apple.com/tr-tr/102445">Gatekeeper</a>, Geliştirici Kimliği (Developer ID) imzasını ve Apple'ın onayını arar; Apple bu onayı vermeden önce programda bilinen kötü amaçlı yazılım olup olmadığına bakar. Kadraj'ın 2.1.0 ve 2.2.0 sürümlerinde ne ücretli bir sertifika ne de Apple'ın onayı var: macOS ilk açılışı engeller, Windows da uyarı gösterebilir.</p>
+<p>Windows'ta <a href="https://learn.microsoft.com/tr-tr/windows/apps/package-and-deploy/smartscreen-reputation">SmartScreen</a> yayımcının ve dosyanın itibarına bakar, bu yüzden imzalı ama yeni bir program da uyarı çıkarabilir; imzasız bir program ise her sürümde sıfırdan başlar. Mac'te <a href="https://support.apple.com/tr-tr/102445">Gatekeeper</a>, Geliştirici Kimliği (Developer ID) imzasını ve Apple'ın onayını arar; Apple bu onayı vermeden önce programda bilinen kötü amaçlı yazılım olup olmadığına bakar. Kadraj'ın 2.1.0'dan 2.7.0'a kadarki sürümlerinde ne ücretli bir sertifika ne de Apple'ın onayı var: macOS ilk açılışı engeller, Windows da uyarı gösterebilir.</p>
 <p>Uyarıyı ancak dosyanın değiştirilmediğinden ve kaynağının güvenilir olduğundan eminsen geç; <a href="https://support.apple.com/tr-tr/102445">Apple da aynı iki koşulu sayar</a>. Özetin yazdığı sayfa da değiştirilmediyse ilkini özet gösterir; ikincisine sen karar verirsin. Kadraj'a güveniyorsan adımlar <a href="/#kurulum">kurulum bölümünde</a>; güvenmiyorsan ekranı <a href="/ekran-kaydi-alma">Windows'un ve Mac'in kendi araçlarıyla</a> da kaydedebilirsin.</p>
 
 <h2 id="kaynaklar">Kaynaklar</h2>
@@ -288,7 +288,7 @@ SHA256          C5377F85BE99D4C2FF6D085D983A1320EA06529A4572F31AE010A18D914D512E
 <li><a href="https://blog.github.com/changelog/2025-06-03-releases-now-expose-digests-for-release-assets/">GitHub Changelog: Releases now expose digests for release assets</a>, 13 Aralık 2026'da okundu</li>
 <li><a href="https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases">GitHub Docs: Immutable releases</a>, 13 Aralık 2026'da okundu</li>
 <li><a href="https://github.com/tugrawork-creator/kadraj/releases/tag/v2.1.0">Kadraj: 2.1.0 sürüm sayfası</a>, 13 Aralık 2026'da okundu</li>
-<li><a href="https://github.com/tugrawork-creator/kadraj/tree/v2.2.0">Kadraj: 2.2.0 sürümünün kaynak kodu</a>, 14 Aralık 2026'da okundu</li>
+<li><a href="https://github.com/tugrawork-creator/kadraj/tree/v2.7.0">Kadraj: 2.7.0 sürümünün kaynak kodu</a>, 24 Aralık 2026'da okundu</li>
 <li><a href="https://github.com/tugrawork-creator/kadraj/tree/v2.1.0">Kadraj: 2.1.0 sürümünün kaynak kodu</a>, 14 Aralık 2026'da okundu</li>
 </ul>
 
