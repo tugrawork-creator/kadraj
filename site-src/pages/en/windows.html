@@ -6,7 +6,7 @@
  "alt": "The New Recording window: Twitch is chosen on the Live Stream card, Kick is on under Also to, and the card says that 12.3 Mb/s are sent in total. Stream Shield is on, and a fox is on the Character card",
  "twin": "/windows",
  "title": "Free screen recorder for Windows 11 and 10: Kadraj",
- "description": "Kadraj records your screen, camera and sound on Windows 11 and 10, can stream to Twitch or YouTube while it records, and edits in the same app. Free, 1.7 MB.",
+ "description": "Kadraj records your screen, camera and sound on Windows 11 and 10, can stream to Twitch or YouTube while it records, and edits in the same app. Free.",
  "h1": "Free screen recorder for Windows 11 and 10",
  "crumb": "Kadraj for Windows",
  "og_title": "Free screen recorder for Windows 11 and 10",
@@ -23,13 +23,15 @@
 <p>The “N” editions of Windows come without video components. Add the <b>Media Feature Pack</b> first, under Settings › Optional features; Kadraj tells you if it is missing. PCs with an ARM processor haven’t been tried yet.</p>
 
 <h2 id="install">How do you install Kadraj on Windows?</h2>
-<p>The zip holds a single program and no separate installer. Kadraj can add itself to the Start menu and doesn’t need administrator rights for that.</p>
+<p>The easiest way is the Microsoft Store: open <a href="https://apps.microsoft.com/detail/9PM8FCLDHMRZ">Kadraj’s page in the Store</a> and install it from there. Microsoft signs the package, so Windows doesn’t warn you when you first open it, and the Store brings new versions, too.</p>
+<p>If you’d rather not use the Store, <a href="https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-windows-x64.zip" download>download the zip</a>. It holds a single program and no separate installer. Kadraj can add itself to the Start menu and doesn’t need administrator rights for that.</p>
 <ol>
   <li>Open the zip and start <code>Kadraj.exe</code>.</li>
   <li>If Windows says that it protected your PC, click <b>More info</b>, then <b>Run anyway</b>.</li>
   <li>Click <b>Install</b>. If you only want to try it, choose <b>Use Without Installing</b>.</li>
 </ol>
-<p>Windows shows the warning because Kadraj has no paid signing certificate. You can <a href="/en/blog/verify-download-sha-256">check the SHA-256 checksum</a> to make sure that your download is the file published on GitHub. If Smart App Control is on, Windows may block Kadraj: it stops unsigned apps it can’t confirm as safe, and there’s no way to allow just one.</p>
+<p>Windows shows the warning because this file has no paid signing certificate. You can <a href="/en/blog/verify-download-sha-256">check the SHA-256 checksum</a> to make sure that your download is the file published on GitHub. If Smart App Control is on, Windows may block this file: it stops unsigned apps it can’t confirm as safe, and there’s no way to allow just one. Install Kadraj from the Store then.</p>
+<p>If you installed Kadraj from the zip and then get it from the Store as well, both use the same recordings, settings and keys. You can remove the old one afterwards under Settings › Apps › Installed apps: it is the one with the publisher kadraj.space. Your recordings stay where they are. If it is older than 2.7, first open the <code>Kadraj.exe</code> from the current zip and click <b>Update</b>; when older versions are removed, they delete the shared settings and keys, too. If you connected Claude, <a href="/en/edit-videos-with-claude">connect it again</a> from the Store version; the old connection looks for the file you removed.</p>
 
 <h2 id="record">How do you record the screen with Kadraj?</h2>
 <p>You pick the source and the sound for the first recording. As long as Kadraj stays open, one shortcut starts the next ones with the same settings.</p>
@@ -134,8 +136,8 @@
 <p>The code is written in C# and <a href="https://github.com/tugrawork-creator/kadraj/tree/main/windows">open on GitHub</a>. The compiler that comes with Windows is enough to build it yourself.</p>
 
 <h2 id="files">Where are the recordings, and how do you remove Kadraj?</h2>
-<p>Your recordings stay on your own computer, in <code>Videos\Kadraj</code>; nothing from them leaves it unless you ask. If you have the speech transcribed, the microphone sound of the parts still in the video goes to Wiro, the picture doesn’t. If you connect Kadraj to Claude, the text of your recordings and pictures of the moments it looks at <a href="/en/privacy#claude">go to Claude with your account</a>; your video files don’t. If you stream, the picture and sound of the recording also go to the streaming services you chose, as they happen. If you back up your Videos folder to OneDrive, they go there, too. If you installed Kadraj, remove it under Settings › Apps › Installed apps; if you used it without installing, just delete <code>Kadraj.exe</code>. Uninstalling also deletes your Wiro key, your stream keys and your <b>Never Show</b> list; if you used Kadraj without installing, first click <b>Disconnect</b> in the <b>Text</b> tab and <b>Remove the key from this computer</b> on the <b>Live Stream</b> card, and empty the <b>Never Show</b> list. The recordings stay where they are. To see how many gigabytes an hour takes, use the <a href="/en/blog/screen-recording-file-size">file size calculator</a>.</p>
-<p>Kadraj tells you when there is a new version. Open the new <code>Kadraj.exe</code>, and it offers to replace the old one.</p>
+<p>Your recordings stay on your own computer, in <code>Videos\Kadraj</code>; nothing from them leaves it unless you ask. If you have the speech transcribed, the microphone sound of the parts still in the video goes to Wiro, the picture doesn’t. If you connect Kadraj to Claude, the text of your recordings and pictures of the moments it looks at <a href="/en/privacy#claude">go to Claude with your account</a>; your video files don’t. If you stream, the picture and sound of the recording also go to the streaming services you chose, as they happen. If you back up your Videos folder to OneDrive, they go there, too. If you installed Kadraj, remove it under Settings › Apps › Installed apps; if you used it without installing, just delete <code>Kadraj.exe</code>. Uninstalling the one from the zip also deletes your Wiro key, your stream keys and your <b>Never Show</b> list; since version 2.7 they stay if you have the one from the Store, too. If you have only the one from the Store, or used Kadraj without installing it, first click <b>Disconnect</b> in the <b>Text</b> tab and <b>Remove the key from this computer</b> on the <b>Live Stream</b> card, and empty the <b>Never Show</b> list. The recordings stay where they are. To see how many gigabytes an hour takes, use the <a href="/en/blog/screen-recording-file-size">file size calculator</a>.</p>
+<p>The Store updates the Kadraj you installed from there. The one from the zip tells you when there is a new version: open the new <code>Kadraj.exe</code>, and it offers to replace the old one.</p>
 
 <h2 id="limits">What does Kadraj not do?</h2>
 <p>Kadraj doesn’t join two videos and doesn’t add music. It records one screen or one window at a time, and that is also what it streams: there are no scenes, transitions or browser sources. On Windows only wiro.ai transcribes speech; there is no free, offline way. In recordings made with Kadraj, only what is said into the microphone gets into the text; in a finished video, its own sound is transcribed.</p>

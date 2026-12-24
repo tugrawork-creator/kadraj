@@ -9,7 +9,7 @@
  "card": "One line on Windows or a Mac tells you whether your download is the file the developer published.",
  "og_title": "Verify a download with SHA-256",
  "og_alt": "The title “Verify a download with SHA-256” on a colorful gradient, with the name Tuğra Avcı",
- "date": "2026-12-14",
+ "date": "2026-12-14", "changed": "2026-12-24",
  "note": "Kadraj is free and open source; the steps are the same for any file you download.",
  "related": [
   "/en/open-source-screen-recorder",
@@ -78,7 +78,7 @@ SHA256          C5377F85BE99D4C2FF6D085D983A1320EA06529A4572F31AE010A18D914D512E
 <pre><code>(Get-FileHash Kadraj-2.1.0-windows-x64.zip).Hash -eq "c5377f85be99d4c2ff6d085d983a1320ea06529a4572f31ae010a18d914d512e"</code></pre>
 <p>On a Mac, this line answers <code>Kadraj-2.1.0-macos-arm64.zip: OK</code>:</p>
 <pre><code>echo "cc4e2d2cbc5f4265ddbc60f6f381c374c0b29aa8ce4fc4ef615de275b321b9ea  Kadraj-2.1.0-macos-arm64.zip" | shasum -a 256 -c</code></pre>
-<p>The buttons on the website always download the newest version, with no version number in the file name (<code>Kadraj-windows-x64.zip</code>). For that file, change the name in the line and take the checksum from <a href="https://github.com/tugrawork-creator/kadraj/releases/latest">the newest release page</a>. The scripts that pack Kadraj <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/release.ps1">for Windows</a> and <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/scripts/release.sh">for the Mac</a> calculate the checksums with the same commands.</p>
+<p>The download button for the Mac and the link <b>Download as a file</b> for Windows always get the newest version, with no version number in the file name (<code>Kadraj-windows-x64.zip</code>). For that file, change the name in the line and take the checksum from <a href="https://github.com/tugrawork-creator/kadraj/releases/latest">the newest release page</a>. The scripts that pack Kadraj <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/release.ps1">for Windows</a> and <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/scripts/release.sh">for the Mac</a> calculate the checksums with the same commands. Kadraj from the Microsoft Store doesn’t need this check: Microsoft signs the package.</p>
 
 <h2 id="mismatch">What if the checksums don’t match?</h2>
 <p>If the checksums don’t match, don’t open the file. Delete it and download it again from the developer’s own page.</p>

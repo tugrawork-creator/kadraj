@@ -59,7 +59,7 @@
     "https://kadraj.space/assets/og/en-blog-verify-download-sha-256.jpg"
    ],
    "datePublished": "2026-12-14T09:00:00+03:00",
-   "dateModified": "2026-12-14T09:00:00+03:00",
+   "dateModified": "2026-12-24T09:00:00+03:00",
    "author": {
     "@id": "https://kadraj.space/#tugra-avci"
    }
@@ -146,7 +146,7 @@
       <a href="/en/gamers"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.6 7.5h8.8a4.6 4.6 0 0 1 4.6 4.9l-.3 3a2.6 2.6 0 0 1-4.7 1.2l-1-1.4H9l-1 1.4a2.6 2.6 0 0 1-4.7-1.2l-.3-3a4.6 4.6 0 0 1 4.6-4.9zM8.3 10v3M6.8 11.5h3M15.4 10.6h.1M17.2 12.6h.1"/></svg></i><b>Game clips</b><span>Keep what just happened with one key</span></a>
       <a href="/en/streamers"><i><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="10" r="2.2" fill="currentColor"/><path d="M12 12.5V21M8.3 13.8a5.3 5.3 0 0 1 0-7.6M15.7 13.8a5.3 5.3 0 0 0 0-7.6M5.4 16.6a9.4 9.4 0 0 1 0-13.2M18.6 16.6a9.4 9.4 0 0 0 0-13.2"/></svg></i><b>Live streaming</b><span>You choose what viewers see</span></a>
       <a href="/en/features#vertical"><i><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="3" width="10" height="18" rx="2.4"/><path d="M7 11h10M12 6.9h.1"/></svg></i><b>Vertical video</b><span>For Shorts, Reels and TikTok</span></a>
-      <a href="/en/windows"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 5h17v14h-17zM3.5 9.2h17M6.2 7.1h.1M8.7 7.1h.1"/></svg></i><b>Kadraj for Windows</b><span>Windows 10 and 11, 1.7 MB</span></a>
+      <a href="/en/windows"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 5h17v14h-17zM3.5 9.2h17M6.2 7.1h.1M8.7 7.1h.1"/></svg></i><b>Kadraj for Windows</b><span>Windows 10 and 11, from the Microsoft Store</span></a>
       <a href="/en/mac"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 5.5h13v9.5h-13zM2.8 18.5h18.4"/></svg></i><b>Kadraj for Mac</b><span>Apple silicon Macs, 3.7 MB</span></a>
       <a class="row" href="/en/features"><b>All features</b></a>
     </div></details>
@@ -173,7 +173,7 @@
   <p class="answer">To verify a download, calculate its SHA-256 checksum and compare it with the one on the developer’s page. On Windows, use Get-FileHash in PowerShell; on a Mac, use shasum -a 256 in Terminal. Both are built in. If the checksums match, you have the published file. If they don’t, delete the file unopened and download it again. A match doesn’t mean the program is safe.</p>
   <div class="byline">
     <img class="bubble" src="/assets/tugra-avci-96.webp" width="46" height="46" alt="">
-    <p>By <a href="/en/tugra-avci"><b>Tuğra Avcı</b></a>, the developer of Kadraj · <a rel="me" href="https://www.linkedin.com/in/tugravci/">LinkedIn</a> · <a rel="me" href="https://x.com/growthtugra">X</a><br>Kadraj is free and open source; the steps are the same for any file you download. Last checked: <time datetime="2026-12-14">December 14, 2026</time>.</p>
+    <p>By <a href="/en/tugra-avci"><b>Tuğra Avcı</b></a>, the developer of Kadraj · <a rel="me" href="https://www.linkedin.com/in/tugravci/">LinkedIn</a> · <a rel="me" href="https://x.com/growthtugra">X</a><br>Kadraj is free and open source; the steps are the same for any file you download. Last checked: <time datetime="2026-12-24">December 24, 2026</time>.</p>
   </div>
   <nav class="toc" aria-label="On this page">
     <b>On this page</b>
@@ -247,7 +247,7 @@ SHA256          C5377F85BE99D4C2FF6D085D983A1320EA06529A4572F31AE010A18D914D512E
 <pre><code>(Get-FileHash Kadraj-2.1.0-windows-x64.zip).Hash -eq "c5377f85be99d4c2ff6d085d983a1320ea06529a4572f31ae010a18d914d512e"</code></pre>
 <p>On a Mac, this line answers <code><span class="combo">Kadraj-2.1.0-macos-arm64.zip:</span> OK</code>:</p>
 <pre><code>echo "cc4e2d2cbc5f4265ddbc60f6f381c374c0b29aa8ce4fc4ef615de275b321b9ea  Kadraj-2.1.0-macos-arm64.zip" | shasum -a 256 -c</code></pre>
-<p>The buttons on the website always download the newest version, with no version number in the file name (<code><span class="combo">Kadraj-windows-x64.zip</span></code>). For that file, change the name in the line and take the checksum from <a href="https://github.com/tugrawork-creator/kadraj/releases/latest">the newest release page</a>. The scripts that pack Kadraj <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/release.ps1">for Windows</a> and <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/scripts/release.sh">for the Mac</a> calculate the checksums with the same commands.</p>
+<p>The download button for the Mac and the link <b>Download as a file</b> for Windows always get the newest version, with no version number in the file name (<code><span class="combo">Kadraj-windows-x64.zip</span></code>). For that file, change the name in the line and take the checksum from <a href="https://github.com/tugrawork-creator/kadraj/releases/latest">the newest release page</a>. The scripts that pack Kadraj <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/release.ps1">for Windows</a> and <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/scripts/release.sh">for the Mac</a> calculate the checksums with the same commands. Kadraj from the Microsoft Store doesn’t need this check: Microsoft signs the package.</p>
 
 <h2 id="mismatch">What if the checksums don’t match?</h2>
 <p>If the checksums don’t match, don’t open the file. Delete it and download it again from the developer’s own page.</p>
@@ -298,9 +298,9 @@ SHA256          C5377F85BE99D4C2FF6D085D983A1320EA06529A4572F31AE010A18D914D512E
     <p>Free and open source. No account needed to record, no watermark, no time limit.</p>
     <div class="cta">
       <a class="btn get mac" href="https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-macos-arm64.zip" download>Download for Mac</a>
-      <a class="btn get win" href="https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-windows-x64.zip" download>Download for Windows</a>
+      <a class="btn get win" href="https://apps.microsoft.com/detail/9PM8FCLDHMRZ">Download for Windows</a>
     </div>
-    <p class="meta"><span class="only-mac">Apple silicon, macOS 26 or later, 3.7 MB<i> · </i></span><span class="only-win">Windows 10 and 11, 64-bit, 1.7 MB<i> · </i></span><a href="/en#install">Your system shows a warning the first time you open Kadraj. Here’s what to do</a></p>
+    <p class="meta"><span class="only-mac">Apple silicon, macOS 26 or later, 3.7 MB · <a href="/en#install">Your system shows a warning the first time you open Kadraj. Here’s what to do</a></span> <span class="only-win">From the Microsoft Store, Windows 10 and 11 · <a href="https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-windows-x64.zip" download>Download as a file (1.7 MB)</a></span></p>
   </div>
 
   <div class="maker">

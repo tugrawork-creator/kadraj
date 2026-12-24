@@ -6,7 +6,7 @@
  "alt": "Yeni Kayıt penceresi: Canlı Yayın kartında Twitch seçili, Bunlara da satırında Kick açık; altında toplam 12,3 Mb/sn gönderileceği yazıyor. Yayın Kalkanı açık, Karakter kartında bir tilki",
  "twin": "/en/windows",
  "title": "Windows için ücretsiz ekran kaydı programı: Kadraj",
- "description": "Kadraj ile Windows 11 ve 10'da ekranı, kamerayı ve sesi birlikte kaydet, istersen kaydederken Twitch ya da YouTube'a yayın yap, sonra düzenle. Ücretsiz, 1,7 MB.",
+ "description": "Kadraj ile Windows 11 ve 10'da ekranı, kamerayı ve sesi birlikte kaydet, istersen kaydederken Twitch ya da YouTube'a yayın yap, sonra düzenle. Ücretsiz.",
  "h1": "Windows için ücretsiz ekran kaydı programı",
  "crumb": "Windows için Kadraj",
  "og_title": "Windows için ücretsiz ekran kaydı programı",
@@ -23,13 +23,15 @@
 <p>Windows'un “N” sürümlerinde video bileşenleri yoktur. Önce Ayarlar › İsteğe bağlı özellikler'den <b>Medya Özellik Paketi</b>'ni ekle; eksikse Kadraj da söyler. ARM işlemcili bilgisayarlarda henüz denenmedi.</p>
 
 <h2 id="kurulum">Windows'a nasıl kurulur?</h2>
-<p>İndirdiğin zip'in içinde tek bir program var, ayrı bir kurulum dosyası yok. Kadraj kendini Başlat menüsüne ekleyebilir ve bunun için yönetici izni istemez.</p>
+<p>En kolayı Microsoft Store: <a href="https://apps.microsoft.com/detail/9PM8FCLDHMRZ">Kadraj'ın Store sayfasını</a> aç, oradan yükle. Paketi Microsoft imzalar, bu yüzden Windows ilk açılışta uyarmaz; yeni sürümleri de Store getirir.</p>
+<p>Store'u kullanmak istemiyorsan <a href="https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-windows-x64.zip" download>zip dosyasını indir</a>. İçinde tek bir program var, ayrı bir kurulum dosyası yok. Kadraj kendini Başlat menüsüne ekleyebilir ve bunun için yönetici izni istemez.</p>
 <ol>
   <li>Zip'i aç, içindeki <code>Kadraj.exe</code>'yi çalıştır.</li>
   <li>Windows, bilgisayarını koruduğunu söylerse <b>Ek bilgi</b>'ye, sonra <b>Yine de çalıştır</b>'a tıkla.</li>
   <li><b>Kur</b>'a bas. Yalnızca denemek istiyorsan <b>Kurmadan Kullan</b>'ı seç.</li>
 </ol>
-<p>Uyarı, Kadraj'ın paralı bir imza sertifikası olmadığı için çıkar. İndirdiğin dosyanın GitHub'da yayımlanan dosya olup olmadığını <a href="/blog/sha-256-dogrulama">SHA-256 özetiyle kontrol edebilirsin</a>. Akıllı Uygulama Denetimi açıksa Windows, güvenli olduğundan emin olamadığı imzasız uygulamaları engeller, Kadraj da bunlardan biri olabilir; tek bir uygulamaya ayrıca izin veremezsin.</p>
+<p>Uyarı, bu dosyanın paralı bir imza sertifikası olmadığı için çıkar. İndirdiğin dosyanın GitHub'da yayımlanan dosya olup olmadığını <a href="/blog/sha-256-dogrulama">SHA-256 özetiyle kontrol edebilirsin</a>. Akıllı Uygulama Denetimi açıksa Windows, güvenli olduğundan emin olamadığı imzasız uygulamaları engeller, bu dosya da onlardan biri olabilir; tek bir uygulamaya ayrıca izin veremezsin. O zaman Store'dakini yükle.</p>
+<p>Zip'ten kurduğun Kadraj varken Store'dakini de yüklersen ikisi aynı kayıtları, ayarları ve anahtarları kullanır. Eskisini sonra Ayarlar › Uygulamalar › Yüklü uygulamalar'dan kaldırabilirsin: yayımcısı kadraj.space olan odur. Kayıtların yerinde kalır. Eskisi 2.7'den önceki bir sürümse önce güncel zip'teki <code>Kadraj.exe</code>'yi açıp <b>Güncelle</b>'ye bas; eski sürümler kaldırılırken ortak ayarları ve anahtarları da siler. Claude'u bağladıysan Store'daki Kadraj'dan <a href="/claude-ile-video-duzenleme">yeniden bağla</a>; eski bağlantı kaldırdığın dosyayı arar.</p>
 
 <h2 id="kayit">Kadraj ile ekran kaydı nasıl alınır?</h2>
 <p>İlk kayıtta kaynağı ve sesi seçersin. Kadraj açık kaldığı sürece sonraki kayıtları tek kısayolla, aynı ayarlarla başlatırsın.</p>
@@ -136,8 +138,8 @@
 <p>Kod C# ile yazıldı, <a href="https://github.com/tugrawork-creator/kadraj/tree/main/windows">GitHub'da açık duruyor</a>. Kendin derlemek istersen Windows'un içindeki derleyici yeter, kurman gereken bir şey yok.</p>
 
 <h2 id="dosyalar">Kayıtlar nerede durur, Kadraj nasıl kaldırılır?</h2>
-<p>Kayıtların bilgisayarında, <code>Videolar\Kadraj</code> klasöründe durur; sen istemedikçe hiçbir kaydın bilgisayarından çıkmaz. Konuşmayı yazıya döktürürsen videoda kalan bölümlerin mikrofon sesi Wiro'ya gider, görüntü gitmez. Kadraj'ı Claude'a bağlarsan kayıtlarının metni ve baktığı anların resimleri <a href="/gizlilik#claude">senin hesabınla Claude'a gider</a>, video dosyaların gitmez. Canlı yayın açarsan kaydın görüntüsü ve sesi o anda seçtiğin yayın servislerine de gider. Videolar klasörünü OneDrive'a yedekliyorsan kayıtların oraya da yüklenir. Kadraj'ı kurduysan Ayarlar › Uygulamalar › Yüklü uygulamalar listesinden kaldırırsın, kurmadan kullandıysan <code>Kadraj.exe</code>'yi silmen yeter. Ayarlar'dan kaldırınca Wiro anahtarın, yayın anahtarların ve <b>Asla Görünmesin</b> listen de silinir; kurmadan kullandıysan dosyayı silmeden önce <b>Yazı</b> sekmesinde <b>Bağlantıyı Kaldır</b>'a, <b>Canlı Yayın</b> kartında <b>Anahtarı bu bilgisayardan sil</b>'e bas, <b>Asla Görünmesin</b> listeni de boşalt. Kayıtların yerinde kalır. Bir saatlik kaydın kaç GB tutacağını <a href="/blog/ekran-kaydi-boyutu">boyut hesabından</a> çıkarabilirsin.</p>
-<p>Yeni sürüm çıkınca Kadraj haber verir. Yeni <code>Kadraj.exe</code>'yi açman yeter, eskisinin yerine geçmeyi önerir.</p>
+<p>Kayıtların bilgisayarında, <code>Videolar\Kadraj</code> klasöründe durur; sen istemedikçe hiçbir kaydın bilgisayarından çıkmaz. Konuşmayı yazıya döktürürsen videoda kalan bölümlerin mikrofon sesi Wiro'ya gider, görüntü gitmez. Kadraj'ı Claude'a bağlarsan kayıtlarının metni ve baktığı anların resimleri <a href="/gizlilik#claude">senin hesabınla Claude'a gider</a>, video dosyaların gitmez. Canlı yayın açarsan kaydın görüntüsü ve sesi o anda seçtiğin yayın servislerine de gider. Videolar klasörünü OneDrive'a yedekliyorsan kayıtların oraya da yüklenir. Kadraj'ı yüklediysen Ayarlar › Uygulamalar › Yüklü uygulamalar listesinden kaldırırsın, kurmadan kullandıysan <code>Kadraj.exe</code>'yi silmen yeter. Zip'ten kurduğunu Ayarlar'dan kaldırınca Wiro anahtarın, yayın anahtarların ve <b>Asla Görünmesin</b> listen de silinir; 2.7'den beri, Store'daki de yüklüyse yerinde kalırlar. Yalnızca Store'dan yüklediysen ya da kurmadan kullandıysan kaldırmadan önce <b>Yazı</b> sekmesinde <b>Bağlantıyı Kaldır</b>'a, <b>Canlı Yayın</b> kartında <b>Anahtarı bu bilgisayardan sil</b>'e bas, <b>Asla Görünmesin</b> listeni de boşalt. Kayıtların yerinde kalır. Bir saatlik kaydın kaç GB tutacağını <a href="/blog/ekran-kaydi-boyutu">boyut hesabından</a> çıkarabilirsin.</p>
+<p>Store'dan yüklediğin Kadraj'ı Store günceller. Zip'ten kurduğun, yeni sürüm çıkınca haber verir: yeni <code>Kadraj.exe</code>'yi açman yeter, eskisinin yerine geçmeyi önerir.</p>
 
 <h2 id="sinirlar">Kadraj neleri yapmaz?</h2>
 <p>Kadraj iki videoyu birleştirmez, müzik eklemez. Aynı anda tek ekran ya da tek pencere kaydeder ve yayına da onu gönderir: yayında sahne, geçiş ve tarayıcı kaynağı yok. Windows'ta konuşmayı yalnızca wiro.ai yazıya döker; ücretsiz, internetsiz bir yol yok. Kadraj'la aldığın kayıtlarda yalnızca mikrofona söylenenler metne girer; hazır bir videoda videonun kendi sesi yazıya dökülür.</p>
