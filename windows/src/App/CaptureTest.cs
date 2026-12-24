@@ -299,7 +299,85 @@ namespace Kadraj.App
             }
         }
 
-        /// <summary>The window keeps its shape in the middle of the picture, whatever size it gets.</summary>
+        /// <summary>
+        /// "--display-away": a display leaves Windows while it is recorded, for a moment, for longer or for good. It is not really
+        /// taken away here: its handle and its name are no longer those of any display. Only on the machines of GitHub: it
+        /// records the screen.
+        /// </summary>
+        public static int Away(string folder)
+        {
+            if (!ShotTest.IsOnGitHub) return 1;
+            Directory.CreateDirectory(folder);
+            TestWindow window = TestWindow.Open(0);
+            CaptureTest test;
+            using (Gpu gpu = new Gpu())
+            {
+                test = new CaptureTest(gpu);
+                const long second = RecordingClock.Second;
+                int number = 0;
+                // Seconds until it ends, or -1 if it goes on for so long; "then" may bring the display back.
+                Func<long, bool, double, Action<ScreenRecorder, CaptureSource, Func<bool>>, double> record = delegate(long endures, bool hasName, double wait, Action<ScreenRecorder, CaptureSource, Func<bool>> then)
+                {
+                    CaptureSource source = CaptureSource.Displays()[0];
+                    string name = source.Title, path = Path.Combine(folder, "away" + ++number + ".mov");
+                    RecordingClock clock = new RecordingClock();
+                    long newest = 0, ended = 0;
+                    double after = -1;
+                    using (ScreenRecorder recorder = new ScreenRecorder(gpu, source, 60, false, path, clock))
+                    {
+                        recorder.Endures = endures;
+                        recorder.Wrote = delegate(long seen, long at, bool paused) { Interlocked.Exchange(ref newest, seen); };
+                        recorder.Ended += delegate { Interlocked.CompareExchange(ref ended, RecordingClock.Now, 0); };
+                        recorder.WaitForPicture(3000);
+                        clock.Start(RecordingClock.Now);
+                        Thread.Sleep(800);
+                        recorder.Tend();
+                        test.Check(ended == 0 && RecordingClock.Now - Interlocked.Read(ref newest) < second / 2, "ekran kaydediliyor");
+                        long left = RecordingClock.Now;
+                        // Windows counts the upper half of such a number up before it gives the lower one away again.
+                        source.Handle = new IntPtr(source.Handle.ToInt64() + 0x20000);
+                        if (!hasName) source.Title = "Yok";
+                        while (RecordingClock.Now - left < wait * second && ended == 0)
+                        {
+                            recorder.Tend();
+                            Thread.Sleep(100);
+                        }
+                        if (ended != 0) after = (ended - left) / (double)second;
+                        source.Title = name;
+                        if (then != null) then(recorder, source, () => ended == 0 && RecordingClock.Now - Interlocked.Read(ref newest) < second / 2);
+                        clock.Stop(RecordingClock.Now);
+                        recorder.Finish();
+                        test.Check(recorder.Failure == null, "kayıt hatasız " + recorder.Failure);
+                    }
+                    double length = clock.Position(long.MaxValue) / 1e7;
+                    using (VideoReader reader = new VideoReader(gpu, path)) test.Check(Math.Abs(reader.Duration - length) < 0.1, "film tam: " + reader.Duration.ToString("0.0") + " / " + length.ToString("0.0") + " sn");
+                    return after;
+                };
+                Action<ScreenRecorder, CaptureSource, Func<bool>> returns = delegate(ScreenRecorder recorder, CaptureSource source, Func<bool> goesOn)
+                {
+                    for (int i = 0; i < 15 && !source.Exists; i++, Thread.Sleep(100)) recorder.Tend();
+                    // It has been opened anew under the other handle, and that takes a moment.
+                    Thread.Sleep(1000);
+                    recorder.Tend();
+                    test.Check(source.Exists && goesOn(), "ekran geri geldi, kayıt canlı görüntüyle sürüyor");
+                };
+
+                Console.WriteLine("Ekran bir anlığına gidiyor");
+                test.Check(record(15 * second, true, 1.5, returns) < 0, "kayıt bitmedi");
+                Console.WriteLine("Ekran uzun süre yok");
+                test.Check(record(long.MaxValue, false, 3.5, returns) < 0, "son anlar saklanırken bekleniyor");
+                Console.WriteLine("Ekran geri gelmiyor");
+                double end = record(2 * second, false, 6, null);
+                test.Check(end > 1.8 && end < 3, "kayıt bekledikten sonra bitiyor: " + end.ToString("0.0") + " sn");
+                Console.WriteLine("Yayında");
+                end = record(0, true, 3, null);
+                test.Check(end >= 0 && end < 0.5, "yayın beklemiyor: " + end.ToString("0.0") + " sn");
+            }
+            window.End();
+            Console.WriteLine(test.problems == 0 ? "TÜMÜ GEÇTİ" : test.problems + " SORUN");
+            return test.problems;
+        }
+
         /// <summary>
         /// "--capture-lost": what a recording does if the programs of Windows that take its pictures crash. Only on the machines of
         /// GitHub: it stops them.
@@ -356,6 +434,7 @@ namespace Kadraj.App
             return problems;
         }
 
+        /// <summary>The window keeps its shape in the middle of the picture, whatever size it gets.</summary>
         void Resize(TestWindow window, Size size, ScreenRecorder recorder, RecordingClock clock)
         {
             window.Wanted = size;

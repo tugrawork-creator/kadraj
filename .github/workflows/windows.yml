@@ -275,6 +275,12 @@ jobs:
           powershell -NoProfile -Command "Expand-Archive older/Kadraj-windows-x64.zip older"
           cmd //c "windows\\tests\\desktop-test.cmd ..\\check\\desktop ..\\older\\Kadraj.exe"
 
+      # Monitors that sleep, and cables that move.
+      - name: A display goes and comes back
+        if: ${{ !cancelled() && matrix.part == 'engine' }}
+        timeout-minutes: 2
+        run: '"$BIN" --display-away "$RUNNER_TEMP/away"'
+
       # Takes away what shows the desktop: nothing else may come after it.
       - name: Windows' own capture programs crash
         if: ${{ !cancelled() && matrix.part == 'engine' }}

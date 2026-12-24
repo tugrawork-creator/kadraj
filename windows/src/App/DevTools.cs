@@ -114,6 +114,7 @@ namespace Kadraj.App
                     case "--devices": return ListDevices();
                     case "--capture-check": return CaptureCheck.Run();
                     case "--capture-lost": return CaptureTest.Lost(a[1]);
+                    case "--display-away": return CaptureTest.Away(a[1]);
                     case "--capture-sizes": return CaptureCheck.Resized();
                     case "--speech-test": return SpeechTest.Run(a[1]);
                     case "--text": return TextTools.Run(a[1], a[2]);
@@ -216,6 +217,7 @@ namespace Kadraj.App
   Kadraj --capture-lost <klasör>                         kayıt sürerken Windows'un yakalama programları çökerse ne olduğunu sınar (yalnızca GitHub'da)
   Kadraj --capture-check                                 bu Windows'un neleri kaydettirdiğini yazar
   Kadraj --capture-sizes                                 boyutu değişen bir pencereden ne geldiğini yazar
+  Kadraj --display-away <klasör>                         kayıt sürerken ekran gidip gelirse ne olduğunu sınar (yalnızca GitHub'da)
   Kadraj --session-test <klasör>                         kendi penceresiyle baştan sona kayıtlar yapar
   Kadraj --camera-test <klasör>                          yalnızca kamerayla kayıtlar yapar (kamera bir video dosyası; görünmez, sessiz)
   Kadraj --recycle-test <klasör>                         silinenlerin nereye gittiğini sınar
