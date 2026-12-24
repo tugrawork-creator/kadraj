@@ -20,6 +20,7 @@ namespace Kadraj.App
             {
                 // Windows 7 without its update: Requirements tells that this Windows is too old.
             }
+            Stalls.Start();
             bool isForClaude = arguments.Length > 0 && arguments[0] == McpServer.Command;
             if (!isForClaude && (arguments.Length == 0 || !arguments[0].StartsWith("--"))) return KadrajApp.Run(null);
             if (arguments[0] == Setup.StartedByCommand) return KadrajApp.Run(arguments.Length > 1 ? arguments[1] : null);

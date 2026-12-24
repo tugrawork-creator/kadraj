@@ -1,0 +1,56 @@
+name: Stalls
+on: push
+permissions:
+  contents: read
+jobs:
+  stalls:
+    name: stalls ${{ matrix.n }}
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+    runs-on: windows-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    env:
+      KADRAJ_LANGUAGE: tr
+      BIN: windows/build/Kadraj.exe
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: |
+          cmd //c "windows\\build.cmd"
+          mkdir -p check/stalls
+          echo "KADRAJ_STALLS=$(cygpath -w "$PWD/check/stalls")" >> "$GITHUB_ENV"
+      - name: Session
+        timeout-minutes: 3
+        run: '"$BIN" --session-test "$RUNNER_TEMP/session" > check/session.txt || true'
+      - name: Again and again
+        timeout-minutes: 14
+        run: |
+          for i in 1 2 3 4; do
+            echo "=== TUR $i"
+            timeout 200 "$BIN" --ui-character check/character > check/character$i.txt || true
+            grep -c HATA check/character$i.txt || true
+            timeout 200 "$BIN" --ui-test check/ui "$RUNNER_TEMP/session/kamera.mp4" > check/ui$i.txt || true
+            grep -c HATA check/ui$i.txt || true
+          done
+      - uses: actions/cache/restore@v6
+        with:
+          path: older/Kadraj-windows-x64.zip
+          key: kadraj-2.0.0-windows-x64
+      - name: Desktop
+        timeout-minutes: 6
+        run: |
+          [ -s older/Kadraj-windows-x64.zip ] || { echo "önbellekte yok"; exit 0; }
+          powershell -NoProfile -Command "Expand-Archive older/Kadraj-windows-x64.zip older"
+          cmd //c "windows\\tests\\desktop-test.cmd ..\\check\\desktop ..\\older\\Kadraj.exe" || true
+      - name: What was seen
+        if: always()
+        run: |
+          grep -h "^===" check/stalls/*.txt | sort || echo "hiç duraklama yok"
+          echo "########"
+          cat check/stalls/*.txt || true
