@@ -166,8 +166,8 @@ The Mac version and the one from the zip tell you when a new version is out.
 - **macOS**: move `Kadraj.app` to the Trash. If you have connected Wiro, disconnect it in Kadraj first; otherwise the key
   stays in your keychain.
 - **Windows**: Settings › Apps › Installed apps › Kadraj › **Uninstall**. If you have only the one from the Store, or
-  use Kadraj without installing it, first disconnect Wiro, remove your stream keys and empty your **Never Show** list in
-  Kadraj; otherwise the keys and the list stay in Windows Credential Manager.
+  use Kadraj without installing it, first click **Disconnect** in the **Text** and **AI** tabs, remove your stream keys and
+  empty your **Never Show** list in Kadraj; otherwise the keys and the list stay in Windows Credential Manager.
 
 Your recordings stay on your computer either way.
 
@@ -218,6 +218,9 @@ for this:
   of those it works on, and pictures of them. Your video and sound files never go there.
 - If you stream on Windows, the picture and sound go to the services you chose. With Twitch chat on, Kadraj reads the chat
   of the channel you typed in, as a guest.
+- If you use the **AI** tab of the editor on Windows, Kadraj itself goes online and talks to OpenAI or Anthropic, with your
+  account: what you write, the text, clicks, shortcuts and marks of the open recording and pictures of the moments the
+  model asks for go there. Your video and sound files don’t.
 - If the Mac transcribes by itself, nothing leaves it. macOS gets the files for a language from Apple once.
 
 ## Build from source

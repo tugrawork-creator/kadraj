@@ -163,8 +163,9 @@ Mac'teki ve zip'ten kurduğun Kadraj, yeni sürüm çıkınca haber verir.
 - **macOS**: `Kadraj.app`'i Çöp Sepeti'ne taşı. Wiro'yu bağladıysan önce Kadraj'da bağlantısını kaldır; yoksa anahtar
   Anahtar Zinciri'nde kalır.
 - **Windows**: Ayarlar › Uygulamalar › Yüklü uygulamalar › Kadraj › **Kaldır**. Yalnızca Store'dakini kullanıyorsan ya da
-  Kadraj'ı kurmadan kullanıyorsan önce Kadraj'da Wiro bağlantısını kaldır, yayın anahtarlarını sil ve **Asla Görünmesin**
-  listeni boşalt; yoksa anahtarların ve listen Windows'un Kimlik Bilgileri Yöneticisi'nde kalır.
+  Kadraj'ı kurmadan kullanıyorsan önce **Yazı** ve **Yapay Zekâ** sekmelerinde **Bağlantıyı Kaldır**'a bas, yayın
+  anahtarlarını sil ve **Asla Görünmesin** listeni boşalt; yoksa anahtarların ve listen Windows'un Kimlik Bilgileri
+  Yöneticisi'nde kalır.
 
 Kayıtların iki durumda da bilgisayarında kalır.
 
@@ -212,6 +213,9 @@ klasöründe durur; Kadraj hiçbir veri toplamaz. İnternete yalnızca şunlar i
   ve işaretleri, bir de resimleridir. Video ve ses dosyaların hiçbir zaman gitmez.
 - Windows'ta canlı yayın açarsan görüntü ve ses seçtiğin servislere gider. Twitch sohbetini açarsan Kadraj, adını
   yazdığın kanalın sohbetini konuk olarak okur.
+- Windows'ta düzenleyicinin **Yapay Zekâ** sekmesini kullanırsan Kadraj internete kendisi çıkar ve senin hesabınla OpenAI
+  ya da Anthropic ile konuşur: yazdığın istek, açık kaydın metni, tıklamaları, kısayolları ve işaretleri, bir de modelin
+  istediği anların resimleri gider. Video ve ses dosyaların gitmez.
 - Mac yazıya dökmeyi kendisi yaparsa hiçbir şey dışarı çıkmaz. macOS bir dilin dosyalarını Apple'dan bir kez alır.
 
 ## Kaynaktan derleme
