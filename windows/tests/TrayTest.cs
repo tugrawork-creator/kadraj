@@ -72,6 +72,14 @@ static class TrayTest
         Environment.SetEnvironmentVariable("KADRAJ_SETTINGS", Path.Combine(work, "settings.json"));
         Environment.SetEnvironmentVariable("KADRAJ_SHOTS", Path.Combine(work, "Resimler"));
         Environment.SetEnvironmentVariable("KADRAJ_SETUP", Path.Combine(work, "Kurulum"));
+        // Folders that the tests before this one have left open would lie over the other program.
+        Each folder = delegate(IntPtr window, IntPtr data)
+        {
+            if (Kind(window) == "CabinetWClass") PostMessage(window, 0x10, IntPtr.Zero, IntPtr.Zero);
+            return true;
+        };
+        EnumWindows(folder, IntPtr.Zero);
+        Thread.Sleep(1000);
         Process other = Process.Start("notepad.exe");
         try
         {
