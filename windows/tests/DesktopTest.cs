@@ -1192,7 +1192,24 @@ static class DesktopTest
 
     static Dictionary<string, object> Read(string folder, string file)
     {
-        return (Dictionary<string, object>)new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.DeserializeObject2(File.ReadAllText(Path.Combine(folder, file)));
+        return (Dictionary<string, object>)new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.DeserializeObject2(Written(Path.Combine(folder, file)));
+    }
+
+    /// <summary>Kadraj may be writing it at this very moment.</summary>
+    static string Written(string path)
+    {
+        for (int i = 0; ; i++)
+        {
+            try
+            {
+                return File.ReadAllText(path);
+            }
+            catch (IOException)
+            {
+                if (i == 30) throw;
+            }
+            Thread.Sleep(50);
+        }
     }
 
     static Dictionary<string, object> DeserializeObject2(this JavaScriptSerializer s, string text)
