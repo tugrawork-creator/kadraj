@@ -145,7 +145,7 @@ def load():
     return sorted(pages, key=lambda p: (getattr(p, "order", 99), [-int(n) for n in p.date.split("-")], p.path))
 
 
-OFFERED = "2.7.0"  # what the download buttons give while that is not the version in Info.plist; otherwise None
+OFFERED = "2.7.1"  # what the download buttons give while that is not the version in Info.plist; otherwise None
 
 
 def version():
