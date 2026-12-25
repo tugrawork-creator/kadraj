@@ -9,13 +9,14 @@ defaults:
     shell: bash
 jobs:
   click:
-    name: ${{ matrix.os }}
+    name: ${{ matrix.os }} ${{ matrix.n }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
         os: [windows-2022, windows-latest]
+        n: [1, 2]
     steps:
       - uses: actions/checkout@v7
         with:

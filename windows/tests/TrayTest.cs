@@ -273,6 +273,15 @@ static class TrayTest
             }
             Click(icon, isRight);
             bool isOpen = Until(() => Menu() != IntPtr.Zero, 3);
+            if (!isOpen && i < 3 && Kind(GetForegroundWindow()) == "Windows.UI.Core.CoreWindow")
+            {
+                // The icons have just moved, and it was the clock that got the click. A menu that closes at once leaves
+                // something else in front.
+                Console.WriteLine("  tıklama Windows'un kendi penceresine gitti");
+                Press(0x1B);
+                Thread.Sleep(1500);
+                continue;
+            }
             if (isOpen) Thread.Sleep(900);
             isOpen = isOpen && Menu() != IntPtr.Zero;
             Check(isOpen, (isRight ? "sağ" : "sol") + " tık: menü açıldı ve açık kaldı" + (isOpen ? "" : ", önde " + Tell(GetForegroundWindow())));
