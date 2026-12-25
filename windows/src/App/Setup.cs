@@ -304,7 +304,7 @@ namespace Kadraj.App
         public static bool IsInStoreToo { get { return File.Exists(Path.Combine(LocalFolder, StorePackage.Alias)); } }
 
         /// <summary>
-        /// Takes away what Install() made, the settings, the key for wiro.ai, those for OpenAI and Claude and the sign-in with ChatGPT,
+        /// Takes away what Install() made, the settings, what was fetched for writing speech down, the keys for OpenAI and Claude and the sign-in with ChatGPT,
         /// the stream keys, the words that are never to be seen and the films of the seconds before a screenshot, unless another Kadraj still needs those. Saved styles stay: somebody
         /// made them. Null, or what went wrong.
         /// </summary>
@@ -315,7 +315,7 @@ namespace Kadraj.App
                 bool isNeeded = IsInStoreToo;
                 if (!isNeeded)
                 {
-                    Speech.WiroKey.Delete();
+                    Patiently(Speech.SpeechModel.DeleteAll);
                     Patiently(Kadraj.Assistant.Accounts.Forget);
                     foreach (string service in Kadraj.Live.LiveServices.All) Kadraj.Live.LiveServices.ForgetKey(service);
                     Kadraj.Shield.NeverShown.Forget();

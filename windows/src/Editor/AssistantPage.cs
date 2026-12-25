@@ -22,19 +22,20 @@ using Kadraj.Speech;
 namespace Kadraj.Editor
 {
     /// <summary>
-    /// The tab where somebody else edits: the user says what they wish for, and ChatGPT or Claude does it, with the account of
-    /// the user. What comes of it is one step of undo; clips are only made once the user has chosen them. Below lies the field
-    /// for the wish, always in the same place. Nothing is sent because the page is opened, only when a button is pressed.
+    /// The tab where somebody else edits. First what Kadraj does by itself, on this computer and for nothing: a clip that is ready,
+    /// subtitles, cuts. Then what ChatGPT or Claude do with the account of the user, who says what they wish for. What comes of it
+    /// is one step of undo; the clips that those propose are only made once the user has chosen them. Below lies the field for the
+    /// wish, always in the same place. Nothing is sent because the page is opened, only when a button is pressed.
     /// </summary>
     sealed class AssistantPage : Grid
     {
         readonly AssistantSheet sheet;
 
-        public AssistantPage(EditorModel model, Action<InspectorTab> show, Action<int> showText)
+        public AssistantPage(EditorModel model, Thumbnails thumbnails, Action<InspectorTab> show, Action<int> showText)
         {
             RowDefinitions.Add(new RowDefinition());
             RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            sheet = new AssistantSheet(model, show, showText);
+            sheet = new AssistantSheet(model, thumbnails, show, showText);
             SetRow(sheet.Below, 1);
             Children.Add(sheet);
             Children.Add(sheet.Below);
@@ -44,6 +45,12 @@ namespace Kadraj.Editor
         public void Stop()
         {
             sheet.Stop();
+        }
+
+        /// <summary>The ways to connect an account are shown.</summary>
+        public void Connect()
+        {
+            sheet.Choose(true);
         }
 
         /// <summary>The user gives up what is being done, or Windows shuts down.</summary>
@@ -76,7 +83,7 @@ namespace Kadraj.Editor
         internal AssistantSheet Sheet { get { return sheet; } }
     }
 
-    sealed class AssistantSheet : InspectorPage
+    sealed partial class AssistantSheet : InspectorPage
     {
         /// <summary>A wish that needs no writing. What the model hears is in English, like everything else that it is told.</summary>
         sealed class Ready
@@ -154,13 +161,14 @@ namespace Kadraj.Editor
         Way connectingWay, openForm;
         string refusal = "";
         Kadraj.Assistant.Trouble refused;
-        bool isChoosing, isStopped;
+        bool isChoosing, isStopped, wasNobody;
 
         /// <summary>The field for the wish, below everything that scrolls</summary>
         public readonly Border Below;
 
-        public AssistantSheet(EditorModel model, Action<InspectorTab> show, Action<int> showText) : base(model)
+        public AssistantSheet(EditorModel model, Thumbnails thumbnails, Action<InspectorTab> show, Action<int> showText) : base(model)
         {
+            this.thumbnails = thumbnails;
             this.show = show;
             this.showText = showText;
             field = new TextBox { AcceptsReturn = false, TextWrapping = TextWrapping.Wrap, Height = double.NaN, MinHeight = 62, MaxHeight = 150, MaxLength = 4000, VerticalContentAlignment = VerticalAlignment.Top,
@@ -169,22 +177,25 @@ namespace Kadraj.Editor
             Below = Bottom();
 
             Add(ShownWhile(() => IsReady && !KnowsPlan, PlanNote()),
-                ShownWhile(() => IsReady && !HasNews, Section(Text.Get("Yapay Zekâ ile Düzenle"),
-                    Lead(Text.Get("Ne istediğini yaz ya da birini seç. Kaydına bakar, kurguyu senin yerine yapar. Beğenmezsen tek tıkla geri alırsın.")))),
                 ShownWhile(() => job != null, Running()),
+                ShownWhile(() => clipping != null || isSubtitling, RunningOwn()),
+                ShownWhile(() => !isChoosing && !IsAtWork && ready != null, ReadyCard()),
                 ShownWhile(() => !isChoosing && job == null && trouble != null, Failed()),
                 ShownWhile(() => !isChoosing && job == null && lost > 0, GivenUp()),
                 ShownWhile(() => !isChoosing && job == null && (finding != null || ownWords != null), Result()),
                 ShownWhile(() => !isChoosing && job == null && (left != null || finding == null && ownWords == null && (isSame || CanTakeBack)), Waiting()),
                 ShownWhile(() => !isChoosing && job == null && choices.Count > 0, Ideas()),
                 ShownWhile(() => !isChoosing && job == null && (finding != null || choices.Count > 0 || left != null || ownWords == null && CanTakeBack), AiNote.Below(Text.Get("Yapay Zekâ ile Düzenle"))),
-                ShownWhile(() => IsReady && job == null, Wishes()),
-                ShownWhile(() => !IsReady, Beginning()));
+                ShownWhile(() => !isChoosing && !IsAtWork, ByItself()),
+                ShownWhile(() => IsReady && !IsAtWork, Wishes()),
+                ShownWhile(() => Accounts.Current == Way.None && !IsConnecting && !IsAtWork, Invitation()),
+                ShownWhile(() => IsConnecting, Beginning()));
 
             // The accounts belong to all windows, and outlive this one. It also has to be heard while another tab is shown.
             Accounts.Changed += OnAccounts;
             Loaded += delegate { OnAccounts(); };
             Model.Idle.Changed += OnIdle;
+            Model.Speech.Changed += OnSpeech;
         }
 
         void OnAccounts()
@@ -202,15 +213,20 @@ namespace Kadraj.Editor
                 trouble = null;
                 if (halt != null) halt = new Kadraj.Assistant.Trouble { Words = Text.Get("ChatGPT bağlantısı o sırada kapandığı için iş yarıda kaldı.") };
             }
-            // Without an account there is nothing to manage: that page is the beginning again.
-            if (Accounts.Current == Way.None) isChoosing = false;
+            // Somebody has connected an account in another window: this one waits for nothing more.
+            if (isChoosing && wasNobody && Accounts.Current != Way.None && connecting == null) isChoosing = false;
+            wasNobody = Accounts.Current == Way.None;
             Expire();
         }
 
         public bool IsUnfinished { get { return job != null || isUnseen; } }
+        /// <summary>The model or Kadraj itself does something for this page.</summary>
+        bool IsAtWork { get { return job != null || clipping != null || isSubtitling; } }
         public double Spent { get { return !IsUnfinished || session == null ? 0 : session.Cost - begun; } }
         bool IsReady { get { return !isChoosing && Accounts.Current != Way.None; } }
-        bool HasNews { get { return job != null || trouble != null || finding != null || ownWords != null || lost > 0; } }
+        /// <summary>The ways to connect are shown: somebody wants to see them, or the sign-in has run out in the middle of something.</summary>
+        bool IsConnecting { get { return isChoosing || wasSignedOut && job == null && Accounts.Current == Way.None; } }
+        bool HasNews { get { return job != null || trouble != null || finding != null || ownWords != null || ready != null || lost > 0; } }
         static bool KnowsPlan { get { return Accounts.Current != Way.ChatGpt || Settings.Shared.KnowsPlan; } }
 
         public void Stop()
@@ -218,6 +234,7 @@ namespace Kadraj.Editor
             if (isStopped) return;
             isStopped = true;
             Model.Idle.Changed -= OnIdle;
+            Model.Speech.Changed -= OnSpeech;
             Accounts.Changed -= OnAccounts;
             StopConnecting();
             if (learning != null) learning.Cancel();
@@ -234,8 +251,10 @@ namespace Kadraj.Editor
                 if (session != null) session.Dispose();
                 session = null;
                 if (making != null) making.Wait(10000);
+                StopClipping(true);
                 return;
             }
+            StopClipping(false);
             Cancel();
             End();
         }
@@ -265,7 +284,7 @@ namespace Kadraj.Editor
             Action update = delegate
             {
                 Ui.Show(hint, field.Text.Length == 0);
-                send.IsEnabled = job == null && field.Text.Trim().Length > 0;
+                send.IsEnabled = !IsAtWork && field.Text.Trim().Length > 0;
             };
             field.TextChanged += delegate { update(); };
             field.PreviewKeyDown += delegate(object sender, KeyEventArgs e)
@@ -352,7 +371,7 @@ namespace Kadraj.Editor
             menu.IsOpen = true;
         }
 
-        void Choose(bool isOpen)
+        internal void Choose(bool isOpen)
         {
             isChoosing = isOpen;
             openForm = Way.None;
@@ -378,18 +397,8 @@ namespace Kadraj.Editor
                 new Ready { Name = Text.Get("Başlık ve Açıklama Yaz"), Glyph = Glyph.Edit, Wish = "Write three titles, a description of two to four sentences and, if the video is longer than three minutes, chapters with their times in the video as it is edited now. "
                     + "Nothing but that, ready to be copied. Change nothing and propose no clips." }
             };
-            Stack rows = Section(() => HasNews ? Text.Get("Başka ne yapılsın?") : Text.Get("Hazır istekler"), Tiles(all), Free());
-            return rows;
-        }
-
-        /// <summary>What Kadraj can do without anybody's help</summary>
-        UIElement Free()
-        {
-            return Ui.Column(9, Small(Text.Get("Bunları Kadraj kendi yapar, hesap gerekmez:")), Tiles(new List<Ready>
-            {
-                new Ready { Name = Text.Get("Boş Yerleri Kes"), Glyph = Glyph.Cut, Own = CutIdle },
-                new Ready { Name = Text.Get("Altyazı Ekle"), Glyph = Glyph.Letters, Own = AddSubtitles }
-            }));
+            return Section(Text.Get("Yapay Zekâya Yaptır"),
+                Lead(Text.Get("Ne istediğini aşağıya yaz ya da birini seç. Kaydına bakar, kurguyu senin yerine yapar. Beğenmezsen tek tıkla geri alırsın.")), Tiles(all));
         }
 
         /// <summary>Two beside each other, all of a row equally high.</summary>
@@ -442,7 +451,7 @@ namespace Kadraj.Editor
 
         void CutIdle()
         {
-            if (job != null) return;
+            if (IsAtWork) return;
             Forget();
             isCutting = true;
             ownWords = Text.Get("Boş yerler aranıyor…");
@@ -465,17 +474,6 @@ namespace Kadraj.Editor
                 : parts.Count > 0 ? Text.Get("Videonun tamamı hareketsiz ve sessiz. Kessem geriye bir şey kalmazdı, o yüzden dokunmadım.")
                 : Text.Get("Kesilecek boş yer yok: görüntü ya da ses hep hareketli.") + (IsReady ? " " + Text.Get("Konuşma aralarını kestirmek istersen aşağıya yaz.") : "");
             Expire();
-        }
-
-        void AddSubtitles()
-        {
-            if (Model.Speech.Spoken != null)
-            {
-                Change(Text.Get("Altyazıları Göster"), p => SubtitlePage.SetVisible(p, true), false);
-                showText(1);
-            }
-            // The words have to be written down first.
-            else show(InspectorTab.Text);
         }
 
         // ------------------------------------------------------------------ While it is being done
@@ -523,6 +521,7 @@ namespace Kadraj.Editor
             trouble = halt = null;
             lost = 0;
             ownWords = null;
+            ready = null;
             isCutting = false;
             makingProblem = null;
             Expire();
@@ -533,7 +532,7 @@ namespace Kadraj.Editor
         internal void Ask(string asked, string name)
         {
             Way way = Accounts.Current;
-            if (job != null || asked.Length == 0 || way == Way.None || Model.IsDeleted) return;
+            if (IsAtWork || asked.Length == 0 || way == Way.None || Model.IsDeleted) return;
             Forget();
             isWritten = name == null;
             wish = name ?? asked;
@@ -952,18 +951,6 @@ namespace Kadraj.Editor
 
         // ------------------------------------------------------------------ Connecting
 
-        void Browse(string address)
-        {
-            try
-            {
-                Outside.Open(address);
-            }
-            catch (Win32Exception e)
-            {
-                Dialog.Tell(Window.GetWindow(this), Text.Get("Tarayıcı açılamadı"), e.Message + "\n\n" + address);
-            }
-        }
-
         /// <summary>OpenAI wants the user to be told once, as soon as they are back from signing in.</summary>
         UIElement PlanNote()
         {
@@ -1006,13 +993,11 @@ namespace Kadraj.Editor
                 Divider(),
                 Small(Text.Get("Claude aboneliğin mi var? O, anahtar yerine Claude uygulamasında geçer: Kadraj'ı oraya tanıt, kurguyu Claude'dan iste.")),
                 Wide(Text.Get("Uygulamaya Bağla"), Glyph.Outside, delegate { Introduction.Begin(Window.GetWindow(this)); }));
-            Button back = Wide(Text.Get("Geri Dön"), Glyph.Back, delegate { Choose(false); });
-            return Ui.Column(22, Section(() => Accounts.Current == Way.None ? Text.Get("Yapay Zekâ ile Düzenle") : Text.Get("Hesapların"),
-                    ShownWhile(() => Accounts.Current != Way.None, back),
+            UIElement back = ShownWhile(() => isChoosing, Wide(Text.Get("Geri Dön"), Glyph.Back, delegate { Choose(false); }));
+            return Section(() => Accounts.Current == Way.None ? Text.Get("Yapay Zekâya Yaptır") : Text.Get("Hesapların"), back,
                     ShownWhile(() => Accounts.Current == Way.None, Lead(Text.Get("Ne istediğini yaz, kurguyu yapay zekâ yapsın: keser, kısa klipler çıkarır, dikeye çevirir, altyazıyı ve yakınlaştırmayı ayarlar."))),
                     chatGpt, claude,
-                    Hint(Text.Get("Yazdığın istek, kaydının adı, tarihi, metni ve kurgusu, kendi yaptığın karakterlerin adları, işaretlerin, farenin yeri, tıklamaların ve kısayolların, sesin nerede yükseldiği ve ekranından ya da kamerandan resimler seçtiğin şirkete gider: ChatGPT'de OpenAI'a, Claude'da Anthropic'e. Kaydın tamamı sayılır, kesip attığın yerler de; kapattığın yerler resimlerde de kapalıdır. Video ve ses dosyaların bilgisayarında kalır. Kadraj ücretsizdir, araya girip para almaz."), Glyph.Lock)),
-                ShownWhile(() => Accounts.Current == Way.None, Free()));
+                    Hint(Text.Get("Yazdığın istek, kaydının adı, tarihi, metni ve kurgusu, kendi yaptığın karakterlerin adları, işaretlerin, farenin yeri, tıklamaların ve kısayolların, sesin nerede yükseldiği ve ekranından ya da kamerandan resimler seçtiğin şirkete gider: ChatGPT'de OpenAI'a, Claude'da Anthropic'e. Kaydın tamamı sayılır, kesip attığın yerler de; kapattığın yerler resimlerde de kapalıdır. Video ve ses dosyaların bilgisayarında kalır. Kadraj ücretsizdir, araya girip para almaz."), Glyph.Lock));
         }
 
         /// <summary>This one is connected, and can be disconnected.</summary>
@@ -1187,7 +1172,7 @@ namespace Kadraj.Editor
         {
             if (connecting != null) return;
             connectingWay = field;
-            string key = WiroKey.Clean(box.Value);
+            string key = Accounts.Clean(box.Value);
             if (key == null)
             {
                 Say(Text.Get("Bu bir API anahtarına benzemiyor. Anahtarı oluşturduğun sayfadan kopyalayıp olduğu gibi yapıştır."), null);

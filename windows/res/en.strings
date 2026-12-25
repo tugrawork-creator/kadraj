@@ -194,6 +194,7 @@
 "Kadraj'ı tekrar aç." = "Open Kadraj again.";
 
 /* Setup */
+"Ayarların, bütün anahtarların (yayın, OpenAI, Claude), ChatGPT girişin ve indirilen konuşma dosyaları silinir." = "Your settings, all your keys (streaming, OpenAI, Claude), your ChatGPT sign-in and the downloaded speech files are deleted.";
 "Kadraj'ı Bilgisayara Kur…" = "Install Kadraj…";
 "Kadraj kurulsun mu?" = "Install Kadraj?";
 "Ekranını kaydet, düzenle, paylaş. Ücretsiz; sen istemedikçe hiçbir kaydın bilgisayarından çıkmaz." = "Record your screen, edit it, share it. Free, and nothing from your recordings leaves your computer unless you ask for it.";
@@ -215,7 +216,6 @@
 "Kadraj kaldırılsın mı?" = "Uninstall Kadraj?";
 "Kayıtların silinmez, %@ klasöründe kalır." = "Your recordings are not deleted. They stay in %@.";
 "Kaydettiğin stiller de kalır." = "The styles you saved stay as well.";
-"Ayarların, bütün anahtarların (Wiro, yayın, OpenAI, Claude) ve ChatGPT girişin silinir." = "Your settings, all your keys (Wiro, streaming, OpenAI, Claude) and your ChatGPT sign-in are deleted.";
 "Ayarların ve anahtarların, Microsoft Store'dan kurduğun Kadraj için kalır." = "Your settings and keys stay for the Kadraj you installed from the Microsoft Store.";
 "Kadraj'ı Kaldır" = "Uninstall";
 "Kadraj tam olarak kaldırılamadı" = "Kadraj could not be removed completely";
@@ -333,6 +333,19 @@
 "Ekran kartının sürücüsü yeniden başladı. Tekrar dene." = "The graphics driver was restarted. Try again.";
 
 /* The text of a recording */
+"Konuşmanın dili" = "Spoken language";
+"Yalnızca metinde olmayan bölümler dinlenir." = "Only the parts that are not in the text are listened to.";
+"Ücretsiz. Hepsi bu bilgisayarda olur, sesin dışarı çıkmaz." = "Free. Everything happens on this computer, and your voice never leaves it.";
+"İlk seferde konuşma dosyası iner (%@), sonra internet gerekmez." = "The first time, a speech file is downloaded (%@). After that you need no internet.";
+"Konuşma dosyası iner" = "Download the speech file";
+"Ses dinlenir" = "Listen to the sound";
+"Bu Windows'ta konuşma tanıma parçası yok, o yüzden bu bilgisayar konuşmayı yazıya dökemiyor." = "This Windows lacks the part that speech recognition needs, so this computer cannot transcribe.";
+"Kadraj şimdilik yalnızca Türkçe ve İngilizce yazıya döküyor, bu metnin dili başka. Baştan döktürürsen şimdiki yazı gider." = "For now Kadraj transcribes Turkish and English only, and this text is in another language. If you transcribe again, the text you have now is replaced.";
+"Konuşma tanıma başlayamadı. Yeniden denersen konuşma dosyası baştan iner. Yine olmazsa bu bilgisayarın Windows'u onu çalıştıramıyor demektir." = "Speech recognition could not start. If you try again, the speech file is downloaded afresh. If that does not help, the Windows on this computer cannot run it.";
+"Konuşma tanıma yarıda kaldı. Yeniden dene; bellek azsa önce büyük programları kapat." = "Speech recognition stopped halfway. Try again; if memory is short, close large programs first.";
+"Konuşma dosyası eksik ya da bozuk indi. İnternet bağlantını kontrol edip yeniden dene." = "The speech file arrived incomplete or damaged. Check your internet connection and try again.";
+"Konuşma dosyası kaydedilemedi." = "The speech file could not be saved.";
+"Konuşma dosyası indirilemedi. İnternet bağlantını kontrol edip yeniden dene; kaldığı yerden sürer." = "The speech file could not be downloaded. Check your internet connection and try again; it goes on where it stopped.";
 "%@ sessizlik" = "%@ of silence";
 "Sessizlik" = "Silence";
 "Videodan çıkarıldı" = "Not in the video";
@@ -353,30 +366,20 @@
 "Metinden bir cümleyi sil, videodan da çıksın. Altyazı ve YouTube için başlık da bu metinden gelir." = "Delete a sentence in the text and it leaves the video. Subtitles and titles for YouTube come from the same text.";
 "Önce şunu [ııı şey] açıyoruz" = "First we [um, like] open this";
 "Yeniden Yazıya Dök" = "Transcribe Again";
-"Ses hazırlanır" = "Prepare the sound";
-"Wiro'ya gönderilir" = "Send it to Wiro";
-"Sıra beklenir" = "Wait in line";
 "Yazıya dökülür" = "Transcribe it";
 "Bu sırada düzenlemeye devam edebilirsin." = "You can go on editing meanwhile.";
 "Beğenmedin mi?" = "Not quite right?";
 
 /* YouTube */
+"Bunları ChatGPT ya da Claude yazar. Kendi hesabını bağlaman gerekir." = "ChatGPT or Claude writes these. You need to connect your own account.";
+"Önerileri %@ yazar. Bunun için yalnızca videonun metni %@ şirketine gider; görüntü ve ses gitmez." = "%@ writes the suggestions. For that, only the text of the video goes to %@; no picture and no sound.";
+"Yaklaşık %@, kendi hesabından." = "About %@, from your own account.";
+"ChatGPT planından kullanılır, ayrıca ücreti yok." = "It uses your ChatGPT plan, with nothing extra to pay.";
+"Son öneri yaklaşık %@ tuttu." = "The last suggestion cost about %@.";
+"Yapay zekâ bu video için öneri yazmak istemedi." = "The AI did not want to write suggestions for this video.";
+"Gelen cevap anlaşılamadı. Yeniden dene." = "The answer made no sense. Try again.";
 "Başlık" = "Title";
 
-/* Wiro */
-"Üç adımda başla" = "Three steps to begin";
-"Wiro'da bir proje aç" = "Create a project at Wiro";
-"Proje Aç" = "Create Project";
-"Bakiye yükle" = "Add some credit";
-"Wiro'daki projenden kopyala." = "Copy it from your Wiro project.";
-"Başka Anahtar Gir…" = "Use Another Key…";
-"Yaklaşık tutar" = "Estimated cost";
-"%@ konuşma, kendi Wiro hesabından" = "%@ of speech, from your Wiro account";
-"Eksik bölümler: %@, kendi Wiro hesabından" = "Missing parts: %@, from your Wiro account";
-"Wiro'ya yalnızca videoda kalan bölümlerin mikrofon sesi gider; görüntü gitmez." = "Only the microphone audio of the parts that are in the video goes to Wiro; the picture does not.";
-"Wiro'ya yalnızca videoda kalan bölümlerin sesi gider; görüntü gitmez." = "Only the sound of the parts that are in the video goes to Wiro; the picture does not.";
-"Anahtarı bu bilgisayardan siler. Wiro hesabın ve projen olduğu gibi kalır." = "Deletes the key from this computer. Your Wiro account and your project stay as they are.";
-"Anahtar bu bilgisayarda, Windows'un kimlik kasasında durur ve yalnızca Wiro'ya gönderilir." = "The key stays on this computer, in Windows Credential Manager, and is sent to nobody but Wiro.";
 "Anahtar Windows'un kimlik kasasına yazılamadı." = "The key could not be saved in Windows Credential Manager.";
 
 /* Games */
@@ -1037,10 +1040,34 @@
 "Pencereyi kapatırsan film yarım kalır ve silinir." = "If you close the window, the unfinished film is deleted.";
 
 /* Editing with AI */
+"Kadraj Yapsın" = "Let Kadraj Do It";
+"Hepsi bu bilgisayarda olur. Ücretsiz, hesap gerekmez, kaydın dışarı çıkmaz." = "Everything happens on this computer. Free, no account needed, and your recording never leaves it.";
+"Bana Hazır Klip Yap" = "Make Me a Finished Clip";
+"Bir Klip Daha Yap" = "Make Another Clip";
+"En iyi anı bulur, dikey yapar, konuşmana altyazı ekler. Bu kayıt olduğu gibi kalır." = "Finds the best moment, makes it vertical and adds subtitles to what you say. This recording stays as it is.";
+"En iyi anı bulur, konuşmana altyazı ekler. Bu kayıt olduğu gibi kalır." = "Finds the best moment and adds subtitles to what you say. This recording stays as it is.";
+"Bütün Stiller ve Yazı Tipleri" = "All Styles and Fonts";
+"Yapay Zekâya Yaptır" = "Have an AI Do It";
+"Ne istediğini yazarsın, ChatGPT ya da Claude kurgular: “Kazandığım yere yakınlaş”, “bir dakikaya indir” gibi. Kendi hesabını bağlaman gerekir." = "You say what you want, and ChatGPT or Claude edits: “zoom in where I win”, “make it one minute”. You need to connect your own account.";
+"Hesap Bağla" = "Connect an Account";
+"Ne istediğini aşağıya yaz ya da birini seç. Kaydına bakar, kurguyu senin yerine yapar. Beğenmezsen tek tıkla geri alırsın." = "Say below what you want, or pick one of these. It looks at your recording and edits it for you. If you don't like it, one click takes it back.";
+"Klip yapılacak başka bir an bulamadım. Kendin seçmek istersen “En İyi Anları Bul”a bas." = "I found no other moment for a clip. To choose one yourself, press “Find Highlights”.";
+"Altyazılı klibin hazır: %@. Kütüphanende ayrı bir kayıt olarak duruyor." = "Your clip with subtitles is ready: %@. It is a recording of its own in your library.";
+"Klibin hazır: %@. Kütüphanende ayrı bir kayıt olarak duruyor." = "Your clip is ready: %@. It is a recording of its own in your library.";
+"Bu kayıtta mikrofon sesi yok, altyazıya dökülecek konuşma da yok." = "This recording has no microphone sound, so there is no speech for subtitles.";
+"Altyazı eklendi. Yanlış yazılan sözleri Yazı sekmesinde düzeltebilirsin." = "Subtitles added. You can correct misheard words in the Text tab.";
+"Altyazı zaten videoda." = "The subtitles are already in the video.";
+"En iyi an aranıyor…" = "Looking for the best moment…";
+"Konuşma dosyası iniyor, bu yalnızca bir kez olur…" = "Downloading the speech file, this happens only once…";
+"Konuşma yazıya dökülüyor…" = "Transcribing what is said…";
+"Klip hazırlanıyor…" = "Preparing the clip…";
+"Bu kayıtta mikrofon sesi yok, o yüzden altyazı koymadım." = "This recording has no microphone sound, so I added no subtitles.";
+"Altyazı koyamadım." = "I could not add subtitles.";
+"Bu bilgisayar bu dildeki konuşmayı yazıya dökemiyor, o yüzden altyazı koymadım." = "This computer cannot transcribe this language, so I added no subtitles.";
+"Bu anda konuşma yok, o yüzden altyazı koymadım." = "Nobody speaks in this moment, so I added no subtitles.";
 "Yapay Zekâ" = "AI";
 "Yapay Zekâ ile Düzenle" = "Edit with AI";
 "Ne istediğini yaz, kurguyu yapay zekâ yapsın: keser, kısa klipler çıkarır, dikeye çevirir, altyazıyı ve yakınlaştırmayı ayarlar." = "Say what you want, and AI edits: it cuts, finds short clips, turns the video vertical, and sets subtitles and zooms.";
-"Ne istediğini yaz ya da birini seç. Kaydına bakar, kurguyu senin yerine yapar. Beğenmezsen tek tıkla geri alırsın." = "Say what you want, or pick one. It looks at your recording and edits it for you. If you don't like it, one click undoes it.";
 "ChatGPT hesabınla girersin, işler planının kullanım hakkından düşer. OpenAI bazı hesaplarda buna izin vermiyor; o zaman kendi anahtarın gerekir." = "You sign in with your ChatGPT account, and the work counts toward the usage of your plan. OpenAI doesn't allow this for some accounts; then you need a key of your own.";
 "ChatGPT ile Devam Et" = "Continue with ChatGPT";
 "Tarayıcında OpenAI'ın sayfası açıldı. Girişi orada tamamla, burası kendiliğinden devam eder." = "OpenAI's page is open in your browser. Finish signing in there; Kadraj goes on by itself.";
@@ -1072,7 +1099,6 @@
 "Kim yapsın?" = "Who should do it?";
 "%@ (kendi anahtarın)" = "%@ (your own key)";
 "Yeni Sohbete Başla" = "Start a New Chat";
-"Hazır istekler" = "Ready-Made Requests";
 "Başka ne yapılsın?" = "What Else?";
 "Kısa Klipler Çıkar" = "Find Short Clips";
 "Baştan Sona Düzenle" = "Edit All of It";
@@ -1080,10 +1106,8 @@
 "Bir Dakikaya İndir" = "Cut to One Minute";
 "Dikey Yap" = "Make It Vertical";
 "Başlık ve Açıklama Yaz" = "Write Title and Description";
-"Bunları Kadraj kendi yapar, hesap gerekmez:" = "Kadraj does these by itself, without an account:";
 "Boş Yerleri Kes" = "Cut Idle Parts";
 "Altyazı Ekle" = "Add Subtitles";
-"Altyazıları Göster" = "Show Subtitles";
 "Boş yerler aranıyor…" = "Looking for idle parts…";
 "%lld boş yer kesildi, video %@ kısaldı." = "Cut %lld idle parts; the video is %@ shorter.";
 "Kesilecek boş yer yok: görüntü ya da ses hep hareketli." = "Nothing idle to cut: there is always movement in the picture or the sound.";

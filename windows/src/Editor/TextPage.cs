@@ -27,7 +27,8 @@ namespace Kadraj.Editor
         bool isAgain, wasRunning;
         SpokenText seen;
 
-        public TextPage(EditorModel model, Thumbnails thumbnails)
+        /// <param name="connect">Goes where an account can be connected</param>
+        public TextPage(EditorModel model, Thumbnails thumbnails, Action connect)
         {
             this.model = model;
             seen = model.Speech.Spoken;
@@ -57,7 +58,7 @@ namespace Kadraj.Editor
             start = new TranscribePage(model);
             text = new SpokenPane(model);
             subtitles = new SubtitlePage(model, thumbnails);
-            videoTexts = new VideoTextsPage(model);
+            videoTexts = new VideoTextsPage(model, connect);
             foreach (FrameworkElement page in new FrameworkElement[] { start, text, subtitles, videoTexts })
             {
                 SetRow(page, 1);
@@ -119,7 +120,7 @@ namespace Kadraj.Editor
         void Complete()
         {
             isAgain = start.IsCompleting = true;
-            if (WiroAccount.Key != null) start.Begin();
+            start.Begin();
             Show();
         }
 
@@ -138,7 +139,6 @@ namespace Kadraj.Editor
             menu.Items.Add(Ui.MenuItem(Text.Get("Tüm Metni Kopyala"), text.CopyAll, Glyph.Copy));
             menu.Items.Add(new Separator());
             menu.Items.Add(Ui.MenuItem(Text.Get("Yeniden Yazıya Dök…"), BeginAgain, Glyph.Microphone));
-            if (WiroAccount.Key != null) menu.Items.Add(Ui.MenuItem(Text.Get("Wiro Bağlantısını Kaldır"), delegate { WiroPage.Disconnect(this); }, Glyph.Exit));
             menu.IsOpen = true;
         }
 

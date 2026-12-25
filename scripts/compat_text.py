@@ -6,6 +6,8 @@
 Both apps have to come to the same result: a project that was edited on one system must have the same words, the same
 subtitles and the same chapters on the other. Without a file of cases the script makes them up, always the same ones. The
 output folder gets cases.json and text.txt, the results; compare those of two systems with diff.
+
+Only the Mac still has speech written down by wiro.ai. What it tells about that is left out of text.txt.
 """
 import json, os, random, subprocess, sys
 
@@ -203,7 +205,16 @@ def main():
         with open(sys.argv[3], encoding="utf-8") as f: text = f.read()
     else: text = json.dumps({"all": [make(i) for i in range(400)]}, ensure_ascii=False, separators=(",", ":"))
     with open(cases, "w", encoding="utf-8") as f: f.write(text)
-    subprocess.run([program, "--text", cases, os.path.join(output, "text.txt")], check=True)
+    results = os.path.join(output, "text.txt")
+    subprocess.run([program, "--text", cases, results], check=True)
+    with open(results, encoding="utf-8") as f: lines = f.read().split("\n")
+    kept, is_wiro = [], False
+    for line in lines:
+        # What a made-up answer of Wiro becomes is the last thing that is told about a sound.
+        if line.startswith("== "): is_wiro = False
+        if line.startswith("tape costs:"): is_wiro = True
+        if not is_wiro and not line.startswith("cost:"): kept.append(line)
+    with open(results, "w", encoding="utf-8", newline="\n") as f: f.write("\n".join(kept).rstrip("\n") + "\n")
 
 
 if __name__ == "__main__": main()

@@ -1,0 +1,25 @@
+# An experiment, never merged: Kadraj writes down long recordings by itself, in both languages.
+name: Speech in two languages
+on:
+  push:
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  look:
+    name: ${{ matrix.os }} ${{ matrix.lang }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-latest]
+        lang: [tr, en]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: pip install -q numpy==2.4.6 onnx==1.22.0 soundfile psutil num2words
+      - run: python -X utf8 probe/uctan2.py ${{ matrix.lang }}

@@ -458,7 +458,7 @@ namespace Kadraj.App
                 "Press the red button and it counts down from three.", "I said that wrong, let me start again.", "Uh when you stop, the editor opens by itself.",
                 "Cut a sentence out of the text and the video is cut, too.", "It works like, you know, scissors um but with words. |", "That is all, thank you for watching."
             };
-            Transcript t = new Transcript { Language = Text.IsTurkish ? "tr" : "en", Engine = "wiro", Covered = new List<Passage> { new Passage { End = covered } } };
+            Transcript t = new Transcript { Language = Text.IsTurkish ? "tr" : "en", Engine = "kadraj", Covered = new List<Passage> { new Passage { End = covered } } };
             const double pause = 1.4;
             double at = 0, length = (duration - 2 * pause) / sentences.Sum(x => x.Split(' ').Count(w => w != "|"));
             foreach (string sentence in sentences)
@@ -495,7 +495,7 @@ namespace Kadraj.App
             };
         }
 
-        /// <summary>The page for the text in all its states. Nothing here reaches Wiro: no button is pressed that would, and what is running only pretends.</summary>
+        /// <summary>The page for the text in all its states. Nothing is fetched and nobody is asked: no button is pressed that would, and what is running only pretends.</summary>
         static void TextShots(EditorWindow w)
         {
             EditorModel m = w.Model;
@@ -561,7 +561,7 @@ namespace Kadraj.App
             VideoTextsPage videoTexts = All<VideoTextsPage>(page).Single();
             page.Section = 2;
             shootAll("youtube-connect");
-            WiroAccount.Connect(new WiroKey("good-12345678", ""), 12.5, false);
+            Kadraj.Assistant.Accounts.Connect(Kadraj.Assistant.Way.Claude, FakeMinds.ClaudeKey);
             shootAll("youtube-empty");
             videoTexts.Pretend();
             shootAll("youtube-running");
@@ -591,7 +591,7 @@ namespace Kadraj.App
             page.BeginAgain();
             shoot("again");
             Press(Button(page, "Metne Dön"));
-            speech.Pretend(MadeUp(m.Project.Duration, m.Project.Duration * 0.7), Text.Get("Konuşma yazıya döküldü.") + WiroAccount.Spent(0.0042));
+            speech.Pretend(MadeUp(m.Project.Duration, m.Project.Duration * 0.7), Text.Get("Konuşma yazıya döküldü."));
             shoot("missing");
 
             // The beginning.
@@ -605,22 +605,18 @@ namespace Kadraj.App
             speech.Pretend((SpokenText)null);
             shoot("busy");
             m.Events.IsTextBusy = false;
-            speech.Pretend(Recognizer.Sending, 0.42);
+            speech.Pretend(Recognizer.Recognizing, 0.42);
             WaitFor(() => speech.Progress > 0, 2000);
             shoot("running");
             speech.Cancel();
-            speech.Pretend(Text.Get("Wiro bakiyen yetmiyor. Bir işin başlaması için hesapta en az 0,50 $ olmalı."), WiroProblem.Balance);
+            speech.Pretend(Recognizer.Fetching, 0.42);
+            WaitFor(() => speech.Progress > 0, 2000);
+            shoot("fetching");
+            speech.Cancel();
+            speech.PretendTrouble(Text.Get("Konuşma dosyası indirilemedi. İnternet bağlantını kontrol edip yeniden dene; kaldığı yerden sürer."));
             shoot("fault");
-            speech.Pretend(Text.Get("Wiro bu anahtarı tanımıyor. Eksik kopyalanmış ya da silinmiş olabilir."), WiroProblem.Key);
-            shoot("fault-key");
-            speech.Pretend(null, WiroProblem.Other);
-            WiroAccount.Disconnect();
-            shoot("connect");
-            shootAll("connect-whole");
-            TranscribePage beginning = All<TranscribePage>(page).Single();
-            beginning.Pretend(Text.Get("Bu anahtarın projesi imza istiyor. “API Secret” değerini de gir ya da wiro.ai'da türü “API Key Only” olan bir proje aç."), true);
-            shootAll("connect-refused");
-            beginning.Pretend("", false);
+            speech.PretendTrouble(null);
+            Kadraj.Assistant.Accounts.Disconnect(Kadraj.Assistant.Way.Claude);
 
             speech.Pretend(real);
             m.Update("a", p => p.Clips = new List<Clip> { new Clip { SourceEnd = p.Duration } });

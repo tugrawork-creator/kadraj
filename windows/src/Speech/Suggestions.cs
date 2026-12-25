@@ -4,22 +4,24 @@ using System.Globalization;
 using System.Text;
 using System.Threading;
 using Kadraj.App;
+using Kadraj.Assistant;
 using Kadraj.Models;
 using Kadraj.Rendering;
 
 namespace Kadraj.Speech
 {
     /// <summary>
-    /// Title, description and chapters for YouTube, written by a language model at wiro.ai from what is said in the video.
-    /// The same steps as on the Mac (Suggestions.swift).
+    /// Title, description and chapters for YouTube, written from what is said in the video by whoever the user has connected:
+    /// ChatGPT or Claude. The Mac asks a model at wiro.ai the same (Suggestions.swift).
     /// </summary>
     static class Suggestions
     {
-        const string Model = "openai/gpt-6-luna";
-        /// <summary>US dollars for a token. A token is about three characters of text.</summary>
-        const double InputPrice = 0.1e-6, OutputPrice = 0.5e-6;
+        const string Tool = "write_video_texts";
         public const int MostTitles = 3;
-        const int LongestAnswer = 4000, LongestTitle = 100, LongestDescription = 4000, LongestChapter = 80;
+        /// <summary>About what an answer has, together with what is thought before it (tokens). A token is about three characters of text.</summary>
+        const int UsualAnswer = 2500;
+        const double LettersOfToken = 3;
+        const int LongestTitle = 100, LongestDescription = 4000, LongestChapter = 80;
 
         const string Instructions =
             "You write the texts for a YouTube video from the transcript of what is said in it. " +
@@ -28,10 +30,11 @@ namespace Kadraj.Speech
             "titles: three different suggestions of at most 70 characters, specific and without exaggeration, not in quotation marks.\n" +
             "description: two or three sentences about what the viewer gets to see, then an empty line, then up to five short lines that begin with \"• \". At most 900 characters. Do not mention times or chapters.\n" +
             "chapters: where a new topic begins, each with the number of the sentence that begins it and a title of two to six words. The first chapter begins with sentence 1. " +
-            "About one chapter for one to three minutes, at least three chapters, none shorter than 15 seconds. Leave the list empty if the video is shorter than a minute or stays with one topic.";
+            "About one chapter for one to three minutes, at least three chapters, none shorter than 15 seconds. Leave the list empty if the video is shorter than a minute or stays with one topic.\n" +
+            "Answer only by calling " + Tool + " once, and write nothing else.";
 
         const string Schema =
-            "{\"type\":\"json_schema\",\"name\":\"video_texts\",\"strict\":true,\"schema\":{\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"titles\",\"description\",\"chapters\"],\"properties\":{" +
+            "{\"name\":\"" + Tool + "\",\"description\":\"Shows the suggested texts to the user. Nothing is published.\",\"inputSchema\":{\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"titles\",\"description\",\"chapters\"],\"properties\":{" +
             "\"titles\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"description\":{\"type\":\"string\"}," +
             "\"chapters\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"sentence\",\"title\"],\"properties\":{\"sentence\":{\"type\":\"integer\"},\"title\":{\"type\":\"string\"}}}}}}}";
 
@@ -80,10 +83,10 @@ namespace Kadraj.Speech
             return string.Format(CultureInfo.InvariantCulture, "{0}:{1:00}:{2:00}", t / 3600, t / 60 % 60, t % 60);
         }
 
-        /// <summary>The most that it can cost (US dollars).</summary>
-        public static double CostOf(List<Line> lines)
+        /// <summary>About what it will cost (US dollars); 0 if nothing extra is to be paid.</summary>
+        public static double CostOf(List<Line> lines, Mind mind)
         {
-            return (Prompt(lines, 0).Length + Instructions.Length + Schema.Length) / 3.0 * InputPrice + LongestAnswer * OutputPrice;
+            return mind.Cost((Prompt(lines, 0).Length + Instructions.Length + Schema.Length) / LettersOfToken, 0, 0, UsualAnswer);
         }
 
         sealed class Answer : Model
@@ -99,33 +102,21 @@ namespace Kadraj.Speech
             [Required] public string Title = "";
         }
 
-        /// <summary>For a thread of its own. Throws WiroException with a message for the user.</summary>
-        public static VideoTexts Run(List<Line> lines, double duration, string language, WiroKey key, CancellationToken cancel)
+        /// <summary>A conversation about nothing else; null: nobody is connected. Thread of the interface.</summary>
+        public static Talk Begin(Way way, string language)
         {
-            // The second one is not cancelled together with this: whoever begins something has to end it.
-            WiroClient wiro = new WiroClient(key.Key, key.Secret, cancel), last = new WiroClient(key.Key, key.Secret, CancellationToken.None);
-            WiroRun run = wiro.Run(Model, new object[]
-            {
-                "prompt", Prompt(lines, duration), "systemInstructions", Instructions.Replace("%L", NameOf(language)), "reasoning", "low",
-                "max_output_tokens", (double)LongestAnswer, "response_format", Json.Parse(Schema),
-            }, null, null, null);
-            WiroTask task;
-            try
-            {
-                task = wiro.Wait(run, null);
-            }
-            catch (Exception e)
-            {
-                Job.Finish(delegate { last.Abandon(run); }, 4000);
-                WiroException told = e as WiroException;
-                if (told == null) throw;
-                throw new WiroException(told.Problem, told.Message + " " + Text.Get("İş Wiro'da başlamıştı, ücreti alınmış olabilir."));
-            }
-            last.Delete(run, 1);
-            if (cancel.IsCancellationRequested) WiroAccount.HasGivenUp(task.Cost, false, null);
-            if (!task.HasSucceeded) throw new WiroException(WiroProblem.Other, WiroClient.WithReason(Text.Get("Wiro öneri yazamadı. Bunun için ücret alınmaz."), task.Error));
-            VideoTexts made = Read(task.Answer, lines);
-            if (made == null) throw new WiroException(WiroProblem.Other, Text.Get("Wiro'nun cevabı anlaşılamadı.")) { Cost = task.Cost };
+            return Accounts.Begin(way, Instructions.Replace("%L", NameOf(language)), new List<object> { Json.Parse(Schema) });
+        }
+
+        /// <summary>For a thread of its own. Throws what the conversation throws, or UserException with a message for the user.</summary>
+        public static VideoTexts Run(List<Line> lines, double duration, Talk talk, CancellationToken cancel)
+        {
+            talk.Say(Prompt(lines, duration));
+            Reply reply = talk.Ask(null, cancel);
+            if (reply.End == ReplyEnd.Refused) throw new UserException(Text.Get("Yapay zekâ bu video için öneri yazmak istemedi."));
+            Call call = reply.Calls.Find(delegate(Call c) { return c.Name == Tool && c.Fields != null; });
+            VideoTexts made = Read(call != null ? Json.Write(call.Fields, false) : reply.Words, lines);
+            if (made == null) throw new UserException(Text.Get("Gelen cevap anlaşılamadı. Yeniden dene."));
             return made;
         }
 

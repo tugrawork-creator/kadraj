@@ -243,9 +243,9 @@ namespace Kadraj.App
   Kadraj --ui-films <klasör> <video>...                  hazır videoları kütüphaneye bırakır, düzenler ve siler (görünmez, sessiz)
   Kadraj --ui-claude <klasör>                            Claude'a bağlanma yolunu menüden dener (görünmez)
   Kadraj --ui-text <klasör>                              konuşmayı yazıya dökmeyi, metinden kesmeyi ve altyazıyı pencerede sınar (*)
-  Kadraj --speech-test <klasör>                          aynı işin kurallarını ve Wiro ile konuşmayı penceresiz sınar (*)
+  Kadraj --speech-test <klasör>                          aynı işin kurallarını ve konuşma dosyasının inişini penceresiz sınar (*)
   Kadraj --devices                                       ekranları, pencereleri, kameraları ve mikrofonları sayar
-(*) scripts/fake_wiro.py aynı klasörle çalışırken; KADRAJ_WIRO_URL onun adresi olmalı. Gerçek hesaba hiçbir şey gitmez.
+(*) KADRAJ_SETTINGS başka bir ayar dosyasını göstermeli. Uydurma bir konuşma dosyası ve uydurma cevaplarla; dışarıya hiçbir şey gitmez.
 --ui- ile başlayanlar, ekranı kaydeden --ui-test ve --ui-game dışında, kendi görünmez masaüstlerinde çalışır: çalışan birinin klavyesini almazlar.";
 
         /// <summary>Only counts the windows: their titles are nobody's business.</summary>

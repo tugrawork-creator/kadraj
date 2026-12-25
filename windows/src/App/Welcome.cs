@@ -155,7 +155,7 @@ namespace Kadraj.App
             gone.Margin = new Thickness(0, 4, 0, 0);
             return Page(Text.Get("Kadraj kaldırılsın mı?"), Ui.Margin(Ui.Column(8, Good(Text.Format("Kayıtların silinmez, %@ klasöründe kalır.", folder)), Good(Text.Get("Kaydettiğin stiller de kalır.")),
                 isNeeded ? Good(Text.Get("Ayarların ve anahtarların, Microsoft Store'dan kurduğun Kadraj için kalır."))
-                    : Point(gone, Text.Get("Ayarların, bütün anahtarların (Wiro, yayın, OpenAI, Claude) ve ChatGPT girişin silinir."))), 0, 14, 0, 0));
+                    : Point(gone, Text.Get("Ayarların, bütün anahtarların (yayın, OpenAI, Claude), ChatGPT girişin ve indirilen konuşma dosyaları silinir."))), 0, 14, 0, 0));
         }
 
         public static UIElement AboutWindows()

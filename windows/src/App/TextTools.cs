@@ -14,7 +14,7 @@ namespace Kadraj.App
     /// <summary>
     /// Writes down everything that both versions of Kadraj have to find out in the same way from a text: what a cut leaves,
     /// how subtitles are divided, where words begin ... scripts/compat_text.py makes up the cases and compares the two.
-    /// The same lines as TextTools.swift.
+    /// The same lines as TextTools.swift, but for those about Wiro, which only the Mac knows.
     /// </summary>
     static class TextTools
     {
@@ -40,7 +40,7 @@ namespace Kadraj.App
             public int First, Last;
         }
 
-        /// <summary>A made-up recording: how loud it is for how many steps, and what a recognition has heard.</summary>
+        /// <summary>A made-up recording: how loud it is for how many steps.</summary>
         sealed class Sound : Model
         {
             public double Duration;
@@ -48,7 +48,6 @@ namespace Kadraj.App
             public List<int> Counts = new List<int>();
             public List<Passage> Parts = new List<Passage>();
             public int Longest;
-            public List<string> Answers = new List<string>();
         }
 
         static StringBuilder o;
@@ -77,7 +76,7 @@ namespace Kadraj.App
                 if (stage != last) Console.WriteLine("  " + clock.Elapsed.TotalSeconds.ToString("0.0") + " s: " + stage);
                 if (stage != Recognizer.Fetching && work == null) work = Stopwatch.StartNew();
                 last = stage;
-            }).Transcript;
+            });
             Console.WriteLine(duration.ToString("0") + " s ses, " + work.Elapsed.TotalSeconds.ToString("0.0") + " s sürdü; " + t.Words.Length + " söz, " + t.Sentences.Count + " cümle");
             o = new StringBuilder();
             foreach (SpokenSentence s in t.Sentences) Line(s.Words[0].Start.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture), string.Join(" ", s.Words.Select(w => w.Text)));
@@ -206,7 +205,6 @@ namespace Kadraj.App
         {
             List<Suggestions.Line> lines = Suggestions.LinesOf(p, s);
             Line("prompt", Suggestions.Prompt(lines, p.TimeMap.OutputDuration).Replace("\n", "¶"));
-            Line("cost", Micro(Suggestions.CostOf(lines)));
             VideoTexts texts = Suggestions.Read(c.Answer, lines);
             if (texts == null)
             {
@@ -227,8 +225,6 @@ namespace Kadraj.App
             foreach (Tape t in new Tape(s.Parts, all.Length).Split(all, s.Longest)) Line("tape", t.Length, string.Join(" ", t.Pieces.Select(x => x.At + "," + x.Start + "," + x.Count)));
             WordTimes times = new WordTimes(all, s.Duration);
             Line("speech", (long)Math.Floor(times.Speech * 1000 + 0.5), times.IsSilent ? "silent" : "");
-            Line("tape costs", Micro(Recognizer.CostOf(s.Parts)));
-            Write(Recognizer.Rehearse(all, s.Duration, s.Parts, s.Longest, s.Answers));
         }
     }
 }

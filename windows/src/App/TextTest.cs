@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
@@ -19,8 +20,8 @@ using Kadraj.Speech;
 namespace Kadraj.App
 {
     /// <summary>
-    /// The text of a recording in the editor: having it written down, cutting by it, subtitles, texts for YouTube. Wiro is
-    /// played by scripts/fake_wiro.py, which has to run already (KADRAJ_WIRO_URL) and to look into the folder of this test.
+    /// The text of a recording in the editor: having it written down, cutting by it, subtitles, texts for YouTube. What is
+    /// fetched, who hears and who writes is made up (FakeSpeech, FakeMinds).
     /// </summary>
     static partial class UiTest
     {
@@ -32,8 +33,18 @@ namespace Kadraj.App
         public static int Speak(string output)
         {
             Start(output);
-            if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("KADRAJ_WIRO_URL"))) throw new InvalidOperationException("KADRAJ_WIRO_URL yok");
-            WiroClient.Pace = 0.05;
+            Kadraj.Assistant.Talk.Hurry = true;
+            using (minds = new FakeMinds())
+            using (FakeSpeech speech = new FakeSpeech("tr", "en"))
+            {
+                foreach (string name in new[] { "KADRAJ_CLAUDE_URL", "KADRAJ_OPENAI_URL", "KADRAJ_CHATGPT_URL" }) Environment.SetEnvironmentVariable(name, minds.Address);
+                Speak(speech);
+            }
+            return Finish();
+        }
+
+        static void Speak(FakeSpeech speech)
+        {
             Settings.Shared.SpeechLanguage = "tr";
             const double length = SpeechTest.Recording.Length;
             SpeechTest.Recording voice = new SpeechTest.Recording(Narration);
@@ -43,6 +54,7 @@ namespace Kadraj.App
                 using (Gpu gpu = new Gpu()) WriteQuietScreen(gpu, screen, length);
                 voice.Write(camera);
             }).Wait();
+            speech.Words = voice.Words;
             Project p = Project.New("Yazı denemesi", length, new ScreenSource { File = Path.GetFileName(screen), PixelWidth = 1280, PixelHeight = 720 },
                 new CameraSource { File = Path.GetFileName(camera), HasVideo = false, HasAudio = true });
             // The end is not in the video at first.
@@ -68,54 +80,37 @@ namespace Kadraj.App
             Wait(800);
             w.Inspector.Tab = InspectorTab.Text;
 
-            Console.WriteLine("Bağlanma");
+            Console.WriteLine("Konuşma dosyası");
             Wait(200);
-            ShootText(w, "connect");
-            Check(Requests() == 0, "sayfa açılınca Wiro'ya bir şey gitmiyor");
-            Check(!All<Button>(page).Any(b => b.IsVisible && TextOf(b) == Text.Get("Yazıya Dök")), "anahtar yokken başlatılamıyor");
-            Connect(w, "kısa", "Bu bir API anahtarına benzemiyor. Anahtarı wiro.ai'daki projenden kopyalayıp olduğu gibi yapıştır.");
-            Check(Requests() == 0, "anahtara benzemeyen bir şey gönderilmiyor");
-            Connect(w, "unknown-12345678", "Wiro bu anahtarı tanımıyor. Eksik kopyalanmış ya da silinmiş olabilir.");
-            ShootText(w, "connect-refused");
-            Connect(w, "read-12345678", "Bu anahtar yalnızca bilgi okuyabiliyor. wiro.ai'daki projede “Key Access” ayarını “Full Access” yap, sonra yeniden bağla.");
-            Check(All<SecretField>(page).Count(f => f.IsVisible) == 1, "API Secret sorulmuyor");
-            Connect(w, "signature-12345678", null);
-            Check(All<SecretField>(page).Count(f => f.IsVisible) == 2, "imza isteyen anahtarda API Secret soruluyor");
-            All<SecretField>(page).Last().Value = "right-secret";
-            Connect(w, "signature-12345678", "");
-            Check(WiroAccount.Key != null && WiroAccount.Key.Secret == "right-secret" && WiroAccount.Balance == 12.5, "bağlandı, bakiye " + WiroAccount.Balance);
-            Press(Button(page, "Bağlantıyı Kaldır"));
-            Check(WiroAccount.Key != null && questions.Count == 1, "bağlantı sorulmadan kaldırılmıyor");
-            answer = 0;
-            Press(Button(page, "Bağlantıyı Kaldır"));
-            Check(WiroAccount.Key == null && All<SecretField>(page).All(f => f.Value == ""), "bağlantı kaldırıldı");
-            Connect(w, "run-12345678", "");
-            Check(WiroAccount.KeepsFiles, "silme izni olmayan anahtar biliniyor");
-            Press(Button(page, "Bağlantıyı Kaldır"));
-            answer = 1;
-            Connect(w, "good-12345678", "");
-            Check(!WiroAccount.KeepsFiles, "tam yetkili anahtar");
             ShootText(w, "start");
+            Check(speech.All.Count == 0 && Shows(page, Text.Get("Ücretsiz. Hepsi bu bilgisayarda olur, sesin dışarı çıkmaz.") + TranscribePage.FirstTime(SpeechModel.For("tr"))), "sayfa açılınca bir şey inmiyor, ineceği yazıyor");
+            speech.Mode = FakeSpeech.Mood.Slow;
+            Press(Button(page, "Yazıya Dök"));
+            Check(WaitFor(() => m.Speech.Stage == Recognizer.Fetching && m.Speech.Progress > 0.1, 20000) && m.Speech.Fetches, "iniyor");
+            ShootText(w, "fetching");
+            Press(Button(page, "Vazgeç"));
+            Check(!m.Speech.IsRunning && m.Speech.Problem == null && m.Speech.Spoken == null && Button(page, "Yazıya Dök").IsEnabled, "vazgeçildi");
+            speech.Mode = FakeSpeech.Mood.Broken;
+            Press(Button(page, "Yazıya Dök"));
+            Check(WaitFor(() => !m.Speech.IsRunning, 20000) && m.Speech.Problem != null && Shows(page, m.Speech.Problem), "bağlantı kesildi: " + m.Speech.Problem);
+            ShootText(w, "fault");
+            speech.Mode = FakeSpeech.Mood.Good;
 
             Console.WriteLine("Yazıya dökme");
-            List<Passage> parts = new List<Passage> { new Passage { Start = 0, End = cut } };
-            SpeechTest.Publish(folder, Heard(voice, parts), parts, "tr");
-            WiroAccount.Connect(new WiroKey("ending-12345678", ""), 1, false);
-            Press(Button(page, "Yazıya Dök"));
-            Check(WaitFor(() => m.Speech.Stage == Recognizer.Recognizing, 20000), "yazıya dökülüyor");
-            Press(Button(page, "Vazgeç"));
-            string told = Text.Get("Vazgeçilen bir iş durdurulamadan Wiro'da bitti.");
-            Check(WaitFor(() => All<TextBlock>(page).Any(t => t.IsVisible && t.Text.StartsWith(told)), 10000) && m.Speech.Problem == null && m.Speech.Spoken == null, "durdurulamayan işin ücreti söyleniyor");
-            ShootText(w, "notice");
-            WiroAccount.Connect(new WiroKey("good-12345678", ""), 12.5, false);
-            Press(Button(page, "Yazıya Dök"));
-            Check(m.Speech.IsRunning, "başladı");
-            ShootText(w, "running");
-            Check(WaitFor(() => !m.Speech.IsRunning, 30000) && m.Speech.Spoken != null, "bitti " + m.Speech.Problem);
+            using (ManualResetEvent until = new ManualResetEvent(false))
+            {
+                speech.Until = until;
+                Press(Button(page, "Yazıya Dök"));
+                Check(WaitFor(() => m.Speech.Stage == Recognizer.Recognizing, 20000), "dosya indi, yazıya dökülüyor");
+                ShootText(w, "running");
+                until.Set();
+                Check(WaitFor(() => !m.Speech.IsRunning, 30000) && m.Speech.Spoken != null, "bitti " + m.Speech.Problem);
+                speech.Until = null;
+            }
             SpokenText spoken = m.Speech.Spoken;
             Wait(200);
             int count = voice.Words.Count(x => x.Start < cut);
-            Check(spoken.Words.Length == count && m.Speech.Missing.Count == 0, count + " kelime, eksik yok");
+            Check(spoken.Words.Length == count && speech.Silent == 0 && m.Speech.Missing.Count == 0, count + " kelime, eksik yok");
             Check(m.UndoTitle == Text.Get("Geri Al") && File.Exists(Path.Combine(place, Project.TranscriptFileName)), "geri alınacak bir adım değil, dosyası yazıldı");
             ShootText(w, "text");
             Shoot(w, "editor-text");
@@ -130,8 +125,6 @@ namespace Kadraj.App
             page.Section = 0;
             Wait(50);
             ShootText(w, "missing");
-            parts = new List<Passage> { new Passage { Start = cut, End = length } };
-            SpeechTest.Publish(folder, Heard(voice, parts), parts, "tr");
             List<Correction> corrections = m.Project.Corrections;
             Press(Button(page, "Eksikleri Yazıya Dök"));
             Check(WaitFor(() => !m.Speech.IsRunning, 30000) && m.Speech.Missing.Count == 0, "eksik kalmadı " + m.Speech.Problem);
@@ -139,7 +132,8 @@ namespace Kadraj.App
             Check(page.Section == 0 && All<SpokenList>(page).Single().IsVisible, "yeni metin görünüyor");
 
             Console.WriteLine("Vazgeçme ve kapatma");
-            WiroAccount.Connect(new WiroKey("slow-12345678", ""), 1, false);
+            ManualResetEvent hold = new ManualResetEvent(false);
+            speech.Until = hold;
             page.BeginAgain();
             Wait(50);
             ComboBox language = All<ComboBox>(page).Single(b => b.IsVisible);
@@ -150,7 +144,7 @@ namespace Kadraj.App
             Check(language.SelectedItem.ToString() == "Türkçe" && Settings.Shared.SpeechLanguage == "en", "metnin dili öneriliyor: " + language.SelectedItem);
             ShootText(w, "again");
             Press(Button(page, "Yazıya Dök"));
-            Check(WaitFor(() => m.Speech.Stage == Recognizer.Waiting, 20000), "sırada bekliyor");
+            Check(WaitFor(() => m.Speech.Stage == Recognizer.Recognizing, 20000), "dinliyor");
             questions.Clear();
             w.Close();
             Check(w.IsVisible && questions.Count == 1, "kapatırken soruluyor");
@@ -160,7 +154,7 @@ namespace Kadraj.App
             Check(All<SpokenList>(page).Single().IsVisible, "metne dönüldü");
             page.BeginAgain();
             Press(Button(page, "Yazıya Dök"));
-            Check(WaitFor(() => m.Speech.Stage == Recognizer.Waiting, 20000), "yine sırada");
+            Check(WaitFor(() => m.Speech.Stage == Recognizer.Recognizing, 20000), "yine dinliyor");
             answer = 0;
             w.Close();
             Wait(100);
@@ -174,16 +168,21 @@ namespace Kadraj.App
             w.Inspector.Tab = InspectorTab.Text;
             Wait(500);
             Check(m.Speech.Spoken != null && m.Speech.Spoken.Words.Length == voice.Words.Count && m.Project.VideoTexts != null, "metin ve öneriler duruyor");
-            WiroAccount.Connect(new WiroKey("stuck-12345678", ""), 1, false);
             page = w.Inspector.TextPage;
             page.Section = 2;
             Wait(50);
-            Press(Button(page, "Yeniden Yaz"));
-            Wait(700);
-            w.Close();
-            Job.WaitForAll(5000);
-            string asked = string.Join(" ", File.ReadAllLines(Path.Combine(folder, "requests.txt")).Where(l => l.Contains("\"key\": \"stuck\"")).Select(l => new[] { "Run/", "Cancel", "Kill", "InputOutputDelete", "" }.First(l.Contains)).Where(l => l.Length > 0));
-            Check(asked == "Run/ Cancel Kill InputOutputDelete", "pencere kapanınca öneri de durduruldu: " + asked);
+            using (ManualResetEvent until = new ManualResetEvent(false))
+            {
+                minds.Forget();
+                minds.Plan(new FakeMinds.Turn { Words = "Hâlâ yazıyor", Until = until });
+                Press(Button(page, "Yeniden Yaz"));
+                Check(WaitFor(() => minds.Questions.Count == 1, 10000), "yazılıyor");
+                w.Close();
+                System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
+                Job.WaitForAll(5000);
+                Check(clock.ElapsedMilliseconds < 3000, "pencere kapanınca öneri de durdu: " + clock.ElapsedMilliseconds + " ms");
+                until.Set();
+            }
             KadrajApp.OpenEditor(p);
             w = Open<EditorWindow>();
             w.Inspector.Tab = InspectorTab.Text;
@@ -206,86 +205,26 @@ namespace Kadraj.App
             }
             Press(Button(page, "Yeniden Dene"));
             Check(m.Speech.Spoken != null && All<SpokenList>(page).Single().IsVisible, "açıldı");
-            p = Late(p, voice, place, cut);
-            w = Open<EditorWindow>();
             w.Inspector.TextPage.BeginAgain();
             Wait(50);
             Press(Button(w.Inspector.TextPage, "Yazıya Dök"));
+            Check(WaitFor(() => m.Speech.Stage == Recognizer.Recognizing, 20000), "bir kez daha dinliyor");
             ProjectStore.Shared.Delete(p);
             Wait(100);
             Check(Open<EditorWindow>() == null && !Directory.Exists(place), "yazıya dökülürken silindi, dosyalar bırakıldı");
             Job.WaitForAll(5000);
-            return Finish();
+            hold.Dispose();
         }
 
-        /// <summary>Whoever gives up gets what is paid for, but keeps the text that is there.</summary>
-        static Project Late(Project p, SpeechTest.Recording voice, string place, double cut)
+        static bool Shows(DependencyObject page, string text)
         {
-            Console.WriteLine("Vazgeçilmişken gelen metin");
-            double longest = Recognizer.Longest;
-            Recognizer.Longest = 36;
-            List<Passage> whole = new List<Passage> { new Passage { Start = 0, End = SpeechTest.Recording.Length } };
-            SpeechTest.Publish(folder, Heard(voice, whole).Where(x => x.Start < 15).ToList(), whole, "tr");
-            string cost = WiroAccount.Spent(0.0024).Trim();
-            EditorWindow w = Open<EditorWindow>();
-            SpokenText before = w.Model.Speech.Spoken;
-            Check(GivesUpHalfway(w, "halt-12345678"), "ilk bölümden sonra vazgeçildi");
-            Check(WaitFor(() => WiroAccount.Notice != null, 10000) && WiroAccount.Notice.Contains(cost), "ücreti söyleniyor: " + WiroAccount.Notice);
-            Check(before != null && w.Model.Speech.Spoken == before, "duran metin değişmedi");
-            w.Close();
-            Wait(50);
-
-            File.Delete(Path.Combine(place, Project.TranscriptFileName));
-            KadrajApp.OpenEditor(p);
-            w = Open<EditorWindow>();
-            w.Inspector.Tab = InspectorTab.Text;
-            Wait(500);
-            Check(w.Model.Speech.Spoken == null, "metin yok");
-            Check(GivesUpHalfway(w, "halt-87654321"), "ilk bölümden sonra yine vazgeçildi");
-            Check(WaitFor(() => w.Model.Speech.Spoken != null, 10000) && w.Model.Speech.Missing.Count == 1, "ilk bölüm geldi, gerisi eksik");
-            Check(w.Model.Speech.News.Contains(cost) && WiroAccount.Notice == null, "haberi: " + w.Model.Speech.News);
-            Recognizer.Longest = longest;
-            return w.Model.Project;
-        }
-
-        static bool GivesUpHalfway(EditorWindow w, string key)
-        {
-            TextPage page = w.Inspector.TextPage;
-            WiroAccount.Connect(new WiroKey(key, ""), 1, false);
-            if (w.Model.Speech.Spoken != null) page.BeginAgain();
-            Wait(50);
-            Press(Button(page, "Yazıya Dök"));
-            bool isHalfway = WaitFor(() => w.Model.Speech.Stage == Recognizer.Waiting && w.Model.Speech.Progress > 0.1, 30000);
-            Press(Button(page, "Vazgeç"));
-            return isHalfway && !w.Model.Speech.IsRunning;
-        }
-
-        static int Requests()
-        {
-            string log = Path.Combine(folder, "requests.txt");
-            return File.Exists(log) ? File.ReadAllLines(log).Length : 0;
-        }
-
-        static List<SpokenWord> Heard(SpeechTest.Recording voice, List<Passage> parts)
-        {
-            return SpeechTest.Recording.Heard(voice.Words, 4).Where((x, i) => parts.Exists(q => voice.Words[i].Start >= q.Start && voice.Words[i].End <= q.End)).ToList();
+            return All<TextBlock>(page).Any(t => t.IsVisible && t.Text == text);
         }
 
         static void ShootText(EditorWindow w, string name)
         {
             Wait(120);
             ShootPart(w.Inspector, "text-" + name);
-        }
-
-        /// <param name="message">What has to be said about it; "" = nothing, it works; null = anything</param>
-        static void Connect(EditorWindow w, string key, string message)
-        {
-            TextPage page = w.Inspector.TextPage;
-            All<SecretField>(page).First().Value = key;
-            Press(Button(page, "Bağla"));
-            WaitFor(() => WiroAccount.Key != null || All<Button>(page).Any(b => b.IsVisible && b.IsEnabled && TextOf(b) == Text.Get("Bağla")), 10000);
-            bool isFine = message == null || (message == "" ? WiroAccount.Key != null : WiroAccount.Key == null && All<TextBlock>(page).Any(t => t.IsVisible && t.Text == Text.Get(message)));
-            Check(isFine, key.Split('-')[0] + (isFine ? "" : ": " + string.Join(" | ", All<TextBlock>(page).Where(t => t.IsVisible).Select(t => t.Text))));
         }
 
         static void Cutting(EditorWindow w)
@@ -523,16 +462,30 @@ namespace Kadraj.App
             TextPage page = w.Inspector.TextPage;
             page.Section = 2;
             Wait(50);
-            File.WriteAllText(Path.Combine(folder, "writing.txt"), "{\"titles\":[\"Kadraj ile ekran kaydı nasıl alınır?\",\" Beş dakikada ekran kaydı \",\"\"],\"description\":\"Bu videoda <Kadraj> ile ekran kaydı almayı gösteriyorum.\\n\\n\\n"
-                + "• Kaydı başlatma\\n• Düzenleme\\n• Dışa aktarma\",\"chapters\":[{\"sentence\":1,\"title\":\"Giriş\"},{\"sentence\":3,\"title\":\"Düzenleme\"},{\"sentence\":6,\"title\":\"Dışa aktarma\"},{\"sentence\":900,\"title\":\"Yok\"}]}");
+            ShootText(w, "youtube-connect");
+            Check(!All<Button>(page).Any(b => b.IsVisible && TextOf(b) == Text.Get("Öneri Yaz")), "hesap yokken yazdırılamıyor");
+            Press(Button(page, "Hesap Bağla"));
+            Wait(150);
+            Check(w.Inspector.Tab == InspectorTab.Assistant && All<Button>(w.Inspector.Assistant).Any(b => b.IsVisible && TextOf(b) == Text.Get("ChatGPT ile Devam Et")) && minds.All.Count == 0, "hesap bağlanan yer açıldı");
+            Kadraj.Assistant.Accounts.Connect(Kadraj.Assistant.Way.Claude, FakeMinds.ClaudeKey);
+            w.Inspector.Tab = InspectorTab.Text;
+            page.Section = 2;
+            Wait(100);
             ShootText(w, "youtube-empty");
+            // Chapters are at least ten seconds long.
+            List<Suggestions.Line> said = Suggestions.LinesOf(m.Project, m.Speech.Spoken);
+            int second = said.FindIndex(l => l.Time > 12) + 1, third = said.FindIndex(l => l.Time > said[second - 1].Time + 12) + 1;
+            string answer = "{\"titles\":[\"Kadraj ile ekran kaydı nasıl alınır?\",\" Beş dakikada ekran kaydı \",\"\"],\"description\":\"Bu videoda <Kadraj> ile ekran kaydı almayı gösteriyorum.\\n\\n\\n"
+                + "• Kaydı başlatma\\n• Düzenleme\\n• Dışa aktarma\",\"chapters\":[{\"sentence\":1,\"title\":\"Giriş\"},{\"sentence\":" + second + ",\"title\":\"Düzenleme\"},{\"sentence\":" + third + ",\"title\":\"Dışa aktarma\"},{\"sentence\":900,\"title\":\"Yok\"}]}";
+            minds.Forget();
+            minds.Plan(new FakeMinds.Turn { Tools = new[] { "write_video_texts", answer } });
             Press(Button(page, "Öneri Yaz"));
-            Check(WaitFor(() => m.Project.VideoTexts != null, 20000), "yazıldı");
+            Check(WaitFor(() => m.Project.VideoTexts != null, 20000) && minds.Complaints.Length == 0, "yazıldı " + minds.Complaints);
             Wait(100);
             VideoTexts t = m.Project.VideoTexts;
             Check(t.Titles.SequenceEqual(new[] { "Kadraj ile ekran kaydı nasıl alınır?", "Beş dakikada ekran kaydı" }) && t.Description.Contains("‹Kadraj›") && t.Description.Split('\n').Length == 5 && t.Chapters.Count == 3, "okundu");
             string full = t.FullDescription(m.Map);
-            Check(full.Contains("\n\n00:00 Giriş\n00:"), "bölümler: " + full.Substring(full.IndexOf("00:00")).Replace("\n", " / "));
+            Check(full.Contains("\n\n00:00 Giriş\n00:"), "bölümler: " + full.Substring(Math.Max(0, full.IndexOf("00:00"))).Replace("\n", " / "));
             ShootText(w, "youtube");
             Press(Button(page, "Kopyala"));
             Wait(30);
@@ -543,9 +496,15 @@ namespace Kadraj.App
             Wait(30);
             Check(m.Project.VideoTexts == null, "geri alındı");
             m.Redo();
-            File.WriteAllText(Path.Combine(folder, "writing.txt"), "Üzgünüm, bunu yapamam.");
+            minds.Forget();
+            minds.Plan(new FakeMinds.Turn { Words = "Üzgünüm, bunu yapamam." });
             Press(Button(page, "Yeniden Yaz"));
-            Check(WaitFor(() => All<TextBlock>(page).Any(x => x.IsVisible && x.Text.StartsWith(Text.Get("Wiro'nun cevabı anlaşılamadı."))), 20000) && Json.Same(m.Project.VideoTexts, t), "anlamsız cevap öneriyi bozmadı");
+            Check(WaitFor(() => Shows(page, Text.Get("Gelen cevap anlaşılamadı. Yeniden dene.")), 20000) && Json.Same(m.Project.VideoTexts, t), "anlamsız cevap öneriyi bozmadı");
+            minds.Forget();
+            minds.Plan(new FakeMinds.Turn { Status = 402, Code = "billing_error" });
+            Press(Button(page, "Yeniden Yaz"));
+            Check(WaitFor(() => All<Button>(page).Any(b => b.IsVisible && TextOf(b) == Text.Get("Bakiye Sayfasını Aç")), 20000) && Json.Same(m.Project.VideoTexts, t), "bakiye yetmeyince nereden yükleneceği yazıyor");
+            ShootText(w, "youtube-fault");
         }
     }
 }

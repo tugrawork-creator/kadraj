@@ -26,7 +26,8 @@ What both share (the model, times and coordinates, what a frame is made of) is d
   channels 13 dB quieter.
 - `Media/` — files: MP4 writer, encoders, GIF, sound mix, and the readers, which also have to cope with films that Kadraj
   has not made (`FilmFile`, `SampleFormat`, `Mp4Fragments`).
-- `Speech/` — what is said: the way of the sound to wiro.ai and of the words back, and where the words really are in it.
+- `Speech/` — what is said: `Recognizer` leads, `SpeechModel` fetches what is needed, `Listener` has another process hear
+  (`Ear`), `WordTimes` finds where the words really are. `Suggestions` has the texts for YouTube written.
 - `Rendering/` — frames: `Layout.cs` (screen and camera on the canvas, as in `Layout.swift`), `Scene` (everything else,
   for all of the video) and `FrameRenderer` (draws it), shaders in `Shaders.hlsl`.
 - `Editor/`, `Export/`, `Library/`, `Recorder/` — the windows and what is behind them.
@@ -613,12 +614,30 @@ the font nor the colours of the one they belong to (`Theme.Install`). Measuring 
 presses raises `Checked`, not `Click`.
 
 ## What is said
-As on the Mac (see there for the rules), with one engine: Windows itself brings nothing that understands Turkish, so it is
-always Wiro. The key is in the credential store of Windows ("Kadraj/Wiro"). With `KADRAJ_SETTINGS` it is only kept in memory,
-so that no test comes near the user's own.
+The rules for a text are those of the Mac (see there). It is written down on this computer, for nothing, and no sound leaves it:
 
-`Transcription` belongs to the editor and runs in a `Job`; closing the window asks first, because the text would be lost and
-Wiro may charge for it all the same. `SpokenList` shows the text: one row for each sentence, made only when it can be seen.
+- `SpeechModel` knows a model for every language that works, at the moment Turkish and English (transducers of NVIDIA NeMo;
+  the Turkish one was trained by ufakai). They are 35 and 105 MB, so they are not in the program: the first one who needs one
+  has it fetched from the releases of this repository, where `scripts/speech_model.py` has put it. Size and SHA-256 are in the
+  program; anything else is thrown away. What breaks off goes on where it was. They lie beside the settings (`speech/`).
+- `Ear` runs them with Windows ML, which every Windows since version 2004 has. That of 2004 knows ONNX up to opset 11, and
+  nothing newer than that is in the models: the script writes them down again in those words. The weights stay as they are.
+- It takes 700 MB of memory and all processors for a while, and Windows ML gives neither back while the program runs. So
+  `Listener` has a second process do it (`Kadraj.exe --listen`, below normal priority). It gets sound and answers words through
+  its own input and output, and is gone as soon as nobody wants more.
+- `Recognizer` only sends what is speech, in pieces of 6 to 20 seconds that end in a silence (`Tape`), at an even loudness.
+  The words come back with the moment at which the model was sure of them. That is not where they begin: `WordTimes` looks for
+  that in the sound itself.
+
+About 6 of 100 words are wrong in clean speech, and it is some 20 times faster than speaking. Whoever changes something in
+`Ear` or in the models has to measure both again, on Windows Server 2022 as well.
+
+`Transcription` belongs to the editor and runs in a `Job`; closing the window asks first, because the text would be lost.
+`SpokenList` shows the text: one row for each sentence, made only when it can be seen. Titles and chapters for YouTube are
+written by whoever the user has connected (`Accounts`); only the text goes there. Kadraj 2 had both done by wiro.ai, with a key
+of the user. That key is deleted when Kadraj starts (`Accounts.ForgetWiro`).
+
+`ReadyClip` puts it together for the page "Yapay Zekâ": the best moment, upright, with subtitles in the look that was chosen.
 
 ## Setup (App/Setup.cs)
 There is no installer. `Kadraj.exe` started from anywhere but its own folder offers to copy itself to
@@ -686,8 +705,8 @@ state), `--ui-editor <dir>` (the editor: its panel, the timeline and the window 
 `--ui-shots <dir> <camera video>` (one picture of every other window),
 `--ui-test <dir> <camera video>` (the whole interface, off the edge of the desktop), `--ui-game <dir> <camera video>` (the
 same for games: what is on top of them, and their clips), `--ui-edit <dir>` (edits the recording
-of the library in that folder, exports and deletes it), `--speech-test <dir>` and `--ui-text <dir>` (everything about the text,
-while `scripts/fake_wiro.py <dir>` plays Wiro and `KADRAJ_WIRO_URL` is its address). They never touch the recordings, the
+of the library in that folder, exports and deletes it), `--speech-test <dir>` and `--ui-text <dir>` (everything about the text;
+`FakeSpeech` is the server that has a model, and the ear). `--transcribe <language> <file> <text>` is the real thing. They never touch the recordings, the
 settings, the clipboard or the installation of the user: `UiTest.Start` chooses another library, and stops if somebody has
 opened one before. So nothing that needs `ProjectStore.Shared` may be a `static readonly` field. Their output is Turkish
 and ends with "TÜMÜ GEÇTİ" or the number of problems.

@@ -61,9 +61,13 @@ namespace Kadraj.Editor
             SetColumn(side, 1);
             Children.Add(side);
 
-            TextPage = new TextPage(model, thumbnails);
+            TextPage = new TextPage(model, thumbnails, delegate
+            {
+                Tab = InspectorTab.Assistant;
+                Assistant.Connect();
+            });
             Glimpse own = new Glimpse(model, thumbnails);
-            Assistant = new AssistantPage(model, tab => Tab = tab, delegate(int section)
+            Assistant = new AssistantPage(model, thumbnails, tab => Tab = tab, delegate(int section)
             {
                 Tab = InspectorTab.Text;
                 TextPage.Section = section;

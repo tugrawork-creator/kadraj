@@ -109,13 +109,11 @@ namespace Kadraj.App
         /// <summary>What the last one was drawn on with, and what it lay on</summary>
         public ShotHabits ShotHabits = new ShotHabits();
 
-        // Speech. The key for wiro.ai is not here but where Windows keeps passwords.
-        /// <summary>"tr" ..., "auto"; empty: nothing chosen yet</summary>
+        // Speech
+        /// <summary>"tr" ...; empty: nothing chosen yet. Kadraj 2 also knew "auto" and languages that are not there any more.</summary>
         public string SpeechLanguage = "";
-        /// <summary>Names that are hard to guess, separated by commas</summary>
-        public string SpeechTerms = "";
-        /// <summary>The key may not delete what was sent.</summary>
-        public bool WiroKeepsFiles;
+        /// <summary>The look of the subtitles that clips get when Kadraj makes them by itself, see SubtitleDesign.Key</summary>
+        public string ClipLook = "";
 
         // Updates
         public bool AutomaticUpdates = true;

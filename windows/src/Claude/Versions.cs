@@ -118,17 +118,23 @@ namespace Kadraj.Claude
         /// <summary>A name that no other recording has: "Name", "Name 2", "Name 3" ...</summary>
         public static string FreeName(ProjectStore store, string name)
         {
+            return FreeName(store.Projects.ConvertAll(p => p.Name), name);
+        }
+
+        /// <param name="taken">The names that there are</param>
+        public static string FreeName(List<string> taken, string name)
+        {
             // What comes after "Name 2" is "Name 3", if there is a "Name".
             Match counted = Regex.Match(name, "^(.+) [0-9]+$");
-            if (counted.Success && IsTaken(store, name) && IsTaken(store, counted.Groups[1].Value)) name = counted.Groups[1].Value;
+            if (counted.Success && IsTaken(taken, name) && IsTaken(taken, counted.Groups[1].Value)) name = counted.Groups[1].Value;
             string free = name;
-            for (int i = 2; IsTaken(store, free); i++) free = name + " " + i;
+            for (int i = 2; IsTaken(taken, free); i++) free = name + " " + i;
             return free;
         }
 
-        static bool IsTaken(ProjectStore store, string name)
+        static bool IsTaken(List<string> taken, string name)
         {
-            return store.Projects.Exists(delegate(Project p) { return string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase); });
+            return taken.Exists(delegate(string n) { return string.Equals(n, name, StringComparison.OrdinalIgnoreCase); });
         }
 
         /// <summary>Puts an edited copy of a recording into the library, as one of its own. It appears there all at once.</summary>

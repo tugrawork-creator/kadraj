@@ -20,12 +20,13 @@ namespace Kadraj.Speech
         /// <summary>Tests bring a service of their own, on this computer.</summary>
         public const string Variable = "KADRAJ_SPEECH";
         /// <summary>The files of a model; nothing else is taken out of what was fetched.</summary>
-        static readonly string[] Files = { "encoder.onnx", "decoder.onnx", "joiner.onnx", "tokens.txt" };
+        internal static readonly string[] Files = { "encoder.onnx", "decoder.onnx", "joiner.onnx", "tokens.txt" };
         const int Patience = 30000;
 
-        static readonly SpeechModel[] All =
+        static SpeechModel[] All =
         {
-            new SpeechModel { Language = "tr", Name = "tr-1", Size = 34563035, Hash = "" },
+            new SpeechModel { Language = "tr", Name = "tr-1", Size = 34553833, Hash = "9b90f6ce1419bb083a87824f41c7d4b30e309107a693706330fa5b13d19f9fa7" },
+            new SpeechModel { Language = "en", Name = "en-1", Size = 104600000, Hash = "" },
         };
 
         /// <summary>One window fetches it, the others wait for that.</summary>
@@ -47,6 +48,18 @@ namespace Kadraj.Speech
         public static SpeechModel For(string language)
         {
             return CanWork ? Array.Find(All, m => m.Language == language) : null;
+        }
+
+        /// <summary>For tests: there are only these, and their files are what the test has made. "KADRAJ_SPEECH" says where they are.</summary>
+        internal static void Pretend(params SpeechModel[] made)
+        {
+            All = made;
+        }
+
+        internal static SpeechModel Made(string language, byte[] packed)
+        {
+            using (SHA256 sha = SHA256.Create())
+                return new SpeechModel { Language = language, Name = language + "-0", Size = packed.Length, Hash = BitConverter.ToString(sha.ComputeHash(packed)).Replace("-", "") };
         }
 
         /// <summary>The languages that this computer can write down by itself</summary>
@@ -166,6 +179,7 @@ namespace Kadraj.Speech
                 {
                     // Whoever does not want to continue sends all of it.
                     if (answer.StatusCode != HttpStatusCode.PartialContent) file.SetLength(0);
+                    long end = file.Length + answer.ContentLength;
                     byte[] some = new byte[81920];
                     int count;
                     while ((count = data.Read(some, 0, some.Length)) > 0)
@@ -176,6 +190,9 @@ namespace Kadraj.Speech
                         file.Write(some, 0, count);
                         progress((double)file.Length / Size);
                     }
+                    cancel.ThrowIfCancellationRequested();
+                    // The connection has ended early, and .NET says nothing about it. What is there stays for the next time.
+                    if (file.Length < end && file.Length < Size) throw new WebException("", WebExceptionStatus.ConnectionClosed);
                 }
             }
         }

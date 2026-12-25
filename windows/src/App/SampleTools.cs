@@ -43,7 +43,7 @@ namespace Kadraj.App
 
         static Transcript Text()
         {
-            Transcript t = new Transcript { Language = "tr", Engine = "wiro" };
+            Transcript t = new Transcript { Language = "tr", Engine = "kadraj" };
             t.Covered.Add(new Passage { Start = 0, End = Length });
             Add(t, 0.2, 4.4, "Merhaba, bugün size Kadraj ile ekran kaydı almayı göstereceğim.");
             Add(t, 5.6, 8.4, "Önce ekranı kaydediyoruz, sonra da metinden kesiyoruz.");
