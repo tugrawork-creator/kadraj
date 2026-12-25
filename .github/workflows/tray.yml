@@ -1,0 +1,31 @@
+# An experiment, never merged: only the clicks on the icon beside the clock.
+name: Icon experiment
+on:
+  push:
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  click:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-latest]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: cmd //c 'windows\build.cmd release'
+      - name: What other tests leave behind
+        run: |
+          cmd //c 'start "" /max cmd /k echo a console in the way'
+          cmd //c 'start "" explorer C:\Windows' || true
+          sleep 6
+      - name: Click the icon beside the clock
+        timeout-minutes: 6
+        run: cmd //c "windows\\tests\\tray-test.cmd ..\\check\\tray"
