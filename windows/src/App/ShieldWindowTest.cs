@@ -218,7 +218,8 @@ namespace Kadraj.App
 
         static void CheckBlind()
         {
-            const double from = 0.6, until = 1;
+            // It takes a moment to begin, on a busy computer half a second. Until then everything is hidden.
+            const double from = 1.4, until = 1.8;
             string folder = Path.Combine(Path.GetTempPath(), "kadraj-shield-" + Guid.NewGuid().ToString("N")), before = Environment.GetEnvironmentVariable("KADRAJ_SETTINGS");
             // That something went wrong is not to stand in the log of the user.
             Environment.SetEnvironmentVariable("KADRAJ_SETTINGS", Path.Combine(folder, "settings.json"));
@@ -237,13 +238,13 @@ namespace Kadraj.App
                 using (Gpu gpu = new Gpu())
                 using (StreamShield shield = new StreamShield(gpu, () => display, () => Area.Unit, new ShieldRules(new[] { "game" }), windows))
                 {
-                    while (seconds() < 2.6) Thread.Sleep(5);
+                    while (seconds() < 3.4) Thread.Sleep(5);
                     List<Area> now = new List<Area>();
-                    bool isOpen = shield.Hidden(clock(0.35), now) && now.Count == 0, isClosed = !shield.Hidden(clock(0.9), now) && !shield.Hidden(clock(1.3), now);
+                    bool isOpen = shield.Hidden(clock(0.95), now) && now.Count == 0, isClosed = !shield.Hidden(clock(1.7), now) && !shield.Hidden(clock(2.1), now);
                     now.Clear();
-                    Check(isOpen && isClosed && shield.Hidden(clock(2.3), now) && now.Count == 0, "bakarken bir şey ters giderse hepsi kapanıyor, düzelince geri açılıyor");
+                    Check(isOpen && isClosed && shield.Hidden(clock(3.1), now) && now.Count == 0, "bakarken bir şey ters giderse hepsi kapanıyor, düzelince geri açılıyor");
                     List<HiddenPlace> hidden = shield.Notes.Of(t => t - start);
-                    Check(!IsHidden(hidden, 0.3, 0.2, 0.2) && IsHidden(hidden, 0.9, 0.2, 0.2) && IsHidden(hidden, 1.3, 0.2, 0.2) && !IsHidden(hidden, 2.3, 0.2, 0.2), "kayda da öyle geçti");
+                    Check(!IsHidden(hidden, 0.95, 0.2, 0.2) && IsHidden(hidden, 1.7, 0.2, 0.2) && IsHidden(hidden, 2.1, 0.2, 0.2) && !IsHidden(hidden, 3.1, 0.2, 0.2), "kayda da öyle geçti");
                     Check(File.Exists(CrashLog.FileName), "neden olduğu bir kez yazıldı");
                 }
             }
