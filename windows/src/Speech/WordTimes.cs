@@ -87,6 +87,13 @@ namespace Kadraj.Speech
             return found;
         }
 
+        /// <summary>These parts without the times when nobody says anything for long: there is nothing to listen to.</summary>
+        public List<Passage> Spoken(List<Passage> parts)
+        {
+            const double longest = 2, beside = 0.4;
+            return Passage.Without(parts, silences.FindAll(s => s.Length > longest).ConvertAll(s => new Passage { Start = s.Start <= 1e-9 ? 0 : s.Start + beside, End = s.End >= duration - Step ? duration : s.End - beside }));
+        }
+
         /// <summary>So much of a pause stays before the word that follows it; twice as much behind the one before it.</summary>
         public static double PauseBefore(double shortest)
         {

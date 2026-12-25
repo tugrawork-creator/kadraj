@@ -21,6 +21,8 @@ namespace Kadraj.Speech
         public string Language;
         /// <summary>Names and words that are hard to guess, separated by commas</summary>
         public string Terms;
+        /// <summary>This computer does it by itself; null = Wiro does, with the key</summary>
+        public SpeechModel Model;
         public WiroKey Key;
         /// <summary>Only what a text does not have yet is asked for: that nobody speaks there is an answer too.</summary>
         public bool IsRest;
@@ -40,12 +42,13 @@ namespace Kadraj.Speech
     }
 
     /// <summary>
-    /// Writes down what is said in a recording: sends the sound of the microphone to a recognition at wiro.ai and finds out
-    /// from the sound where its words really begin and end. The same steps as on the Mac (Recognizer.swift).
+    /// Writes down what is said in a recording. This computer does it by itself, and nothing leaves it. For the languages that it
+    /// does not know, the sound of the microphone goes to a recognition at wiro.ai if the user has an account there. In both cases
+    /// the sound tells where the words really begin and end. The same steps as on the Mac (Recognizer.swift).
     /// </summary>
     static class Recognizer
     {
-        public const int Preparing = 0, Sending = 1, Waiting = 2, Recognizing = 3;
+        public const int Preparing = 0, Sending = 1, Waiting = 2, Recognizing = 3, Fetching = 4;
 
         const string Model = "nvidia/nemotron-3-5-transcribe-30b-a4b";
         /// <summary>US dollars for a second of sound</summary>
@@ -54,6 +57,13 @@ namespace Kadraj.Speech
         public static double Longest = 3500;        // the tests have no recording like that
         /// <summary>How loud speech should be, and how much louder it is made at most (dB).</summary>
         const double Loudness = -20, MostGain = 24;
+        /// <summary>The same for the ear of this computer. It has no limit, but it does not hear what is very quiet.</summary>
+        const double LoudnessHere = -14, MostGainHere = 46;
+        /// <summary>What it listens to at once (seconds), and the silence around that (steps)</summary>
+        const double LongestPiece = 20, ShortestPiece = 6;
+        const int Beside = 80;
+        /// <summary>Whoever is silent for so long begins another sentence (seconds).</summary>
+        const double Rest = 1.2;
         /// <summary>Longer sentences (words) are divided: nobody finds anything in them.</summary>
         const int LongestSentence = 40;
 
@@ -77,6 +87,73 @@ namespace Kadraj.Speech
 
         /// <summary>For an MTA thread. Throws WiroException and UserException with messages for the user.</summary>
         public static SpeechResult Run(SpeechOrder order, CancellationToken cancel, Action<int, double> progress)
+        {
+            return order.Model != null ? RunHere(order, cancel, progress) : RunAtWiro(order, cancel, progress);
+        }
+
+        // ------------------------------------------------------------------ On this computer
+
+        static SpeechResult RunHere(SpeechOrder order, CancellationToken cancel, Action<int, double> progress)
+        {
+            SpeechResult result = new SpeechResult { Transcript = new Transcript { Language = order.Model.Language, Engine = "kadraj" } };
+            order.Model.Fetch(cancel, delegate(double done) { progress(Fetching, done); });
+            List<SpokenWord> heard = new List<SpokenWord>();
+            WordTimes times;
+            using (SpeechSound sound = new SpeechSound(order.File, order.Duration, order.Parts))
+            {
+                float[] power = sound.Listen(cancel, delegate(double done) { progress(Preparing, done); });
+                times = new WordTimes(power, order.Duration);
+                if (times.IsSilent && !order.IsRest) throw new UserException(Text.Get("Bu kayıtta hiç ses duyulmuyor."));
+                Tape all = new Tape(times.IsSilent ? new List<Passage>() : times.Spoken(order.Parts), sound.Steps);
+                if (all.Length > 0)
+                {
+                    double gain = Math.Pow(10, Math.Min(LoudnessHere - times.Speech, MostGainHere) / 20), done = 0;
+                    progress(Recognizing, 0);
+                    using (Listener listener = new Listener(order.Model.Folder, cancel))
+                        foreach (Tape t in all.Split(power, (int)(LongestPiece / SpeechSound.Step), (int)(ShortestPiece / SpeechSound.Step)))
+                        {
+                            cancel.ThrowIfCancellationRequested();
+                            foreach (EarWord w in Hear(listener, sound.Samples(t, gain, Beside), order.Model, done == 0, cancel))
+                            {
+                                double start = Math.Max(0, w.Start - Beside * SpeechSound.Step);
+                                Keep(new SpokenWord { Text = Transcript.Clean(w.Text), Start = start, End = Math.Max(start, w.End - Beside * SpeechSound.Step) }, t, heard);
+                            }
+                            done += t.Length;
+                            progress(Recognizing, done / all.Length);
+                        }
+                }
+            }
+            for (int i = 1; i < heard.Count; i++) heard[i].Sentence = heard[i - 1].Sentence + (IsEnd(heard[i - 1], heard[i]) ? 1 : 0);
+            Fill(result.Transcript, times.Arrange(heard), order.Parts);
+            return result;
+        }
+
+        static List<EarWord> Hear(Listener listener, float[] samples, SpeechModel model, bool isFirst, CancellationToken cancel)
+        {
+            try
+            {
+                return listener.Listen(samples);
+            }
+            catch (IOException)
+            {
+                cancel.ThrowIfCancellationRequested();
+                // It did not even begin: perhaps its files are damaged.
+                if (isFirst) model.Forget();
+                throw new UserException(Text.Get(isFirst ? "Konuşma tanıma başlayamadı. Yeniden denersen konuşma dosyası baştan iner. Yine olmazsa bu bilgisayarın Windows'u onu çalıştıramıyor demektir."
+                    : "Konuşma tanıma yarıda kaldı. Yeniden dene; bellek azsa önce büyük programları kapat."));
+            }
+        }
+
+        /// <summary>A full stop, unless a small letter follows ("3. sırada"), or a long silence.</summary>
+        static bool IsEnd(SpokenWord word, SpokenWord next)
+        {
+            string text = word.Text.TrimEnd('"', '”', '’', '\'', ')');
+            return next.Start - word.End >= Rest || text.Length > 0 && ".?!…".IndexOf(text[text.Length - 1]) >= 0 && !char.IsLower(next.Text[0]);
+        }
+
+        // ------------------------------------------------------------------ At Wiro
+
+        static SpeechResult RunAtWiro(SpeechOrder order, CancellationToken cancel, Action<int, double> progress)
         {
             SpeechResult result = new SpeechResult { Transcript = new Transcript { Language = order.Language == "auto" ? "" : order.Language, Engine = "wiro" } };
             WordTimes times;
@@ -312,14 +389,20 @@ namespace Kadraj.Speech
                 int number = heard.Count > 0 ? heard[heard.Count - 1].Sentence + 1 : 0;
                 foreach (SpokenWord w in s.ToWords())
                 {
-                    tape.ToSource(w);
-                    // Nobody says a word before the one that comes ahead of it.
-                    if (heard.Count > 0) w.Start = Math.Max(w.Start, heard[heard.Count - 1].Start);
-                    w.End = Math.Max(w.End, w.Start);
                     w.Sentence = number;
-                    heard.Add(w);
+                    Keep(w, tape, heard);
                 }
             }
+        }
+
+        static void Keep(SpokenWord word, Tape tape, List<SpokenWord> heard)
+        {
+            if (word.Text.Length == 0) return;
+            tape.ToSource(word);
+            // Nobody says a word before the one that comes ahead of it.
+            if (heard.Count > 0) word.Start = Math.Max(word.Start, heard[heard.Count - 1].Start);
+            word.End = Math.Max(word.End, word.Start);
+            heard.Add(word);
         }
 
         static void Fill(Transcript transcript, List<SpokenWord> words, List<Passage> parts)

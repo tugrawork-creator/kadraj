@@ -118,6 +118,7 @@ namespace Kadraj.App
                     case "--capture-sizes": return CaptureCheck.Resized();
                     case "--speech-test": return SpeechTest.Run(a[1]);
                     case "--text": return TextTools.Run(a[1], a[2]);
+                    case "--transcribe": return TextTools.Transcribe(a[1], a[2], a[3]);
                     case "--store-test": return StoreTest.Run(a[1], Path.GetFullPath(a[2]));
                     case "--ui-test": return UiTest.Flow(a[1], Path.GetFullPath(a[2]));
                     case "--ui-shots": return UiTest.Shots(a[1], Path.GetFullPath(a[2]));

@@ -122,16 +122,24 @@ namespace Kadraj.Editor
         /// <summary>What the last text was like, for the user.</summary>
         public string News { get; private set; }
 
-        /// <summary>Begins, with the key that is connected.</summary>
+        /// <summary>This computer does it by itself, or did the last time.</summary>
+        public bool IsHere { get; private set; }
+        /// <summary>For that it had to fetch something first.</summary>
+        public bool Fetches { get; private set; }
+
+        /// <summary>Begins: on this computer if it knows the language, otherwise at Wiro with the key that is connected.</summary>
         /// <param name="language">"tr" ..., or "auto"</param>
         /// <param name="parts">What to listen to</param>
         public void Start(string language, string terms, List<Passage> parts)
         {
             Project p = model.Project;
             WiroKey key = WiroAccount.Key;
-            if (IsRunning || isDisposed || model.IsDeleted || key == null || !p.HasMicAudio || IsBusy) return;
+            SpeechModel own = SpeechModel.For(language);
+            if (IsRunning || isDisposed || model.IsDeleted || own == null && key == null || !p.HasMicAudio || IsBusy) return;
             isRest = Spoken != null && parts == Missing;
-            SpeechOrder order = new SpeechOrder { File = Path.Combine(model.Folder, p.Camera.File), Duration = p.Duration, Parts = parts, Language = language, Terms = terms, Key = key, IsRest = isRest };
+            SpeechOrder order = new SpeechOrder { File = Path.Combine(model.Folder, p.Camera.File), Duration = p.Duration, Parts = parts, Language = language, Terms = terms, Model = own, Key = own == null ? key : null, IsRest = isRest };
+            IsHere = own != null;
+            Fetches = own != null && !own.IsHere;
             problem = null;
             used = key;
             WiroAccount.Begins();
@@ -155,11 +163,11 @@ namespace Kadraj.Editor
             if (result == null)
             {
                 problem += WiroAccount.Spent(Cost);
-                WiroAccount.WasUsed();
+                if (!IsHere) WiroAccount.WasUsed();
             }
             else
             {
-                WiroAccount.HasSent(used, result.MayDelete);
+                if (!IsHere) WiroAccount.HasSent(used, result.MayDelete);
                 if (result.Transcript.Words.Length > 0 || isRest) Keep(result);
                 else problem = (problem ?? Text.Get(model.Project.Screen.IsFilm ? "Bu videoda konuşma duyulmadı." : "Bu kayıtta konuşma duyulmadı. Doğru mikrofonla kaydettiğinden emin ol.")) + WiroAccount.Spent(Cost) + WiroAccount.Leftovers(result.LeftFiles, result.MayDelete);
             }
@@ -172,6 +180,8 @@ namespace Kadraj.Editor
         /// </summary>
         void TakeLate(SpeechResult result, SpeechOrder order)
         {
+            // What this computer has done costs nothing, so nobody has to be given what they did not want any more.
+            if (order.Model != null) return;
             WiroAccount.HasSent(order.Key, result.MayDelete);
             if (isDisposed || model.IsDeleted || !order.IsRest && (Spoken != null || result.Transcript.Words.Length == 0))
             {
@@ -268,7 +278,7 @@ namespace Kadraj.Editor
             Tell();
         }
 
-        /// <summary>Returns once the files of the recording are closed. They are only open in the beginning.</summary>
+        /// <summary>Returns once the files of the recording are closed. If Wiro is at work they are only open in the beginning.</summary>
         public void Dispose()
         {
             isDisposed = true;
@@ -276,7 +286,7 @@ namespace Kadraj.Editor
             Job ending = job;
             job.Cancel();
             job = null;
-            if (ending.Stage == Recognizer.Preparing) ending.Wait(3000);
+            if (IsHere || ending.Stage == Recognizer.Preparing) ending.Wait(3000);
         }
     }
 }

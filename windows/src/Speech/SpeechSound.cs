@@ -52,13 +52,15 @@ namespace Kadraj.Speech
 
         /// <summary>Several tapes, none of them longer than this; they end where it is quiet.</summary>
         /// <param name="power">Of every step of the recording</param>
-        public List<Tape> Split(float[] power, int longest)
+        /// <param name="shortest">All but the last one are at least this long; 0 = nearly as long as they may be.</param>
+        public List<Tape> Split(float[] power, int longest, int shortest = 0)
         {
+            if (shortest == 0) shortest = longest / 6 * 5;
             List<Tape> tapes = new List<Tape>();
             int from = 0;
             while (Length - from > longest)
             {
-                int to = Calmest(power, from + longest / 6 * 5, from + longest);
+                int to = Calmest(power, from + shortest, from + longest);
                 tapes.Add(Part(from, to));
                 from = to;
             }
@@ -187,6 +189,55 @@ namespace Kadraj.Speech
                 progress((double)i / Steps);
             }
             return power;
+        }
+
+        /// <summary>What is on a tape as the ear wants it: 16 000 samples a second, with a little silence before and behind it.</summary>
+        /// <param name="gain">Quiet recordings are understood badly.</param>
+        /// <param name="beside">So much silence (steps)</param>
+        public float[] Samples(Tape tape, double gain, int beside)
+        {
+            float[] full = new float[(tape.Length + 2 * beside) * Frames];
+            int part = 0;
+            foreach (Tape.Piece p in tape.Pieces)
+                for (int i = 0; i < p.Count; i++)
+                {
+                    Read(p.Start + i, ref part);
+                    Array.Copy(mono, 0, full, (beside + p.At + i) * Frames, Frames);
+                }
+            // Every third one is enough once what is too high for that has been taken out.
+            float[] few = new float[full.Length / Less];
+            uint noise = 1;
+            for (int i = 0; i < few.Length; i++)
+            {
+                double sum = 0;
+                for (int k = 0; k < Low.Length; k++)
+                {
+                    int at = i * Less + k - Low.Length / 2;
+                    if (at >= 0 && at < full.Length) sum += full[at] * Low[k];
+                }
+                // No room is perfectly silent, and the ear has never heard one that is.
+                noise = noise * 1664525 + 1013904223;
+                few[i] = (float)(sum * gain + ((double)noise / uint.MaxValue - 0.5) * Hiss);
+            }
+            return few;
+        }
+
+        const int Less = AudioReader.Rate / Ear.Rate;
+        const double Hiss = 0.002;
+        /// <summary>Lets through what is below 7.4 kHz.</summary>
+        static readonly double[] Low = LowPass(7400.0 / AudioReader.Rate, 97);
+
+        static double[] LowPass(double limit, int length)
+        {
+            double[] f = new double[length];
+            double sum = 0;
+            for (int i = 0; i < length; i++)
+            {
+                double x = i - length / 2, a = 2 * Math.PI * i / (length - 1);
+                sum += f[i] = (x == 0 ? 2 * limit : Math.Sin(2 * Math.PI * limit * x) / (Math.PI * x)) * (0.42 - 0.5 * Math.Cos(a) + 0.08 * Math.Cos(2 * a));
+            }
+            for (int i = 0; i < length; i++) f[i] /= sum;
+            return f;
         }
 
         /// <summary>Writes what is on a tape into a sound file (.m4a).</summary>

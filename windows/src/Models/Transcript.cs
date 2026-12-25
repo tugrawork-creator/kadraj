@@ -84,7 +84,7 @@ namespace Kadraj.Models
         public int FormatVersion = 1;
         /// <summary>"tr", "en" ...; empty: nobody knows</summary>
         public string Language = "";
-        /// <summary>Who wrote it down: "wiro", "mac"</summary>
+        /// <summary>Who wrote it down: "kadraj" (this computer), "wiro", "mac"</summary>
         public string Engine = "";
         /// <summary>What was listened to. Parts that had been cut out of the video may be missing.</summary>
         public List<Passage> Covered = new List<Passage>();

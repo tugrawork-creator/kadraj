@@ -1,8 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading;
+using Kadraj.Media;
 using Kadraj.Models;
 using Kadraj.Speech;
 
@@ -57,6 +60,29 @@ namespace Kadraj.App
             foreach (Case c in all) Write(c);
             File.WriteAllText(output, o.ToString());
             Console.WriteLine(all.Count + " örnek");
+            return 0;
+        }
+
+        /// <summary>Has a whole sound or film written down by this computer, and tells how long that took.</summary>
+        public static int Transcribe(string language, string file, string output)
+        {
+            SpeechModel model = SpeechModel.For(language);
+            if (model == null) throw new UserException("Bu dil bu bilgisayarda yazıya dökülemiyor: " + language);
+            double duration;
+            using (AudioReader r = AudioReader.Open(file)) duration = r.Duration;
+            Stopwatch clock = Stopwatch.StartNew(), work = null;
+            int last = -1;
+            Transcript t = Recognizer.Run(new SpeechOrder { File = file, Duration = duration, Parts = new List<Passage> { new Passage { End = duration } }, Model = model }, CancellationToken.None, delegate(int stage, double done)
+            {
+                if (stage != last) Console.WriteLine("  " + clock.Elapsed.TotalSeconds.ToString("0.0") + " s: " + stage);
+                if (stage != Recognizer.Fetching && work == null) work = Stopwatch.StartNew();
+                last = stage;
+            }).Transcript;
+            Console.WriteLine(duration.ToString("0") + " s ses, " + work.Elapsed.TotalSeconds.ToString("0.0") + " s sürdü; " + t.Words.Length + " söz, " + t.Sentences.Count + " cümle");
+            o = new StringBuilder();
+            foreach (SpokenSentence s in t.Sentences) Line(s.Words[0].Start.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture), string.Join(" ", s.Words.Select(w => w.Text)));
+            foreach (SpokenWord w in t.Words) Line("word", Show(w));
+            File.WriteAllText(output, o.ToString());
             return 0;
         }
 
