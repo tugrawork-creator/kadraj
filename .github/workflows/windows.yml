@@ -255,6 +255,12 @@ jobs:
           powershell -NoProfile -Command "Expand-Archive older/Kadraj-windows-x64.zip older"
           cmd //c "windows\\tests\\desktop-test.cmd ..\\check\\desktop ..\\older\\Kadraj.exe"
 
+      # The menu beside the clock is a window that belongs to none, and Windows gives the keyboard away while it opens.
+      - name: Click the icon beside the clock
+        if: ${{ !cancelled() && matrix.part == 'interface' }}
+        timeout-minutes: 6
+        run: cmd //c "windows\\tests\\tray-test.cmd ..\\check\\tray"
+
       # Monitors that sleep, and cables that move.
       - name: A display goes and comes back
         if: ${{ !cancelled() && matrix.part == 'engine' }}
