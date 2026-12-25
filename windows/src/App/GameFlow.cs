@@ -150,13 +150,19 @@ namespace Kadraj.App
             Dialog.Robot = null;
             leftOut = null;
             bool isAsked = false;
-            System.Windows.Threading.Dispatcher.CurrentDispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, (Action)delegate
+            // A timer goes on while the question is open. Whatever waits below it does not.
+            System.Windows.Threading.DispatcherTimer press = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
+            press.Tick += delegate
             {
-                isAsked = WaitFor(() => Open<Dialog>() != null, 8000);
+                if (Open<Dialog>() == null) return;
+                press.Stop();
+                isAsked = true;
                 Coordinator.Toggle();
-            });
+            };
+            press.Start();
             Coordinator.Toggle();
             Check(WaitFor(() => isAsked && !Coordinator.IsBusy, 12000) && Open<Dialog>() == null && leftOut == null && ProjectStore.Shared.Projects.Count == before + 1, "oyun yokken soruyor; kısayol soruyu ve kaydı geri alıyor");
+            press.Stop();
             Dialog.Robot = usual;
             Coordinator.LeftOut -= heard;
             Settings.Shared.MicrophoneId = "";
