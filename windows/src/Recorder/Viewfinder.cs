@@ -21,7 +21,6 @@ namespace Kadraj.Recorder
     {
         readonly double radius;
         BitmapSource source;
-        Border shown;
 
         public FadingPicture(double radius)
         {
@@ -36,20 +35,17 @@ namespace Kadraj.Recorder
             {
                 if (source == value) return;
                 source = value;
-                Border old = shown;
-                shown = null;
                 if (value == null)
                 {
                     // Also one that was only just being replaced.
                     Children.Clear();
                     return;
                 }
-                Action gone = delegate { if (old != null) Children.Remove(old); };
                 ImageBrush brush = new ImageBrush(value) { Stretch = Stretch.UniformToFill };
                 RenderOptions.SetBitmapScalingMode(brush, BitmapScalingMode.HighQuality);
-                shown = new Border { Background = brush, CornerRadius = new CornerRadius(radius) };
-                Children.Add(shown);
-                if (old != null) Motion.From(shown, OpacityProperty, 0, 0.16, gone);
+                Border shown = new Border { Background = brush, CornerRadius = new CornerRadius(radius) };
+                if (Children.Count > 0) Motion.Over(this, shown, 0.16);
+                else Children.Add(shown);
             }
         }
     }
