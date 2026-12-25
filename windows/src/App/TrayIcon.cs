@@ -46,6 +46,7 @@ namespace Kadraj.App
             helper = new HwndSource(new HwndSourceParameters("Kadraj") { WindowStyle = unchecked((int)0x80000000), ExtendedWindowStyle = (int)Desktop.ToolWindow, Width = 0, Height = 0 });
             watching = (hook, what, window, item, child, thread, time) => Remember(window);
             watch = Desktop.WatchForeground(watching);
+            Trace("hook " + watch);
             Remember(Desktop.GetForegroundWindow());
             Size size = Forms.SystemInformation.SmallIconSize;
             idle = new Icon(Resources.Open("kadraj.ico"), size);
@@ -117,8 +118,15 @@ namespace Kadraj.App
             icon.ShowBalloonTip(8000, title, text, Forms.ToolTipIcon.None);
         }
 
+        static void Trace(string what)
+        {
+            string file = System.Environment.GetEnvironmentVariable("KADRAJ_TRACE");
+            if (!string.IsNullOrEmpty(file)) System.IO.File.AppendAllText(file, System.DateTime.Now.ToString("HH:mm:ss.fff") + "  " + what + "\r\n");
+        }
+
         void OpenMenu()
         {
+            Trace("menu opens, front " + Desktop.ClassName(Desktop.GetForegroundWindow()));
             ContextMenu now = menu = BuildMenu();
             now.Closed += delegate
             {
@@ -131,6 +139,7 @@ namespace Kadraj.App
         /// <summary>The way to the icon leads over windows of Windows that nobody wants to come back to.</summary>
         void Remember(IntPtr window)
         {
+            Trace("seen " + window + " " + Desktop.ClassName(window) + (window == helper.Handle ? " (own)" : ""));
             if (window == helper.Handle)
             {
                 // A question that was asked from the menu hands the keyboard back to where it was then: here.
@@ -159,9 +168,11 @@ namespace Kadraj.App
         /// </summary>
         void GiveBack()
         {
+            Trace("give back? menu " + (menu != null) + ", front " + Desktop.ClassName(Desktop.GetForegroundWindow()) + (Desktop.GetForegroundWindow() == helper.Handle ? " (own)" : ""));
             if (menu != null || helper.IsDisposed || Desktop.GetForegroundWindow() != helper.Handle) return;
             IntPtr next = formers.Find(w => Desktop.IsWindowVisible(w) && !Desktop.IsIconic(w) && !Desktop.IsCloaked(w));
-            if (next != IntPtr.Zero) Desktop.SetForegroundWindow(next);
+            bool given = next != IntPtr.Zero && Desktop.SetForegroundWindow(next);
+            Trace("give back to " + next + " " + Desktop.ClassName(next) + ": " + given + ", now " + Desktop.ClassName(Desktop.GetForegroundWindow()) + "; list " + string.Join(", ", formers.ConvertAll(w => w + " " + Desktop.ClassName(w) + " " + Desktop.IsWindowVisible(w) + Desktop.IsIconic(w) + Desktop.IsCloaked(w)).ToArray()));
         }
 
         /// <summary>The window of Kadraj from which the user has gone to the icon, as long as nothing else is in front; otherwise null.</summary>

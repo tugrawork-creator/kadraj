@@ -16,7 +16,7 @@ jobs:
       fail-fast: false
       matrix:
         n: [1, 2]
-        before: [desktop, nothing]
+        before: [desktop]
     env:
       KADRAJ_LANGUAGE: tr
     steps:

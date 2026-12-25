@@ -73,6 +73,7 @@ static class TrayTest
         Environment.SetEnvironmentVariable("KADRAJ_LIBRARY", Path.Combine(work, "Kadraj"));
         Environment.SetEnvironmentVariable("KADRAJ_SETTINGS", Path.Combine(work, "settings.json"));
         Environment.SetEnvironmentVariable("KADRAJ_SHOTS", Path.Combine(work, "Resimler"));
+        Environment.SetEnvironmentVariable("KADRAJ_TRACE", Path.Combine(work, "iz.txt"));
         Environment.SetEnvironmentVariable("KADRAJ_SETUP", Path.Combine(work, "Kurulum"));
         // Folders that the tests before this one have left open would lie over the other program.
         Each folder = delegate(IntPtr window, IntPtr data)
@@ -90,7 +91,7 @@ static class TrayTest
             while (true)
             {
                 IntPtr now = GetForegroundWindow();
-                if (now != last) Console.WriteLine("      [" + (since.ElapsedMilliseconds / 1000.0).ToString("0.000") + "] önde " + now + " " + Kind(now));
+                if (now != last) Console.WriteLine("      " + DateTime.Now.ToString("HH:mm:ss.fff") + " önde " + now + " " + Kind(now));
                 last = now;
                 Thread.Sleep(5);
             }
@@ -110,6 +111,8 @@ static class TrayTest
         }
         if (kadraj != null && !kadraj.HasExited) kadraj.Kill();
         try { other.Kill(); } catch (InvalidOperationException) { }
+        string trace = Path.Combine(work, "iz.txt");
+        if (File.Exists(trace)) Console.WriteLine("İZ\r\n" + File.ReadAllText(trace));
         string log = Path.Combine(work, "log.txt");
         if (File.Exists(log))
         {
