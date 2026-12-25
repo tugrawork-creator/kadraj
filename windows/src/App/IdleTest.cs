@@ -197,6 +197,17 @@ namespace Kadraj.App
             w.Close();
         }
 
+        /// <summary>The window manager is found at once, and it is the right one.</summary>
+        static void WhoDraws()
+        {
+            Console.WriteLine("Ekranı çizen program");
+            int byName = GraphicsCapture.PainterByName(), byWindow = GraphicsCapture.PainterByWindow();
+            System.Diagnostics.Stopwatch s = System.Diagnostics.Stopwatch.StartNew();
+            for (int i = 0; i < 20; i++) GraphicsCapture.PainterByWindow();
+            Check(byWindow == byName || byWindow == 0, (byWindow == 0 ? "penceresi yok, adından bulunuyor" : "penceresinden de adından da aynı") + ", " + (s.Elapsed.TotalMilliseconds / 20).ToString("0.00") + " ms");
+            Check(GraphicsCapture.Painter() == byName && (byName == 0 || !Desktop.IsGone((uint)byName)), "çalıştığı biliniyor");
+        }
+
         /// <summary>The pictures of windows that are not there any more are let go while the recorder stays open.</summary>
         static void ClosedWindows()
         {
@@ -249,6 +260,7 @@ namespace Kadraj.App
             Replacing();
             DisplayReturns();
             ClosedWindows();
+            WhoDraws();
             const double length = 14;
             string screen = Path.Combine(folder, "bos-ekran.mp4"), camera = Path.Combine(folder, "bos-ses.mp4");
             Task.Run(delegate

@@ -46,13 +46,15 @@ namespace Kadraj.Shield
                 lock (paths) paths[key] = path;
                 return key;
             }
+            // The frame of any app from the Store, which is not in it yet: which one it is nobody knows now. The shield asks again
+            // at every look, and to ask for the name of a process takes Windows longer than two of them.
+            if (Desktop.ClassName(window) == "ApplicationFrameWindow") return null;
             // Some games do not let anybody ask them. Their name is known nevertheless.
             try
             {
                 using (Process p = Process.GetProcessById((int)process))
                 {
                     string key = KeyOf(p.ProcessName + ".exe");
-                    // The frame of any app from the Store: which one it is nobody knows now.
                     return key == "applicationframehost.exe" ? null : key;
                 }
             }
