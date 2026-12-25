@@ -59,7 +59,7 @@ namespace Kadraj.Media
 
         void Run()
         {
-            CoreAudio.RaisePriority();
+            IntPtr raised = CoreAudio.RaisePriority();
             try
             {
                 failure = Play();
@@ -68,6 +68,7 @@ namespace Kadraj.Media
             {
                 failure = e.HResult;
             }
+            CoreAudio.LowerPriority(raised);
             opened.Set();
         }
 

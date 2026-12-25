@@ -234,11 +234,21 @@ namespace Kadraj.Interop
         [DllImport("avrt.dll", EntryPoint = "AvSetMmThreadCharacteristicsW", ExactSpelling = true, CharSet = CharSet.Unicode)]
         static extern IntPtr AvSetMmThreadCharacteristics(string task, ref uint index);
 
+        [DllImport("avrt.dll", ExactSpelling = true)]
+        static extern bool AvRevertMmThreadCharacteristics(IntPtr task);
+
         /// <summary>Lets the calling thread run before ordinary ones, so that no sound is lost.</summary>
-        public static void RaisePriority()
+        /// <returns>For LowerPriority. Windows does not take it back by itself when the thread ends.</returns>
+        public static IntPtr RaisePriority()
         {
             uint index = 0;
-            AvSetMmThreadCharacteristics("Audio", ref index);
+            return AvSetMmThreadCharacteristics("Audio", ref index);
+        }
+
+        /// <summary>On the same thread, when it has nothing to do with sound any more.</summary>
+        public static void LowerPriority(IntPtr raised)
+        {
+            if (raised != IntPtr.Zero) AvRevertMmThreadCharacteristics(raised);
         }
     }
 
