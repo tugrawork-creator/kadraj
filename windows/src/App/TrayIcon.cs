@@ -17,7 +17,7 @@ namespace Kadraj.App
     {
         readonly Forms.NotifyIcon icon = new Forms.NotifyIcon();
         readonly Icon idle, recording, paused;
-        /// <summary>Holds the focus for the menu; without it the menu would not notice a click beside it.</summary>
+        /// <summary>Has the keyboard for the menu; without it the menu would not notice a click beside it.</summary>
         readonly HwndSource helper;
         string shownText;
         /// <summary>What a click on the last message does</summary>
@@ -34,7 +34,7 @@ namespace Kadraj.App
             paused = Dot(size.Width, Theme.Warning);
             icon.MouseUp += delegate(object sender, Forms.MouseEventArgs e)
             {
-                if (e.Button == Forms.MouseButtons.Left || e.Button == Forms.MouseButtons.Right) OpenMenu();
+                if (e.Button == Forms.MouseButtons.Left || e.Button == Forms.MouseButtons.Right) Open(BuildMenu(), helper.Handle);
             };
             icon.BalloonTipClicked += delegate { clicked(); };
             Coordinator.StatusChanged += ShowTime;
@@ -91,17 +91,18 @@ namespace Kadraj.App
             icon.ShowBalloonTip(8000, title, text, Forms.ToolTipIcon.None);
         }
 
-        void OpenMenu()
+        /// <summary>
+        /// Opens a menu that belongs to no window, with one of ours in front. That must not be the menu's own: when Windows gives the
+        /// keyboard to that, WPF takes it away from the menu, and a menu without the keyboard closes at once.
+        /// </summary>
+        internal static void Open(ContextMenu menu, IntPtr front)
         {
-            ContextMenu menu = BuildMenu();
             menu.Opened += delegate
             {
                 HwndSource own = (HwndSource)System.Windows.PresentationSource.FromVisual(menu);
-                if (own == null) return;
-                if (Coordinator.IsBusy) Desktop.HideFromCapture(own.Handle);
-                Desktop.SetForegroundWindow(own.Handle);
+                if (own != null && Coordinator.IsBusy) Desktop.HideFromCapture(own.Handle);
             };
-            Desktop.SetForegroundWindow(helper.Handle);
+            Desktop.SetForegroundWindow(front);
             menu.IsOpen = true;
         }
 

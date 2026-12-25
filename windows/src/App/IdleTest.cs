@@ -7,6 +7,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows.Controls;
+using System.Windows.Interop;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Kadraj.Design;
@@ -252,6 +253,33 @@ namespace Kadraj.App
             pictures.Add(new WeakReference(picture));
         }
 
+        /// <summary>The menu of the icon beside the clock belongs to no window. It has closed by itself as soon as it was open.</summary>
+        static void MenuStays()
+        {
+            Console.WriteLine("Saatin yanındaki simgenin menüsü");
+            // On a desktop that nobody sees no menu gets the keyboard, and only one that had it has ever closed: this tells something on GitHub's machines.
+            bool isSeen = Environment.GetEnvironmentVariable("CI") == "true";
+            // Whoever clicks there has Kadraj in front with that click. Here a window has to see to it.
+            System.Windows.Window window = new System.Windows.Window { Width = 200, Height = 100, Left = 40, Top = 40 };
+            window.Show();
+            window.Activate();
+            Wait(300);
+            using (HwndSource front = new HwndSource(new HwndSourceParameters("Kadraj") { WindowStyle = unchecked((int)0x80000000), ExtendedWindowStyle = (int)Desktop.ToolWindow, Width = 0, Height = 0 }))
+                for (int i = 1; i <= 3; i++)
+                {
+                    ContextMenu menu = TrayIcon.BuildMenu();
+                    bool hasClosed = false;
+                    menu.Closed += delegate { hasClosed = true; };
+                    TrayIcon.Open(menu, front.Handle);
+                    Wait(500);
+                    Check(menu.IsOpen && !hasClosed && (menu.IsKeyboardFocusWithin || !isSeen), i + ". kez açıldı, açık kaldı" + (menu.IsKeyboardFocusWithin ? ", klavye onda" : ""));
+                    menu.IsOpen = false;
+                    Wait(200);
+                    Check(hasClosed, "kapanıyor");
+                }
+            window.Close();
+        }
+
         /// <summary>"--ui-idle"</summary>
         public static int Idle(string output)
         {
@@ -261,6 +289,7 @@ namespace Kadraj.App
             DisplayReturns();
             ClosedWindows();
             WhoDraws();
+            MenuStays();
             const double length = 14;
             string screen = Path.Combine(folder, "bos-ekran.mp4"), camera = Path.Combine(folder, "bos-ses.mp4");
             Task.Run(delegate
