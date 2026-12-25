@@ -1,4 +1,4 @@
-# An experiment, never merged: only the clicks on the icon beside the clock.
+# An experiment, never merged: only the clicks on the icon beside the clock, after the test on the desktop.
 name: Icon experiment
 on:
   push:
@@ -9,25 +9,34 @@ defaults:
     shell: bash
 jobs:
   click:
-    name: ${{ matrix.os }} ${{ matrix.n }}
-    runs-on: ${{ matrix.os }}
+    name: windows-2022 ${{ matrix.n }} ${{ matrix.before }}
+    runs-on: windows-2022
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2022, windows-latest]
         n: [1, 2]
+        before: [desktop, nothing]
+    env:
+      KADRAJ_LANGUAGE: tr
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - run: cmd //c 'windows\build.cmd release'
-      - name: What other tests leave behind
-        shell: powershell
+      - uses: actions/cache/restore@v6
+        if: ${{ matrix.before == 'desktop' }}
+        with:
+          path: older/Kadraj-windows-x64.zip
+          key: kadraj-2.0.0-windows-x64
+      - name: Use the desktop
+        if: ${{ matrix.before == 'desktop' }}
+        timeout-minutes: 7
+        continue-on-error: true
         run: |
-          Start-Process cmd.exe -ArgumentList '/k echo a console in the way' -WindowStyle Maximized
-          Start-Process explorer.exe C:\Windows
-          Start-Sleep 6
+          ls -la older
+          powershell -NoProfile -Command "Expand-Archive older/Kadraj-windows-x64.zip older"
+          cmd //c "windows\\tests\\desktop-test.cmd ..\\check\\desktop ..\\older\\Kadraj.exe" > /dev/null
       - name: Click the icon beside the clock
         timeout-minutes: 6
         run: cmd //c "windows\\tests\\tray-test.cmd ..\\check\\tray"

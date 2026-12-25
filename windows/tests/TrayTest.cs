@@ -83,6 +83,20 @@ static class TrayTest
         EnumWindows(folder, IntPtr.Zero);
         Thread.Sleep(1000);
         Process other = Process.Start("notepad.exe");
+        Stopwatch since = Stopwatch.StartNew();
+        Thread spy = new Thread(delegate()
+        {
+            IntPtr last = new IntPtr(-5);
+            while (true)
+            {
+                IntPtr now = GetForegroundWindow();
+                if (now != last) Console.WriteLine("      [" + (since.ElapsedMilliseconds / 1000.0).ToString("0.000") + "] önde " + now + " " + Kind(now));
+                last = now;
+                Thread.Sleep(5);
+            }
+        });
+        spy.IsBackground = true;
+        spy.Start();
         try
         {
             other.WaitForInputIdle(10000);
@@ -275,6 +289,7 @@ static class TrayTest
                 Thread.Sleep(1500);
                 continue;
             }
+            Console.WriteLine("      simge " + spot.X + "," + spot.Y + " altta " + below + ", önde " + Kind(GetForegroundWindow()));
             Click(icon, isRight);
             bool isOpen = Until(() => Menu() != IntPtr.Zero, 3);
             if (isOpen) Thread.Sleep(900);
@@ -363,6 +378,7 @@ static class TrayTest
         SetWindowPos(window, new IntPtr(-2), 0, 0, 0, 0, 0x13);
         Place place;
         GetWindowRect(window, out place);
+        Console.WriteLine("      öne: " + window + " " + Kind(window) + " " + place.Left + "," + place.Top + " tıklanan " + Kind(WindowFromPoint(new Spot { X = (Math.Max(0, place.Left) + place.Right) / 2, Y = Math.Max(0, place.Top) + 14 })) + ", önde " + Kind(GetForegroundWindow()));
         Click((Math.Max(0, place.Left) + place.Right) / 2, Math.Max(0, place.Top) + 14, false);
         if (!Until(() => GetForegroundWindow() == window, 2)) Console.WriteLine("  öne gelmedi, önde " + Tell(GetForegroundWindow()));
         // Windows keeps what one points at in view for a while.
