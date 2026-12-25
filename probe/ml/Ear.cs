@@ -165,24 +165,33 @@ namespace Kadraj.Speech
 
             public void Dispose()
             {
-                foreach (object o in all.Values)
-                {
-                    IDisposable d = o as IDisposable;
-                    if (d != null) d.Dispose();
-                }
+                foreach (object o in all.Values) Close(o);
             }
+        }
+
+        /// <summary>The Windows of 2020 has nothing to close there yet; then it is enough to let go of it.</summary>
+        static void Close(object o)
+        {
+            IDisposable d = o as IDisposable;
+            if (d != null) d.Dispose();
+            else if (Marshal.IsComObject(o)) Marshal.ReleaseComObject(o);
         }
 
         static float[] Read(TensorFloat t)
         {
-            using (IMemoryBufferReference r = t.CreateReference())
+            object r = t.CreateReference();
+            try
             {
                 IntPtr place;
                 uint size;
-                ((IMemoryBufferByteAccess)(object)r).GetBuffer(out place, out size);
+                ((IMemoryBufferByteAccess)r).GetBuffer(out place, out size);
                 float[] values = new float[size / 4];
                 Marshal.Copy(place, values, 0, values.Length);
                 return values;
+            }
+            finally
+            {
+                Close(r);
             }
         }
 

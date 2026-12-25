@@ -14,7 +14,7 @@ def older(source, target):
             if a.name == 'value': fixed[n.output[0]] = numpy_helper.to_array(a.t)
     out, extra, count = [], [], 0
     def const(name, array):
-        extra.append(numpy_helper.from_array(array, name)); fixed[name] = array; return name
+        extra.append(numpy_helper.from_array(np.asarray(array), name)); fixed[name] = array; return name
     for n in g.node:
         attrs = {a.name: helper.get_attribute_value(a) for a in n.attribute}
         op = n.op_type
@@ -41,9 +41,12 @@ def older(source, target):
             out.append(helper.make_node('Add', [p + 'scaled', bias], list(n.output), n.name))
         elif op == 'DynamicQuantizeLSTM':
             # X, W, R, B, lengths, h, c, P, then scale and zero point of W and of R. Its weights lie the other way round.
-            i = list(n.input); f = lambda w, s, z: np.transpose((fixed[w].astype(np.float32) - fixed[z].astype(np.float32)) * fixed[s], (0, 2, 1)).copy()
-            w = const(n.name + '_W', f(i[1], i[8], i[9]).astype(np.float32)); r = const(n.name + '_R', f(i[2], i[10], i[11]).astype(np.float32))
-            print('LSTM', fixed[w].shape, fixed[r].shape, attrs)
+            i = list(n.input); used_as = {}
+            for w, sc, z in ((i[1], i[8], i[9]), (i[2], i[10], i[11])):
+                # One scale for all of it is what the old words know; the weights themselves stay small.
+                assert np.size(fixed[sc]) == 1; one = const(w + '_scale1', np.float32(np.ravel(fixed[sc])[0])); zero = const(w + '_zero1', np.ravel(fixed[z])[0])
+                out.append(helper.make_node('DequantizeLinear', [w, one, zero], [w + '_f'], w + '_dq')); out.append(helper.make_node('Transpose', [w + '_f'], [w + '_t'], w + '_tr', perm=[0, 2, 1])); used_as[w] = w + '_t'
+            w, r = used_as[i[1]], used_as[i[2]]
             out.append(helper.make_node('LSTM', [i[0], w, r, i[3], i[4], i[5], i[6]], list(n.output), n.name, hidden_size=attrs['hidden_size']))
         else:
             assert n.domain in ('', 'ai.onnx'), n.domain
