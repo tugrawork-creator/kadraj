@@ -18,6 +18,7 @@ using Kadraj.Media;
 using Kadraj.Models;
 using Kadraj.Recorder;
 using Kadraj.Rendering;
+using Kadraj.Shots;
 
 namespace Kadraj.App
 {
@@ -306,6 +307,35 @@ namespace Kadraj.App
             Check(idle == "0" && busy == "17", "yalnızca kayıt sürerken kayda girmiyor" + (Desktop.CanHideLayered ? "" : ", saydam olmadan") + ": " + idle + ", " + busy);
         }
 
+        /// <summary>A recording fails in the middle of a game: no window comes in front of it, a small sign tells.</summary>
+        static void FailsInAGame()
+        {
+            Func<string, string[], int> usual = Dialog.Robot;
+            List<string> asked = new List<string>();
+            Dialog.Robot = delegate(string title, string[] buttons)
+            {
+                asked.Add(title);
+                return 0;
+            };
+            MethodInfo fail = typeof(RecordingCoordinator).GetMethod("Fail", BindingFlags.NonPublic | BindingFlags.Instance);
+            string text = Text.Get("Kayıt başlatılamadı");
+            using (HwndSource game = new HwndSource(new HwndSourceParameters("Oyun") { WindowStyle = unchecked((int)0x80000000), ExtendedWindowStyle = (int)Desktop.ToolWindow, Width = 0, Height = 0 }))
+            {
+                DesktopNow.RobotGame = game.Handle;
+                fail.Invoke(RecordingCoordinator.Shared, new object[] { "Diskte yer yok.", false });
+                Wait(200);
+                ShotSignWindow sign = Open<ShotSignWindow>();
+                Check(asked.Count == 0 && sign != null && All<TextBlock>(sign).Any(t => t.Text == text), "oyunda kayıt başlayamayınca pencere açılmıyor, küçük işaret söylüyor");
+                if (sign != null) Shoot(sign, "game-failed", 3);
+                if (sign != null) sign.Close();
+                DesktopNow.RobotGame = IntPtr.Zero;
+            }
+            fail.Invoke(RecordingCoordinator.Shared, new object[] { "Diskte yer yok.", false });
+            Wait(100);
+            Check(asked.Count == 1 && asked[0] == text && Open<ShotSignWindow>() == null, "oyun yokken pencere söylüyor");
+            Dialog.Robot = usual;
+        }
+
         /// <summary>"--ui-idle"</summary>
         public static int Idle(string output)
         {
@@ -317,6 +347,7 @@ namespace Kadraj.App
             WhoDraws();
             MenuStays();
             MenuIsHidden();
+            FailsInAGame();
             const double length = 14;
             string screen = Path.Combine(folder, "bos-ekran.mp4"), camera = Path.Combine(folder, "bos-ses.mp4");
             Task.Run(delegate

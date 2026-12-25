@@ -13,6 +13,7 @@ using Kadraj.Library;
 using Kadraj.Live;
 using Kadraj.Models;
 using Kadraj.Shield;
+using Kadraj.Shots;
 
 namespace Kadraj.Recorder
 {
@@ -46,7 +47,9 @@ namespace Kadraj.Recorder
 
         readonly RecordingOverlays overlays = new RecordingOverlays();
         RecordingSession session;
-        bool wantsToCancel, sourceIsGone;
+        bool wantsToCancel, sourceIsGone, isAsking;
+        /// <summary>Which device the recording goes without, although nobody was asked; null = none</summary>
+        string leftOut;
         /// <summary>The clips that are being saved, see AskForClip. Never fails.</summary>
         Task saving = Task.FromResult(0);
         /// <summary>Those that come after it. Each of them holds what is kept, see RecordingSession.Hold.</summary>
@@ -74,6 +77,8 @@ namespace Kadraj.Recorder
         public event Action<string> Failed;
         /// <summary>The shortcut was pressed, but nothing is chosen yet.</summary>
         public event Action RecorderWanted;
+        /// <summary>A game is in front, and what is recorded lacks the microphone or the camera, because these could not be opened. What, and why</summary>
+        public event Action<string> LeftOut;
         /// <summary>Why there is no clip of the last seconds. They are still being kept.</summary>
         public event Action<string> ClipFailed;
         /// <summary>The last seconds are not kept any more: how many clips were made, and why it ended if the user did not want it.</summary>
@@ -179,6 +184,7 @@ namespace Kadraj.Recorder
             LastOptions.Live = null;
             stream = options.Live != null ? options.Live.Settings : null;
             wantsToCancel = sourceIsGone = clipFailed = false;
+            leftOut = null;
             clips = 0;
             lastPress = long.MinValue / 2;
             SetStatus(new RecordingStatus());
@@ -196,7 +202,23 @@ namespace Kadraj.Recorder
                 running = devices.Camera;
                 if (devices.HasProblem && !wantsToCancel)
                 {
-                    RecordingDevices.Answer answer = devices.Ask(delegate(string title, string text, string[] buttons) { return Dialog.Ask(null, title, text, buttons); }, o.CameraOnly);
+                    // Nobody answers a question in the middle of a game, and it would push the game out of the front. What can be
+                    // recorded is recorded, and the player is told.
+                    bool isPlaying = !o.CameraOnly && DesktopNow.GameInFront() != IntPtr.Zero;
+                    RecordingDevices.Answer answer = RecordingDevices.Answer.RecordWithout;
+                    if (isPlaying) leftOut = devices.Title;
+                    else
+                    {
+                        isAsking = true;
+                        try
+                        {
+                            answer = devices.Ask(delegate(string title, string text, string[] buttons) { return Dialog.Ask(null, title, text, buttons); }, o.CameraOnly);
+                        }
+                        finally
+                        {
+                            isAsking = false;
+                        }
+                    }
                     if (answer == RecordingDevices.Answer.OpenSettings) devices.OpenSettings();
                     if (answer != RecordingDevices.Answer.RecordWithout) wantsToCancel = true;
                     if (devices.CameraProblem != DeviceProblem.None) o.CameraId = null;
@@ -312,6 +334,8 @@ namespace Kadraj.Recorder
                 return Task.FromResult(0);
             });
             Watch(begun);
+            Action<string> told = LeftOut;
+            if (leftOut != null && told != null) told(leftOut);
         }
 
         /// <summary>A window that only shows something about the recording. If it cannot appear, the recording goes on without it.</summary>
@@ -640,6 +664,8 @@ namespace Kadraj.Recorder
             {
                 case RecordingPhase.Preparing:
                     wantsToCancel = true;
+                    // It waits for an answer to a question that nobody has any more.
+                    if (isAsking) KadrajApp.CloseQuestions(new System.Windows.Window[0]);
                     break;
                 case RecordingPhase.Countdown:
                     wantsToCancel = true;
@@ -674,6 +700,10 @@ namespace Kadraj.Recorder
                     break;
                 case RecordingPhase.Countdown:
                     task = Cancel();
+                    break;
+                case RecordingPhase.Preparing:
+                    // Pressed twice in a hurry means nothing. But over a question it is an answer.
+                    if (isAsking) task = Cancel();
                     break;
                 case RecordingPhase.Idle:
                     CaptureSource source = LastOptions != null ? Find(LastOptions) : null;

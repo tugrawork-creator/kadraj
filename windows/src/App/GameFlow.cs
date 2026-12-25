@@ -114,11 +114,53 @@ namespace Kadraj.App
             Reaches(RecordingPhase.Idle);
             Wait(1000);
             Check(store.Projects.Count == before + 2 && Open<EditorWindow>() == null && questions.Count == 0, "ikinci kayıt da kütüphanede, düzenleyici açılmadı");
+            WithoutMicrophone(window, questions);
             LastSeconds(window, library, questions);
             library.Close();
             Settings.Shared.Game = Settings.Shared.Replay = false;
             Wait(300);
             return Finish();
+        }
+
+        /// <summary>The shortcut in the middle of a game, and the microphone is gone: no question comes in front of the game.</summary>
+        static void WithoutMicrophone(TestWindow window, List<string> questions)
+        {
+            Console.WriteLine("Oyundayken mikrofon açılmıyor");
+            int before = ProjectStore.Shared.Projects.Count;
+            string leftOut = null;
+            Action<string> heard = delegate(string what) { leftOut = what; };
+            Coordinator.LeftOut += heard;
+            Settings.Shared.MicrophoneId = "file:" + Path.Combine(folder, "yok.wav");
+            DesktopNow.RobotGame = window.Window;
+            Coordinator.Toggle();
+            Reaches(RecordingPhase.Recording);
+            Wait(300);
+            ShotSignWindow sign = Open<ShotSignWindow>();
+            Check(questions.Count == 0 && leftOut != null && sign != null && Says(sign, leftOut), "soru yok, kayıt onsuz başladı, küçük işaret söylüyor: " + leftOut);
+            if (sign != null) Shoot(sign, "game-left-out", 3);
+            Wait(1200);
+            Coordinator.Toggle();
+            Reaches(RecordingPhase.Idle);
+            Wait(1000);
+            Check(ProjectStore.Shared.Projects.Count == before + 1 && questions.Count == 0, "kayıt kütüphanede");
+
+            // Nobody is playing. The question comes, and the shortcut takes it back.
+            DesktopNow.RobotGame = IntPtr.Zero;
+            Func<string, string[], int> usual = Dialog.Robot;
+            Dialog.Robot = null;
+            leftOut = null;
+            bool isAsked = false;
+            System.Windows.Threading.Dispatcher.CurrentDispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, (Action)delegate
+            {
+                isAsked = WaitFor(() => Open<Dialog>() != null, 8000);
+                Coordinator.Toggle();
+            });
+            Coordinator.Toggle();
+            Check(WaitFor(() => isAsked && !Coordinator.IsBusy, 12000) && Open<Dialog>() == null && leftOut == null && ProjectStore.Shared.Projects.Count == before + 1, "oyun yokken soruyor; kısayol soruyu ve kaydı geri alıyor");
+            Dialog.Robot = usual;
+            Coordinator.LeftOut -= heard;
+            Settings.Shared.MicrophoneId = "";
+            Wait(300);
         }
 
         /// <summary>The window among the sources above the viewfinder: the last of them.</summary>

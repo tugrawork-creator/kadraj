@@ -10,6 +10,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
+using Kadraj.Capture;
 using Kadraj.Design;
 using Kadraj.Editor;
 using Kadraj.Highlights;
@@ -186,6 +187,7 @@ namespace Kadraj.App
             Coordinator.PhaseChanged += OnPhase;
             Coordinator.Finished += OnFinished;
             Coordinator.Failed += OnFailed;
+            Coordinator.LeftOut += delegate(string what) { TellPlayer(what, Text.Get("Oyununu bölmemek için sormadık; kayıt böyle sürüyor.")); };
             Coordinator.RecorderWanted += OpenRecorder;
             Coordinator.ClipFailed += delegate(string problem)
             {
@@ -691,7 +693,25 @@ namespace Kadraj.App
 
         static void OnFailed(string message)
         {
-            Dialog.Tell(wasInFront ? ActiveWindow ?? recorder : null, Coordinator.HadBegun ? Text.Get("Kayıt kaydedilemedi") : Text.Get("Kayıt başlatılamadı"), message);
+            string title = Coordinator.HadBegun ? Text.Get("Kayıt kaydedilemedi") : Text.Get("Kayıt başlatılamadı");
+            if (!TellPlayer(title, message)) Dialog.Tell(wasInFront ? ActiveWindow ?? recorder : null, title, message);
+        }
+
+        /// <summary>
+        /// Somebody who is playing gets no window in front of the game: a small sign there for a moment, and the rest from the icon
+        /// beside the clock.
+        /// </summary>
+        /// <returns>False: nobody is playing.</returns>
+        static bool TellPlayer(string title, string text)
+        {
+            IntPtr game = DesktopNow.GameInFront();
+            if (game == IntPtr.Zero) return false;
+            if (tray != null) tray.Tell(title, text);
+            IntPtr monitor = Desktop.MonitorFromWindow(game, 2);
+            CaptureSource display = CaptureSource.Displays().Find(d => d.Monitor == monitor);
+            bool isLower = Coordinator.Phase == RecordingPhase.Recording && Coordinator.LastOptions.Game;
+            if (display != null) new ShotSignWindow(title, false, display, isLower).Show();
+            return true;
         }
 
         /// <summary>From the menu beside the clock: asks first. The recording goes on meanwhile.</summary>
