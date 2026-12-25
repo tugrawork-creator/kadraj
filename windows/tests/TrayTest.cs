@@ -25,6 +25,7 @@ static class TrayTest
     struct Place { public int Left, Top, Right, Bottom; }
     struct Spot { public int X, Y; }
 
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint how);
     [DllImport("user32.dll")] static extern bool EnumWindows(Each each, IntPtr data);
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
     [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr window);
@@ -353,6 +354,9 @@ static class TrayTest
 
     static void ToFront(IntPtr window)
     {
+        // Above whatever else lies there, or the click goes to that: the console of the machine, folders of other tests.
+        SetWindowPos(window, new IntPtr(-1), 0, 0, 0, 0, 0x13);
+        SetWindowPos(window, new IntPtr(-2), 0, 0, 0, 0, 0x13);
         Place place;
         GetWindowRect(window, out place);
         Click((Math.Max(0, place.Left) + place.Right) / 2, Math.Max(0, place.Top) + 14, false);
