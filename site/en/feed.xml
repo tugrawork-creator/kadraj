@@ -4,8 +4,24 @@
   <link href="https://kadraj.space/en/blog"/>
   <link rel="self" href="https://kadraj.space/en/feed.xml"/>
   <id>https://kadraj.space/en/blog</id>
-  <updated>2026-12-24T09:00:00+03:00</updated>
+  <updated>2026-12-25T09:00:00+03:00</updated>
   <author><name>Tuğra Avcı</name><uri>https://www.linkedin.com/in/tugravci/</uri></author>
+  <entry>
+    <title>Open-source screen recorders that zoom in by themselves</title>
+    <link href="https://kadraj.space/en/open-source-screen-recorder"/>
+    <id>https://kadraj.space/en/open-source-screen-recorder</id>
+    <published>2026-12-14T09:00:00+03:00</published>
+    <updated>2026-12-25T09:00:00+03:00</updated>
+    <summary>Cap, Capptivo, Kadraj, Native Screen, OpenScreen and Recordly zoom in on your clicks. Their licenses, systems and limits, checked in December 2026.</summary>
+  </entry>
+  <entry>
+    <title>How to verify a download with SHA-256 on Windows and Mac</title>
+    <link href="https://kadraj.space/en/blog/verify-download-sha-256"/>
+    <id>https://kadraj.space/en/blog/verify-download-sha-256</id>
+    <published>2026-12-14T09:00:00+03:00</published>
+    <updated>2026-12-25T09:00:00+03:00</updated>
+    <summary>Get-FileHash or certutil on Windows and shasum on a Mac calculate a file’s SHA-256 checksum. If it matches the one on the page, you have the published file.</summary>
+  </entry>
   <entry>
     <title>How do you stream without a face cam?</title>
     <link href="https://kadraj.space/en/stream-without-face-cam"/>
@@ -29,14 +45,6 @@
     <published>2026-12-15T09:00:00+03:00</published>
     <updated>2026-12-24T09:00:00+03:00</updated>
     <summary>Press Win + Alt + R inside the game and Windows starts recording. Display mode, frame rate, sound, how to measure the FPS you lose, and how many GB it takes.</summary>
-  </entry>
-  <entry>
-    <title>Open-source screen recorders that zoom in by themselves</title>
-    <link href="https://kadraj.space/en/open-source-screen-recorder"/>
-    <id>https://kadraj.space/en/open-source-screen-recorder</id>
-    <published>2026-12-14T09:00:00+03:00</published>
-    <updated>2026-12-24T09:00:00+03:00</updated>
-    <summary>Cap, Capptivo, Kadraj, Native Screen, OpenScreen and Recordly zoom in on your clicks. Their licenses, systems and limits, checked in December 2026.</summary>
   </entry>
   <entry>
     <title>How to record your Mac’s screen with the computer’s own sound</title>
@@ -77,14 +85,6 @@
     <published>2026-12-21T09:00:00+03:00</published>
     <updated>2026-12-24T09:00:00+03:00</updated>
     <summary>Snipping Tool, Xbox Game Bar, Clipchamp, OBS Studio, ShareX, Bandicam and Kadraj: time limits, watermarks, camera, editing and streaming, checked December 2026.</summary>
-  </entry>
-  <entry>
-    <title>How to verify a download with SHA-256 on Windows and Mac</title>
-    <link href="https://kadraj.space/en/blog/verify-download-sha-256"/>
-    <id>https://kadraj.space/en/blog/verify-download-sha-256</id>
-    <published>2026-12-14T09:00:00+03:00</published>
-    <updated>2026-12-24T09:00:00+03:00</updated>
-    <summary>Get-FileHash or certutil on Windows and shasum on a Mac calculate a file’s SHA-256 checksum. If it matches the one on the page, you have the published file.</summary>
   </entry>
   <entry>
     <title>How much space does a screen recording take?</title>
