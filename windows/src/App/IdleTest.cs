@@ -3,14 +3,18 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows.Controls;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Kadraj.Design;
 using Kadraj.Editor;
 using Kadraj.Library;
 using Kadraj.Media;
 using Kadraj.Models;
+using Kadraj.Recorder;
 using Kadraj.Rendering;
 
 namespace Kadraj.App
@@ -72,11 +76,110 @@ namespace Kadraj.App
             w.Close();
         }
 
+        /// <summary>
+        /// Pictures that take the place of each other are let go: a window that is open for a night changes its size again and
+        /// again when the displays sleep, and each light is as large as the window.
+        /// </summary>
+        static void Replacing()
+        {
+            Console.WriteLine("Resimler birbirinin yerini alıyor");
+            LitGround ground = new LitGround();
+            FadingPicture small = new FadingPicture(6) { Width = 160, Height = 90 };
+            Grid all = new Grid();
+            all.Children.Add(ground);
+            all.Children.Add(small);
+            KadrajWindow w = new KadrajWindow("Deneme", System.Windows.ResizeMode.NoResize) { Width = 480, Height = 320, Content = all };
+            w.Show();
+            Motion.IsTried = true;
+            try
+            {
+                // Once each one has all the time it needs, and once the next one is there before the last one is.
+                foreach (int pause in new[] { 480, 0 })
+                {
+                    List<WeakReference> lights = new List<WeakReference>(), pictures = new List<WeakReference>();
+                    int most = 0;
+                    for (int i = 0; i < 12; i++)
+                    {
+                        w.Width = 480 + i % 2 * 40;
+                        Wait(30);
+                        Replace(ground, small, i, lights, pictures);
+                        most = Math.Max(most, Math.Max(ground.Children.Count, small.Children.Count));
+                        Wait(pause);
+                    }
+                    // The window is still open: closed, it would let go of everything.
+                    Func<List<WeakReference>, int> alive = delegate(List<WeakReference> all12)
+                    {
+                        GC.Collect();
+                        GC.WaitForPendingFinalizers();
+                        GC.Collect();
+                        return all12.Count(x => x.IsAlive);
+                    };
+                    WaitFor(() => ground.Children.Count == 1 && small.Children.Count == 1, 3000);
+                    WaitFor(() => alive(lights) <= 2 && alive(pictures) <= 2, 3000);
+                    int light = alive(lights), picture = alive(pictures);
+                    Check(lights.Count == 12 && light >= 1 && light <= 2, "12 ışıktan " + light + " tanesi bellekte");
+                    Check(picture >= 1 && picture <= 2, "12 küçük resimden " + picture + " tanesi bellekte");
+                    Check(most <= 3 && ground.Children.Count == 1 && small.Children.Count == 1, "üst üste en çok " + most + ", sonunda " + ground.Children.Count + " ve " + small.Children.Count);
+                }
+                ground.Take(null, new System.Windows.Rect());
+                small.Source = null;
+                Check(WaitFor(() => ground.Children.Count == 0 && small.Children.Count == 0, 3000), "resim gidince geriye bir şey kalmıyor");
+            }
+            finally
+            {
+                Motion.IsTried = false;
+            }
+            w.Close();
+        }
+
+        [DllImport("user32.dll")]
+        static extern IntPtr SendMessage(IntPtr window, int message, IntPtr w, IntPtr l);
+
+        /// <summary>A window that fills the screen finds its edges again after a display was away. It is never shown here.</summary>
+        static void DisplayReturns()
+        {
+            Console.WriteLine("Ekran gidip geliyor");
+            KadrajWindow w = new KadrajWindow("Deneme", System.Windows.ResizeMode.CanResize) { Width = 500, Height = 400 };
+            IntPtr handle = new System.Windows.Interop.WindowInteropHelper(w).EnsureHandle();
+            Border frame = (Border)w.Content;
+            System.Windows.Thickness wrong = new System.Windows.Thickness(7777);
+            Func<int, int, bool> fits = delegate(int message, int part)
+            {
+                frame.Margin = wrong;
+                SendMessage(handle, message, new IntPtr(part), IntPtr.Zero);
+                Wait(50);
+                return frame.Margin != wrong;
+            };
+            Check(!fits(0x7E, 32), "küçük pencerenin kenarına dokunulmuyor");
+            w.WindowState = System.Windows.WindowState.Maximized;
+            Check(!w.IsVisible && fits(0x7E, 32), "ekranı kaplayan pencere yeniden yerleşiyor");
+            Check(fits(0x1A, 0x2F) && !fits(0x1A, 0x10), "görev çubuğu değişince de, başka ayarlarda değil");
+            w.Close();
+        }
+
+        /// <summary>Apart from the rest, so that nothing but the window can still hold a picture.</summary>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static void Replace(LitGround ground, FadingPicture small, int number, List<WeakReference> lights, List<WeakReference> pictures)
+        {
+            byte[] pixels = new byte[64 * 36 * 4];
+            for (int i = 0; i < pixels.Length; i++) pixels[i] = (byte)(i * (number + 3));
+            BitmapSource picture = BitmapSource.Create(64, 36, 96, 96, System.Windows.Media.PixelFormats.Bgr32, null, pixels, 64 * 4);
+            picture.Freeze();
+            Func<object> top = () => ground.Children.Count == 0 ? null : ((Image)ground.Children[ground.Children.Count - 1]).Source;
+            object before = top();
+            ground.Take(picture, new System.Windows.Rect(40, 40, 200, 112));
+            if (WaitFor(() => top() != before, 5000)) lights.Add(new WeakReference(top()));
+            small.Source = picture;
+            pictures.Add(new WeakReference(picture));
+        }
+
         /// <summary>"--ui-idle"</summary>
         public static int Idle(string output)
         {
             Start(output);
             Waiting();
+            Replacing();
+            DisplayReturns();
             const double length = 14;
             string screen = Path.Combine(folder, "bos-ekran.mp4"), camera = Path.Combine(folder, "bos-ses.mp4");
             Task.Run(delegate

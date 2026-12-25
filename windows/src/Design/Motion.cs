@@ -11,7 +11,10 @@ namespace Kadraj.Design
     /// </summary>
     static class Motion
     {
-        public static bool IsOn { get { return !KadrajWindow.IsTest && SystemParameters.ClientAreaAnimation; } }
+        /// <summary>For the test of the movements themselves.</summary>
+        public static bool IsTried;
+
+        public static bool IsOn { get { return IsTried || !KadrajWindow.IsTest && SystemParameters.ClientAreaAnimation; } }
 
         /// <summary>Not while the element is still being put together, either: windows open as they are.</summary>
         static bool Moves(DependencyObject target)
@@ -30,7 +33,7 @@ namespace Kadraj.Design
                 return;
             }
             DoubleAnimation a = Way(null, value, seconds);
-            if (done != null) a.Completed += delegate { done(); };
+            if (done != null) a.Completed += Once(done);
             target.BeginAnimation(property, a);
         }
 
@@ -44,8 +47,34 @@ namespace Kadraj.Design
             }
             DoubleAnimation a = Way(from, (double)target.GetValue(property), seconds);
             a.FillBehavior = FillBehavior.Stop;
-            if (done != null) a.Completed += delegate { done(); };
+            if (done != null) a.Completed += Once(done);
             target.BeginAnimation(property, a);
+        }
+
+        /// <summary>A movement stays with what it has moved. It must not hold what was to be done after it any longer than needed.</summary>
+        static EventHandler Once(Action done)
+        {
+            return delegate
+            {
+                Action now = done;
+                done = null;
+                if (now != null) now();
+            };
+        }
+
+        /// <summary>
+        /// Something new appears over what is in a panel and then takes its place. It knows nothing of what was there before:
+        /// its movement stays with it, and so each picture would hold the one before it for as long as the window is open.
+        /// </summary>
+        public static void Over(Panel panel, UIElement one, double seconds)
+        {
+            // A movement does not always say that it is over. Two below the new one are enough.
+            while (panel.Children.Count > 2) panel.Children.RemoveAt(0);
+            panel.Children.Add(one);
+            From(one, UIElement.OpacityProperty, 0, seconds, delegate
+            {
+                for (int below = panel.Children.IndexOf(one); below > 0; below--) panel.Children.RemoveAt(0);
+            });
         }
 
         /// <summary>From 0 to 1, again each time.</summary>
