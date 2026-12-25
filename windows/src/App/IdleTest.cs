@@ -2,13 +2,21 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows.Controls;
+using System.Windows.Interop;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using Kadraj.Design;
 using Kadraj.Editor;
+using Kadraj.Interop;
 using Kadraj.Library;
 using Kadraj.Media;
 using Kadraj.Models;
+using Kadraj.Recorder;
 using Kadraj.Rendering;
 
 namespace Kadraj.App
@@ -16,10 +24,272 @@ namespace Kadraj.App
     /// <summary>The search for parts in which nothing happens, with a recording made for it.</summary>
     static partial class UiTest
     {
+        /// <summary>
+        /// A sign that something takes a while turns in the window. What is not urgent gets its turn all the same, and as soon as
+        /// the sign is gone the window has nothing to draw any more.
+        /// </summary>
+        static void Waiting()
+        {
+            Console.WriteLine("Bekleme işareti");
+            StackPanel all = new StackPanel();
+            for (int i = 0; i < 4; i++) all.Children.Add(new Spinner(24));
+            KadrajWindow w = new KadrajWindow("Deneme", System.Windows.ResizeMode.NoResize) { Width = 300, Height = 200, Content = all };
+            w.Show();
+            PropertyInfo name = typeof(DispatcherOperation).GetProperty("Name", BindingFlags.Instance | BindingFlags.NonPublic);
+            int drawn = 0, turns = 0;
+            DispatcherHookEventHandler count = delegate(object sender, DispatcherHookEventArgs e)
+            {
+                if (((string)name.GetValue(e.Operation, null)).Contains("RenderMessageHandler")) drawn++;
+            };
+            DispatcherTimer patient = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(50) };
+            patient.Tick += delegate { turns++; };
+            // Counts for a second, with a timer that nothing holds up.
+            Action<double> second = delegate(double seconds)
+            {
+                drawn = turns = 0;
+                DispatcherFrame frame = new DispatcherFrame();
+                DispatcherTimer end = new DispatcherTimer(DispatcherPriority.Send) { Interval = TimeSpan.FromSeconds(seconds) };
+                end.Tick += delegate
+                {
+                    end.Stop();
+                    frame.Continue = false;
+                };
+                end.Start();
+                Dispatcher.PushFrame(frame);
+            };
+            w.Dispatcher.Hooks.OperationCompleted += count;
+            patient.Start();
+            second(0.3);
+            second(1);
+            Check(drawn >= 5 && turns >= 5, "dönerken: " + drawn + " resim, acelesi olmayana " + turns + " kez sıra geldi");
+            for (int i = 0; i < 3; i++)
+            {
+                Ui.Show(all, false);
+                second(0.1);
+                Ui.Show(all, true);
+                second(0.1);
+            }
+            Ui.Show(all, false);
+            second(0.3);
+            second(1);
+            Check(drawn <= 3 && turns >= 10, "gidince: " + drawn + " resim, acelesi olmayana " + turns + " kez sıra geldi");
+            patient.Stop();
+            w.Dispatcher.Hooks.OperationCompleted -= count;
+            w.Close();
+        }
+
+        /// <summary>
+        /// Pictures that take the place of each other are let go: a window that is open for a night changes its size again and
+        /// again when the displays sleep, and each light is as large as the window.
+        /// </summary>
+        static void Replacing()
+        {
+            Console.WriteLine("Resimler birbirinin yerini alıyor");
+            LitGround ground = new LitGround();
+            FadingPicture small = new FadingPicture(6) { Width = 160, Height = 90 };
+            Grid all = new Grid();
+            all.Children.Add(ground);
+            all.Children.Add(small);
+            KadrajWindow w = new KadrajWindow("Deneme", System.Windows.ResizeMode.NoResize) { Width = 480, Height = 320, Content = all };
+            w.Show();
+            Motion.IsTried = true;
+            try
+            {
+                // Once each one has all the time it needs, and once the next one is there before the last one is.
+                foreach (int pause in new[] { 480, 0 })
+                {
+                    List<WeakReference> lights = new List<WeakReference>(), pictures = new List<WeakReference>();
+                    int most = 0;
+                    double thinnest = 1;
+                    // How much of the ground what lies on it covers
+                    Func<Panel, double> cover = p => 1 - p.Children.Cast<System.Windows.UIElement>().Aggregate(1.0, (open, e) => open * (1 - e.Opacity));
+                    for (int i = 0; i < 12; i++)
+                    {
+                        w.Width = 480 + i % 2 * 40;
+                        Wait(30);
+                        Replace(ground, small, i, lights, pictures);
+                        most = Math.Max(most, Math.Max(ground.Children.Count, small.Children.Count));
+                        thinnest = Math.Min(thinnest, Math.Min(cover(ground), cover(small)));
+                        Wait(pause);
+                    }
+                    // The window is still open: closed, it would let go of everything.
+                    Func<List<WeakReference>, int> alive = delegate(List<WeakReference> all12)
+                    {
+                        GC.Collect();
+                        GC.WaitForPendingFinalizers();
+                        GC.Collect();
+                        return all12.Count(x => x.IsAlive);
+                    };
+                    WaitFor(() => ground.Children.Count == 1 && small.Children.Count == 1, 3000);
+                    WaitFor(() => alive(lights) <= 2 && alive(pictures) <= 2, 3000);
+                    int light = alive(lights), picture = alive(pictures);
+                    Check(lights.Count == 12 && light >= 1 && light <= 2, "12 ışıktan " + light + " tanesi bellekte");
+                    Check(picture >= 1 && picture <= 2, "12 küçük resimden " + picture + " tanesi bellekte");
+                    Check(thinnest > 0.99, "aradan zemin görünmüyor: " + thinnest.ToString("0.00"));
+                    Check(most <= 3 && ground.Children.Count == 1 && small.Children.Count == 1, "üst üste en çok " + most + ", sonunda " + ground.Children.Count + " ve " + small.Children.Count);
+                }
+                ground.Take(null, new System.Windows.Rect());
+                small.Source = null;
+                Check(WaitFor(() => ground.Children.Count == 0 && small.Children.Count == 0, 3000), "resim gidince geriye bir şey kalmıyor");
+            }
+            finally
+            {
+                Motion.IsTried = false;
+            }
+            w.Close();
+        }
+
+        [DllImport("user32.dll")]
+        static extern IntPtr SendMessage(IntPtr window, int message, IntPtr w, IntPtr l);
+
+        /// <summary>A window that fills the screen finds its edges again after a display was away. It is never shown here.</summary>
+        static void DisplayReturns()
+        {
+            Console.WriteLine("Ekran gidip geliyor");
+            const int displayChange = 0x7E, settingChange = 0x1A, workArea = 0x2F, otherSetting = 0x10, beyond = 8;
+            KadrajWindow w = new KadrajWindow("Deneme", System.Windows.ResizeMode.CanResize) { Width = 500, Height = 400 };
+            IntPtr handle = new System.Windows.Interop.WindowInteropHelper(w).EnsureHandle();
+            Border frame = (Border)w.Content;
+            Desktop.MonitorInfo info = new Desktop.MonitorInfo { Size = Marshal.SizeOf(typeof(Desktop.MonitorInfo)) };
+            Desktop.GetMonitorInfo(Desktop.MonitorFromWindow(IntPtr.Zero, 1), ref info);
+            RectI area = info.WorkArea;
+            // As Windows places a window that fills the display: larger than the room that there is.
+            Action<int> place = delegate(int right)
+            {
+                const uint noOrder = 4, noActivate = 0x10;
+                Desktop.SetWindowPos(handle, IntPtr.Zero, area.Left - beyond + right, area.Top - beyond, area.Width + 2 * beyond, area.Height + 2 * beyond, noOrder | noActivate);
+            };
+            Action<int, int> say = delegate(int message, int part) { SendMessage(handle, message, new IntPtr(part), IntPtr.Zero); };
+            System.Windows.Thickness wrong = new System.Windows.Thickness(7777);
+            Func<bool> isRight = delegate
+            {
+                double scale = Math.Max(96, Desktop.GetDpiForWindow(handle)) / 96.0;
+                System.Windows.Thickness m = frame.Margin;
+                return new[] { m.Left, m.Top, m.Right, m.Bottom }.All(x => Near(x, beyond / scale, 0.01));
+            };
+            place(0);
+            Wait(50);
+            frame.Margin = wrong;
+            say(displayChange, 32);
+            place(1);
+            place(0);
+            Wait(50);
+            Check(frame.Margin == wrong, "küçük pencerenin kenarına dokunulmuyor");
+            w.WindowState = System.Windows.WindowState.Maximized;
+            foreach (int[] news in new[] { new[] { displayChange, 32 }, new[] { settingChange, workArea } })
+            {
+                frame.Margin = wrong;
+                say(news[0], news[1]);
+                Wait(50);
+                Check(!w.IsVisible && isRight(), "ekranı kaplayan pencere yeniden yerleşiyor: " + frame.Margin);
+            }
+            frame.Margin = wrong;
+            say(settingChange, otherSetting);
+            Wait(50);
+            Check(frame.Margin == wrong, "başka ayarlarda değil");
+            // The news comes first, and only then does Windows put the window where it belongs.
+            place(700);
+            say(displayChange, 32);
+            Wait(50);
+            bool wasWrong = !isRight();
+            place(0);
+            Wait(50);
+            Check(wasWrong && isRight(), "Windows pencereyi sonradan yerine koyunca da: " + frame.Margin);
+            w.Close();
+        }
+
+        /// <summary>The window manager is found at once, and it is the right one.</summary>
+        static void WhoDraws()
+        {
+            Console.WriteLine("Ekranı çizen program");
+            int byName = GraphicsCapture.PainterByName(), byWindow = GraphicsCapture.PainterByWindow();
+            System.Diagnostics.Stopwatch s = System.Diagnostics.Stopwatch.StartNew();
+            for (int i = 0; i < 20; i++) GraphicsCapture.PainterByWindow();
+            Check(byWindow == byName || byWindow == 0, (byWindow == 0 ? "penceresi yok, adından bulunuyor" : "penceresinden de adından da aynı") + ", " + (s.Elapsed.TotalMilliseconds / 20).ToString("0.00") + " ms");
+            Check(GraphicsCapture.Painter() == byName && (byName == 0 || !Desktop.IsGone((uint)byName)), "çalıştığı biliniyor");
+        }
+
+        /// <summary>The pictures of windows that are not there any more are let go while the recorder stays open.</summary>
+        static void ClosedWindows()
+        {
+            Console.WriteLine("Kapanan pencereler");
+            Func<Capture.CaptureSource, int, BitmapSource> painter = SourceViews.Painter;
+            SourceViews.Painter = delegate
+            {
+                BitmapSource b = BitmapSource.Create(2, 2, 96, 96, System.Windows.Media.PixelFormats.Bgr32, null, new byte[16], 8);
+                b.Freeze();
+                return b;
+            };
+            SourceViews views = new SourceViews();
+            List<Capture.CaptureSource> displays = PaintedSources.Displays(), first = PaintedSources.Windows(4), then = PaintedSources.Windows(4);
+            for (int i = 1; i < then.Count; i++) then[i].Handle = new IntPtr(100 + i);
+            views.Take(displays);
+            Check(WaitFor(() => views.Of(displays[1]) != null, 3000), "ekranların resmi var");
+            views.Take(first);
+            Check(WaitFor(() => first.All(s => views.Of(s) != null), 3000), "dört pencerenin resmi var");
+            views.Take(then);
+            Check(first.Skip(1).All(s => views.Of(s) == null) && views.Of(first[0]) != null, "üçü kapanınca resimleri gidiyor, kalanınki duruyor");
+            Check(WaitFor(() => then.All(s => views.Of(s) != null), 3000) && displays.All(s => views.Of(s) != null), "yenileri geliyor, ekranlarınki duruyor");
+            views.Take(displays.Concat(then.Take(1)));
+            Wait(100);
+            Check(then.All(s => views.Of(s) != null), "oyunda öbür pencerelerin resmi silinmiyor");
+            views.Close();
+            SourceViews.Painter = painter;
+        }
+
+        /// <summary>Apart from the rest, so that nothing but the window can still hold a picture.</summary>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static void Replace(LitGround ground, FadingPicture small, int number, List<WeakReference> lights, List<WeakReference> pictures)
+        {
+            byte[] pixels = new byte[64 * 36 * 4];
+            for (int i = 0; i < pixels.Length; i++) pixels[i] = (byte)(i * (number + 3));
+            BitmapSource picture = BitmapSource.Create(64, 36, 96, 96, System.Windows.Media.PixelFormats.Bgr32, null, pixels, 64 * 4);
+            picture.Freeze();
+            Func<object> top = () => ground.Children.Count == 0 ? null : ((Image)ground.Children[ground.Children.Count - 1]).Source;
+            object before = top();
+            ground.Take(picture, new System.Windows.Rect(40, 40, 200, 112));
+            if (WaitFor(() => top() != before, 5000)) lights.Add(new WeakReference(top()));
+            small.Source = picture;
+            pictures.Add(new WeakReference(picture));
+        }
+
+        /// <summary>The menu of the icon beside the clock belongs to no window. It has closed by itself as soon as it was open.</summary>
+        static void MenuStays()
+        {
+            Console.WriteLine("Saatin yanındaki simgenin menüsü");
+            // On a desktop that nobody sees no menu gets the keyboard, and only one that had it has ever closed: this tells something on GitHub's machines.
+            bool isSeen = Environment.GetEnvironmentVariable("CI") == "true";
+            // Whoever clicks there has Kadraj in front with that click. Here a window has to see to it.
+            System.Windows.Window window = new System.Windows.Window { Width = 200, Height = 100, Left = 40, Top = 40 };
+            window.Show();
+            window.Activate();
+            Wait(300);
+            using (HwndSource front = new HwndSource(new HwndSourceParameters("Kadraj") { WindowStyle = unchecked((int)0x80000000), ExtendedWindowStyle = (int)Desktop.ToolWindow, Width = 0, Height = 0 }))
+                for (int i = 1; i <= 3; i++)
+                {
+                    ContextMenu menu = TrayIcon.BuildMenu();
+                    bool hasClosed = false;
+                    menu.Closed += delegate { hasClosed = true; };
+                    TrayIcon.Open(menu, front.Handle);
+                    Wait(500);
+                    Check(menu.IsOpen && !hasClosed && (menu.IsKeyboardFocusWithin || !isSeen), i + ". kez açıldı, açık kaldı" + (menu.IsKeyboardFocusWithin ? ", klavye onda" : ""));
+                    menu.IsOpen = false;
+                    Wait(200);
+                    Check(hasClosed, "kapanıyor");
+                }
+            window.Close();
+        }
+
         /// <summary>"--ui-idle"</summary>
         public static int Idle(string output)
         {
             Start(output);
+            Waiting();
+            Replacing();
+            DisplayReturns();
+            ClosedWindows();
+            WhoDraws();
+            MenuStays();
             const double length = 14;
             string screen = Path.Combine(folder, "bos-ekran.mp4"), camera = Path.Combine(folder, "bos-ses.mp4");
             Task.Run(delegate

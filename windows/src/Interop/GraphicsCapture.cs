@@ -43,6 +43,26 @@ namespace Kadraj.Interop
         /// <summary>The process of the window manager in this session (0: unknown). Another one than before: it has crashed since.</summary>
         public static int Painter()
         {
+            int found = PainterByWindow();
+            return found != 0 ? found : PainterByName();
+        }
+
+        /// <summary>
+        /// It has a window in every session, which nobody sees. Without that Windows has to list all processes there are, and a
+        /// recording that begins, or goes on after a display was away, would wait for it: up to a quarter of a second.
+        /// </summary>
+        internal static int PainterByWindow()
+        {
+            IntPtr window = Desktop.FindWindowEx(IntPtr.Zero, IntPtr.Zero, "Dwm", null);
+            uint process = window == IntPtr.Zero ? 0 : Desktop.ProcessOf(window);
+            if (process == 0) return 0;
+            // Anybody may call a window that. Windows does not tell everybody about its own process, but about others it does.
+            string program = Desktop.ProgramOf(process);
+            return program == null || program.EndsWith("\\dwm.exe", StringComparison.OrdinalIgnoreCase) ? (int)process : 0;
+        }
+
+        internal static int PainterByName()
+        {
             int own;
             using (System.Diagnostics.Process me = System.Diagnostics.Process.GetCurrentProcess()) own = me.SessionId;
             int found = 0;

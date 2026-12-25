@@ -8,6 +8,7 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Shell;
+using System.Windows.Threading;
 using Kadraj.App;
 using Kadraj.Interop;
 using Kadraj.Rendering;
@@ -226,7 +227,7 @@ namespace Kadraj.Design
 
         // ------------------------------------------------------------------ What Windows wants to know
 
-        const int SettingChange = 0x1A, HitTest = 0x84, NcMouseMove = 0xA0, NcMouseLeave = 0x2A2, NcButtonDown = 0xA1, NcButtonUp = 0xA2, NcDoubleClick = 0xA3, MaximizeButton = 9;
+        const int DisplayChange = 0x7E, SettingChange = 0x1A, WorkArea = 0x2F, Placed = 0x47, HitTest = 0x84, NcMouseMove = 0xA0, NcMouseLeave = 0x2A2, NcButtonDown = 0xA1, NcButtonUp = 0xA2, NcDoubleClick = 0xA3, MaximizeButton = 9;
 
         protected override void OnSourceInitialized(EventArgs e)
         {
@@ -261,10 +262,24 @@ namespace Kadraj.Design
             Desktop.DwmSetWindowAttribute(Handle, darkMode, ref isDark, 4);
         }
 
+        /// <summary>FitToState has its turn soon.</summary>
+        bool willFit;
+
         IntPtr Procedure(IntPtr window, int message, IntPtr w, IntPtr l, ref bool handled)
         {
             if (message == SettingChange && l != IntPtr.Zero && Marshal.PtrToStringUni(l) == "ImmersiveColorSet") Theme.Follow();
             if (maximize == null) return IntPtr.Zero;
+            // Displays that sleep go and come back, some again and again. Windows places the window anew then, before it says so or
+            // some time later, and also when a hidden one is shown again. Its state stays the same all the while.
+            if (!willFit && WindowState == WindowState.Maximized && (message == Placed || message == DisplayChange || message == SettingChange && w.ToInt64() == WorkArea))
+            {
+                willFit = true;
+                Dispatcher.BeginInvoke(DispatcherPriority.Background, (Action)delegate
+                {
+                    willFit = false;
+                    FitToState();
+                });
+            }
             switch (message)
             {
                 case HitTest:
@@ -310,8 +325,12 @@ namespace Kadraj.Design
                 maximize.Content = large ? Glyph.Restore : Glyph.Maximize;
                 System.Windows.Automation.AutomationProperties.SetName(maximize, large ? Text.Get("Önceki boyut") : Text.Get("Ekranı kapla"));
             }
-            frame.Margin = new Thickness(0);
-            if (!large) return;
+            if (!large)
+            {
+                frame.Margin = new Thickness(0);
+                return;
+            }
+            // Without a display the window stays as it is: what is beyond the edge would not come back otherwise.
             RectI rect;
             Desktop.MonitorInfo info = new Desktop.MonitorInfo();
             info.Size = Marshal.SizeOf(typeof(Desktop.MonitorInfo));

@@ -279,8 +279,9 @@ namespace Kadraj.Capture
             if (isAwaited) return true;
             SizeInt32 s;
             if (!AskSize(out s)) return true;
+            if (painter == 0 || !Desktop.IsGone((uint)painter)) return false;
             int p = GraphicsCapture.Painter();
-            return p != 0 && painter != 0 && p != painter;
+            return p != 0 && p != painter;
         }
 
         /// <summary>False: the capture service does not know it any more.</summary>

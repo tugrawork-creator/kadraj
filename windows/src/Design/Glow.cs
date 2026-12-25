@@ -184,7 +184,6 @@ namespace Kadraj.Design
     /// <summary>The ground of a window with the light of a picture on it. A new light slowly takes the place of the old one.</summary>
     sealed class LitGround : Grid
     {
-        Image light;
         bool hasShone;
         int last;
 
@@ -214,8 +213,6 @@ namespace Kadraj.Design
 
         void Put(BitmapSource source)
         {
-            Image old = light;
-            light = null;
             if (source == null)
             {
                 // Also one that is still there from before: a movement that another one replaces does not always say that it is over.
@@ -224,10 +221,10 @@ namespace Kadraj.Design
                 foreach (UIElement e in all) PutOut(e);
                 return;
             }
-            light = new Image { Source = source, Stretch = Stretch.Fill };
-            Children.Add(light);
+            Image light = new Image { Source = source, Stretch = Stretch.Fill };
             // The first one is simply there. An old one stays below the new one until that covers it.
-            if (hasShone) Motion.From(light, OpacityProperty, 0, 0.4, delegate { if (old != null) Children.Remove(old); });
+            if (hasShone) Motion.Over(this, light, 0.4);
+            else Children.Add(light);
             hasShone = true;
         }
 
