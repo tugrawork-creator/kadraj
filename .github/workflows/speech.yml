@@ -1,0 +1,62 @@
+# An experiment, never merged: how well whisper.cpp writes down Turkish on an ordinary computer.
+name: Speech experiment
+on:
+  push:
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - run: |
+          git clone --depth 1 --branch v1.9.6 https://github.com/ggml-org/whisper.cpp
+          cd whisper.cpp && git rev-parse HEAD
+          cmake -B build -A x64 -DGGML_NATIVE=OFF -DGGML_BACKEND_DL=ON -DGGML_CPU_ALL_VARIANTS=ON -DBUILD_SHARED_LIBS=ON -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_SERVER=OFF -DWHISPER_SDL2=OFF
+          cmake --build build --config Release -j 4 --target whisper-cli
+          cmake --build build --config Release -j 4
+          ls -la build/bin/Release
+      - uses: actions/upload-artifact@v7
+        with:
+          name: whisper
+          path: whisper.cpp/build/bin/Release/
+  measure:
+    needs: build
+    name: ${{ matrix.lang }} ${{ matrix.model }}
+    runs-on: windows-latest
+    timeout-minutes: 100
+    strategy:
+      fail-fast: false
+      matrix:
+        lang: [tr]
+        model: [base-q5_1, small-q5_1, medium-q5_0, large-v3-turbo-q5_0, large-v3-turbo-q8_0, large-v3-q5_0]
+        include:
+          - { lang: en, model: small-q5_1 }
+          - { lang: en, model: large-v3-turbo-q5_0 }
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: whisper
+          path: whisper
+      - run: |
+          F=tr_tr; [ "${{ matrix.lang }}" = en ] && F=en_us
+          mkdir -p data
+          curl -sSL --retry 3 -o data/dev.tar.gz "https://huggingface.co/datasets/google/fleurs/resolve/main/data/$F/audio/dev.tar.gz"
+          curl -sSL --retry 3 -o data/dev.tsv "https://huggingface.co/datasets/google/fleurs/resolve/main/data/$F/dev.tsv"
+          tar -xzf data/dev.tar.gz -C data
+          curl -sSL --retry 3 -o model.bin "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-${{ matrix.model }}.bin"
+          curl -sSL --retry 3 -o vad.bin "https://huggingface.co/ggml-org/whisper-vad/resolve/main/ggml-silero-v6.2.0.bin"
+          sha256sum model.bin vad.bin; ls -la model.bin vad.bin data | head; pip install -q numpy
+          powershell -NoProfile -Command "(Get-CimInstance Win32_Processor).Name; (Get-CimInstance Win32_Processor).NumberOfLogicalProcessors"
+      - run: python -X utf8 probe/measure.py whisper model.bin vad.bin data ${{ matrix.lang }} out "-${{ matrix.model }}"
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: sonuc-${{ matrix.lang }}-${{ matrix.model }}
+          path: out/
