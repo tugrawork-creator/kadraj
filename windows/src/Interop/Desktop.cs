@@ -149,6 +149,11 @@ namespace Kadraj.Interop
         [DllImport("user32.dll", ExactSpelling = true)]
         public static extern IntPtr GetForegroundWindow();
 
+        /// <summary>Gives another process the right to come to the front, as long as the user does nothing else.</summary>
+        /// <param name="process">-1 = whoever wants to</param>
+        [DllImport("user32.dll", ExactSpelling = true)]
+        public static extern bool AllowSetForegroundWindow(int process);
+
         public delegate void WindowEvent(IntPtr hook, uint what, IntPtr window, int item, int child, uint thread, uint time);
 
         [DllImport("user32.dll", ExactSpelling = true)]

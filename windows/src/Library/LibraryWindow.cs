@@ -193,7 +193,6 @@ namespace Kadraj.Library
                 settling.Stop();
                 settling.Start();
             };
-            IsVisibleChanged += delegate { if (IsVisible) isOurShot = false; };
             Action themeChanged = delegate { Shine(); };
             Theme.Changed += themeChanged;
             Store.Changed += FollowStore;
@@ -301,10 +300,12 @@ namespace Kadraj.Library
             return ActualWidth - bar.Margin.Left - bar.Margin.Right - searchBox.Margin.Left - Ui.WidthOf(atLeft) - Ui.WidthOf(atRight);
         }
 
-        void TakeShot()
+        async void TakeShot()
         {
             isOurShot = true;
-            Shots.ShotTaker.Shared.Begin();
+            // This window is back before the picture is saved.
+            await Shots.ShotTaker.Shared.Choose();
+            isOurShot = false;
         }
 
         void OnShot(string path)
