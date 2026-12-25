@@ -154,7 +154,19 @@ namespace Kadraj.Capture
 
         void Run()
         {
-            CoreAudio.RaisePriority();
+            IntPtr raised = CoreAudio.RaisePriority();
+            try
+            {
+                Work();
+            }
+            finally
+            {
+                CoreAudio.LowerPriority(raised);
+            }
+        }
+
+        void Work()
+        {
             while (true)
             {
                 int result;

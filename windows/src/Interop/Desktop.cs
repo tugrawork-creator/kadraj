@@ -269,8 +269,11 @@ namespace Kadraj.Interop
         [DllImport("dwmapi.dll", ExactSpelling = true)]
         public static extern int DwmSetWindowAttribute(IntPtr window, uint attribute, ref int value, uint size);
 
-        [DllImport("kernel32.dll", ExactSpelling = true)]
+        [DllImport("kernel32.dll", ExactSpelling = true, SetLastError = true)]
         static extern IntPtr OpenProcess(uint access, bool inherit, uint id);
+
+        [DllImport("kernel32.dll", ExactSpelling = true)]
+        static extern uint WaitForSingleObject(IntPtr handle, uint milliseconds);
 
         [DllImport("kernel32.dll", ExactSpelling = true)]
         public static extern bool CloseHandle(IntPtr handle);
@@ -324,7 +327,10 @@ namespace Kadraj.Interop
         [DllImport("kernel32.dll", EntryPoint = "Process32NextW", ExactSpelling = true, CharSet = CharSet.Unicode)]
         static extern bool Process32Next(IntPtr snapshot, ref ProcessEntry32 entry);
 
-        /// <summary>All processes there are now, and who has started them. That one may be gone, and its number belong to another by now.</summary>
+        /// <summary>
+        /// All processes there are now, and who has started them. That one may be gone, and its number belong to another by now.
+        /// Windows needs a while for it, with hundreds of them more than a tenth of a second of a processor.
+        /// </summary>
         public static Dictionary<uint, ProcessEntry> Processes()
         {
             const uint processes = 2;
@@ -337,6 +343,18 @@ namespace Kadraj.Interop
                 all[e.Process] = new ProcessEntry { Parent = e.Parent, Name = (e.File ?? "").ToLowerInvariant() };
             CloseHandle(snapshot);
             return all;
+        }
+
+        /// <summary>Whether a process has ended. No as well if Windows does not tell.</summary>
+        public static bool IsGone(uint process)
+        {
+            const uint synchronize = 0x100000;
+            const int noSuchProcess = 87;
+            IntPtr handle = OpenProcess(synchronize, false, process);
+            if (handle == IntPtr.Zero) return Marshal.GetLastWin32Error() == noSuchProcess;
+            bool isGone = WaitForSingleObject(handle, 0) == 0;
+            CloseHandle(handle);
+            return isGone;
         }
 
         /// <summary>The program file of a process; null if Windows does not tell.</summary>

@@ -39,6 +39,8 @@ namespace Kadraj.App
             SoundsTest.folder = folder;
             Directory.CreateDirectory(folder);
             Listened();
+            AskedAgain();
+            Lowered();
             Written();
             Kept();
             Edited();
@@ -104,6 +106,86 @@ namespace Kadraj.App
             Check(Listened(new uint[] { 10, 21 }, chat) == "browser 20", "oyunu açan başlatıcının kendi sesi oyunla iki kez duyulmuyor");
             Check(Listened(new uint[] { 11, 13, 21 }, chat.Concat(new[] { "13 chat.exe 11" }).ToArray()) == "browser 20, chat 11", "iç içe iki süreç iki kez dinlenmiyor");
             Check(Listened(new uint[] { 99, 11 }, chat.Concat(new[] { "99 kadraj.exe 1" }).ToArray()) == "chat 10", "Kadraj'ın kendisi dinlenmiyor");
+        }
+
+        /// <summary>The long list of all processes is read when it has to be, and only then.</summary>
+        static void AskedAgain()
+        {
+            Console.WriteLine("Süreç listesi ne zaman okunuyor");
+            int read = 0;
+            List<uint> playing = new List<uint> { 11 };
+            uint gone = 0;
+            bool isWilling = true;
+            ProgramSounds.Roster roster = new ProgramSounds.Roster
+            {
+                Playing = () => new List<uint>(playing), IsGone = p => p == gone, PathOf = p => null,
+                Running = delegate
+                {
+                    read++;
+                    Dictionary<uint, Desktop.ProcessEntry> all = new Dictionary<uint, Desktop.ProcessEntry>();
+                    if (!isWilling) return all;
+                    if (gone != 10) all.Add(10, new Desktop.ProcessEntry { Name = "chat.exe", Parent = 1 });
+                    all.Add(11, new Desktop.ProcessEntry { Name = "chat.exe", Parent = 10 });
+                    all.Add(20, new Desktop.ProcessEntry { Name = "game.exe", Parent = 1 });
+                    return all;
+                }
+            };
+            Func<string> now = () => string.Join(", ", roster.Now().Select(p => p.Name + " " + p.Process).OrderBy(x => x, StringComparer.Ordinal));
+            string first = now();
+            for (int i = 0; i < 20; i++) first = now() == first ? first : "başka";
+            Check(first == "chat 10" && read == 1, "aynı programlar çalarken bir kez: " + first + ", " + read);
+            playing.Add(20);
+            Check(now() == "chat 10, game 20" && read == 2, "oyun başlayınca hemen: " + now());
+            playing.Reverse();
+            Check(now() == "chat 10, game 20" && read == 2, "sırası değişince değil");
+            gone = 10;
+            Check(now() == "chat 11, game 20" && read == 3, "dinlenen süreç gidince hemen: " + now());
+            playing.Remove(11);
+            Check(now() == "game 20" && read == 4, "biri susunca hemen: " + now());
+            for (int i = 0; i < 3 * ProgramSounds.Roster.Patience; i++) now();
+            Check(read == 7, "yarım dakikada bir de her durumda: " + (read - 4));
+            playing.Clear();
+            Check(now() == "" && now() == "" && read == 7, "kimse çalmıyorken hiç");
+            playing.Add(20);
+            isWilling = false;
+            Check(now() == "" && read == 8, "Windows vermezse kimse yok");
+            isWilling = true;
+            Check(now() == "game 20" && read == 9, "ve hemen yeniden soruluyor");
+
+            uint self = (uint)System.Diagnostics.Process.GetCurrentProcess().Id;
+            using (System.Diagnostics.Process child = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", "/c exit") { UseShellExecute = false, CreateNoWindow = true }))
+            {
+                child.WaitForExit();
+                // This handle keeps the number of the process alive: Windows still knows it, but it is over.
+                Check(Desktop.IsGone((uint)child.Id) && !Desktop.IsGone(self) && !Desktop.IsGone(4), "biten süreç biliniyor, süren ve sorulamayan bitmiş sayılmıyor");
+            }
+        }
+
+        /// <summary>A thread that has played or listened leaves nothing behind.</summary>
+        static void Lowered()
+        {
+            Action<int> run = delegate(int times)
+            {
+                for (int i = 0; i < times; i++)
+                {
+                    Thread t = new Thread(delegate() { CoreAudio.LowerPriority(CoreAudio.RaisePriority()); });
+                    t.Start();
+                    t.Join();
+                }
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                GC.Collect();
+            };
+            Func<int> handles = delegate { using (System.Diagnostics.Process p = System.Diagnostics.Process.GetCurrentProcess()) return p.HandleCount; };
+            // What this program does besides comes and goes. What is left behind comes every time.
+            int least = int.MaxValue;
+            for (int round = 0; round < 4; round++)
+            {
+                int before = handles();
+                run(60);
+                least = Math.Min(least, handles() - before);
+            }
+            Check(least < 10, "60 ses işinden sonra fazladan " + least + " tutamaç");
         }
 
         static double Strength(string path, double pitch, double from, double length)
