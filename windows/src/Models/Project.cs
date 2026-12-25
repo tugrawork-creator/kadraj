@@ -419,6 +419,16 @@ namespace Kadraj.Models
 
     enum SubtitlePosition { Bottom, Middle, Top }
 
+    /// <summary>
+    /// How the word that is being said stands out. Colour: by its colour alone. Box: a plate goes from word to word. Fill: the
+    /// colour runs through the letters, and stays. Alone: nothing but this word is there. Typed: what comes after it is not
+    /// there yet.
+    /// </summary>
+    enum SpokenLook { Colour, Box, Fill, Alone, Typed }
+
+    /// <summary>What moves. Pop and Jump: the word that is being said. Appear and Slide: whatever has just come.</summary>
+    enum SubtitleMotion { None, Pop, Jump, Appear, Slide }
+
     /// <summary>What is said, written over the video. There is nothing to see without a transcript.</summary>
     sealed class SubtitleStyle : Model
     {
@@ -432,6 +442,27 @@ namespace Kadraj.Models
         /// <summary>The word that is being said has a colour of its own.</summary>
         public bool HighlightsWord = true;
         public Rgba HighlightColor = Rgba.Hex(0xFFD60A);
+
+        // Since 3.0. Null: as it was before, and nothing is written down. An older Kadraj, which does not know these, shows
+        // what is above. None of them changes how the words are divided into lines, nor the file for YouTube.
+
+        /// <summary>The name of a family: one of ours (SubtitleFont) or one of this computer. Null: that of Windows.</summary>
+        public string Font;
+        /// <summary>100 ... 900; without it as heavy as the look wants it</summary>
+        public int? Weight;
+        public bool? Italic;
+        /// <summary>Everything in capital letters</summary>
+        public bool? Capitals;
+        /// <summary>How thick the edge of the letters is, for each pixel that they are high: 0 ... 0.4</summary>
+        public double? Edge;
+        public Rgba? EdgeColor;
+        /// <summary>A hard shadow at the lower right, for each pixel that the letters are high: 0 ... 0.2</summary>
+        public double? Shadow;
+        public Rgba? ShadowColor;
+        /// <summary>The plate behind the lines (SubtitleLook.Box)</summary>
+        public Rgba? BoxColor;
+        public SpokenLook? Spoken;
+        public SubtitleMotion? Motion;
     }
 
     /// <summary>

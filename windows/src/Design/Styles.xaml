@@ -603,7 +603,7 @@
                    IsOpen="{TemplateBinding IsDropDownOpen}">
               <Border Margin="10,0,14,16" Background="{DynamicResource Menu}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="14" Effect="{DynamicResource Shadow}"
                       MinWidth="{TemplateBinding ActualWidth}" MaxWidth="520" MaxHeight="{TemplateBinding MaxDropDownHeight}" Padding="6">
-                <ScrollViewer>
+                <ScrollViewer CanContentScroll="{TemplateBinding ScrollViewer.CanContentScroll}">
                   <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained"/>
                 </ScrollViewer>
               </Border>

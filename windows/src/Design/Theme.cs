@@ -120,10 +120,12 @@ namespace Kadraj.Design
             return element;
         }
 
-        static FontFamily Embedded(string names)
+        public static FontFamily Embedded(string names)
         {
-            // Addresses that begin with "pack:" are known only once this class has been used, or an Application exists.
+            // Addresses that begin with "pack:" are known only once this class has been used, or an Application exists; and
+            // what they lead to is found only once that class has been used, which tools without windows do not do.
             string scheme = System.IO.Packaging.PackUriHelper.UriSchemePack;
+            System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(Application).TypeHandle);
             return new FontFamily(new Uri(scheme + "://application:,,,/"), names);
         }
 

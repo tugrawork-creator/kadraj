@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
@@ -419,6 +420,7 @@ namespace Kadraj.App
             Check(m.Project.Subtitles.Look == SubtitleLook.Outline && m.Project.Subtitles.Position == SubtitlePosition.Middle, "görünüm ve konum");
             SeekToSubtitle(m);
             Shoot(w, "editor-subtitles-lively");
+            Designs(w, page);
             Press(Button(page, "Dışa aktarırken de kaydet"));
             Check(m.Project.Export.SubtitleFile, "dosya istendi");
             // GitHub's machines have no graphics card: a part of it as a small video will do.
@@ -438,6 +440,58 @@ namespace Kadraj.App
             ExportTo(w, video, null);
             Check(File.ReadAllText(file) == text, "video yenisiyle değişince altyazısı da değişiyor");
             m.Undo();
+        }
+
+        /// <summary>The looks that come along, the fonts, and what is set by hand.</summary>
+        static void Designs(EditorWindow w, TextPage page)
+        {
+            EditorModel m = w.Model;
+            Func<SubtitleStyle> now = () => m.Project.Subtitles;
+            SubtitlePosition place = now().Position;
+            double size = now().Size;
+            int alone = 0;
+            foreach (SubtitleDesign d in SubtitleDesign.All)
+            {
+                Press(Button(page, d.Name));
+                Wait(20);
+                List<Tile> chosen = All<Tile>(page).Where(t => t.IsVisible && t.IsChosen && t.Content is Stack).ToList();
+                if (d.Matches(now()) && chosen.Count == 1 && now().Position == place && now().Size == size) alone++;
+                else Console.WriteLine("    " + d.Name + ": " + chosen.Count);
+            }
+            Check(alone == SubtitleDesign.All.Count, "her stil yalnızca kendini seçiyor, yer ve boyut kalıyor");
+            Press(Button(page, "Klasik"));
+            string written = Json.Write(Json.From(now()));
+            Check(!written.Contains("\"font\"") && !written.Contains("\"motion\"") && !written.Contains("\"spoken\""), "eski stiller eski dosyadaki gibi");
+
+            Rgba own = Rgba.Hex(0x12AB34);
+            m.Update("a", x => x.Subtitles.HighlightColor = own, false);
+            Press(Button(page, "Karaoke"));
+            Check(Json.Same(now().HighlightColor, own), "kendi seçtiği renk stil değişince kalıyor");
+            m.Undo();
+            m.Undo();
+            Press(Button(page, "Kutulu"));
+            Check(Json.Same(now().HighlightColor, Rgba.Hex(0x7C4DFF)), "stilin rengi stille geliyor");
+            SeekToSubtitle(m);
+            ShootText(w, "subtitles-designs");
+
+            Picker fonts = All<Picker>(page).First(p => AutomationProperties.GetName(p) == Text.Get("Altyazı yazı tipi"));
+            fonts.BringIntoView();
+            Wait(100);
+            Shoot(w, "editor-subtitles-letters");
+            All<ScrollViewer>(page).First(v => v.IsVisible).ScrollToBottom();
+            ShootText(w, "subtitles-letters");
+            fonts.IsDropDownOpen = true;
+            Check(WaitFor(() => fonts.Items.Count > 15, 20000), "bilgisayardaki yazı tipleri geldi: " + fonts.Items.Count);
+            Check(now().Font == "Manrope", "liste dolarken yazı tipi değişmedi");
+            fonts.SelectedIndex = fonts.Items.Count - 1;
+            fonts.IsDropDownOpen = false;
+            Wait(300);
+            Check(now().Font != null && now().Font != "Manrope", "yazı tipi seçildi");
+            Shoot(w, "editor-subtitles-font");
+            m.Undo();
+            Check(now().Font == "Manrope", "geri alındı");
+            Press(Button(page, "Canlı"));
+            ((ScrollViewer)All<ScrollViewer>(page).First(v => v.IsVisible)).ScrollToTop();
         }
 
         /// <summary>To the middle of a line with several words.</summary>

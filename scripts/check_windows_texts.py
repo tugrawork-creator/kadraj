@@ -24,7 +24,7 @@ TOOLS = re.compile(r"(Test|Tools|Check|Flow|PaintedSources|FakeMinds|Watchdog)\.
 # Words of languages that rules are about, not texts of the program
 WORDS = {"CueMaker.cs", "Fillers.cs", "PrivateText.cs", "WordHabits.cs"}
 # The same in every language, or only letters
-NAMES = {"Tuğra Avcı", "ıİşŞğĞçÇöÖüÜâÂîÎûÛ"}
+NAMES = {"Tuğra Avcı", "ıİşŞğĞçÇöÖüÜâÂîÎûÛ", "ĞğİıŞşÇçÖöÜü", "Kayıt bitince video kendiliğinden hazır oluyor"}
 
 
 def unescape(text):

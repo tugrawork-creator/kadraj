@@ -23,6 +23,8 @@ namespace Kadraj.Models
         public readonly int LineLength;
         /// <summary>Arabic, Hebrew, Urdu</summary>
         public readonly bool IsFromRight;
+        /// <summary>"tr"; what the recognizer has said</summary>
+        public readonly string Language = "";
         readonly bool isBrief;
         readonly TimeMap map;
 
@@ -41,6 +43,7 @@ namespace Kadraj.Models
         Subtitles(Project project, SpokenText text, SubtitleLength length, int lineLength)
         {
             LineLength = lineLength;
+            Language = text.Transcript.Language ?? "";
             IsFromRight = Letters.IsFromRight(text.Transcript.Language);
             map = project.TimeMap;
             isBrief = length == SubtitleLength.FewWords;

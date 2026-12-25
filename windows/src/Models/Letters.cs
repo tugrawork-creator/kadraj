@@ -84,6 +84,14 @@ namespace Kadraj.Models
             return word;
         }
 
+        /// <summary>All in capital letters, as many as before: "ışık" is "IŞIK" and "iyi" is "İYİ" in Turkish, "IYI" elsewhere.</summary>
+        public static string Capitals(string text, string language)
+        {
+            char[] all = text.ToCharArray();
+            for (int i = 0; i < all.Length; i++) all[i] = Large(all[i], language == "tr" || language == "az");
+            return new string(all);
+        }
+
         /// <summary>The text without what stands around it: quotation marks, commas ...</summary>
         public static string Core(string text)
         {
