@@ -10,6 +10,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
+using Kadraj.Capture;
 using Kadraj.Design;
 using Kadraj.Editor;
 using Kadraj.Highlights;
@@ -67,6 +68,8 @@ namespace Kadraj.App
             {
                 if (!isFirst)
                 {
+                    // The right to come to the front is with the one that the user has started, not with the one that waits.
+                    Desktop.AllowSetForegroundWindow(-1);
                     knock.Set();
                     return 0;
                 }
@@ -185,6 +188,7 @@ namespace Kadraj.App
             Coordinator.PhaseChanged += OnPhase;
             Coordinator.Finished += OnFinished;
             Coordinator.Failed += OnFailed;
+            Coordinator.LeftOut += delegate(string what) { TellPlayer(what, Text.Get("Oyununu bölmemek için sormadık; kayıt böyle sürüyor.")); };
             Coordinator.RecorderWanted += OpenRecorder;
             Coordinator.ClipFailed += delegate(string problem)
             {
@@ -482,7 +486,7 @@ namespace Kadraj.App
             get
             {
                 foreach (Window w in Application.Current.Windows) if (w.IsActive && w is KadrajWindow) return w;
-                return null;
+                return tray == null ? null : tray.Former;
             }
         }
 
@@ -504,25 +508,60 @@ namespace Kadraj.App
         {
             if (isQuitting) return;
             isQuitting = true;
+            bool isOver = false;
+            try
+            {
+                if (!await CloseAll()) return;
+                if (last != null) last();
+                isOver = true;
+            }
+            finally
+            {
+                // Whatever has come in between: it must be possible to try once more.
+                if (!isOver) isQuitting = false;
+            }
+            Application.Current.Shutdown();
+        }
+
+        /// <returns>False: something stays open.</returns>
+        static async Task<bool> CloseAll()
+        {
+            await TakeQuestionsBack();
             if (Coordinator.Phase == RecordingPhase.Recording) await Coordinator.Stop();
             else if (Coordinator.Phase != RecordingPhase.Finishing) await Coordinator.Cancel();
-            while (Coordinator.IsBusy || shots.Any(w => w.IsWorking) || HighlightsWindow.IsAnyMaking) await Task.Delay(100);
-            foreach (KadrajWindow w in editors.Values.Concat<KadrajWindow>(highlights.Values).Concat(shots).ToList())
+            while (true)
             {
-                w.Close();
-                if (w.Handle == IntPtr.Zero) continue;
+                if (Coordinator.IsBusy || shots.Any(w => w.IsWorking) || HighlightsWindow.IsAnyMaking)
+                {
+                    await Task.Delay(100);
+                    continue;
+                }
+                // Again, too: the windows can be used while Kadraj waits.
+                if (await TakeQuestionsBack()) continue;
+                // Looked for anew each time: while one of them asks, another one may be opened, and be drawn in.
+                KadrajWindow next = editors.Values.Concat<KadrajWindow>(highlights.Values).Concat(shots).FirstOrDefault(w => w.Handle != IntPtr.Zero);
+                if (next == null) break;
+                next.Close();
                 // An export shall go on, or something is not saved yet. If a recording has begun instead of an answer, the window
                 // is only hidden.
-                isQuitting = false;
-                return;
+                if (next.Handle != IntPtr.Zero) return false;
             }
             FilmQueue.Shared.Cancel();
             ChatCopy.Shared.Cancel();
             streamMoments.Stop();
             if (recorder != null) recorder.Close();
             if (library != null) library.Close();
-            if (last != null) last();
-            Application.Current.Shutdown();
+            return true;
+        }
+
+        /// <summary>A window that asks something while it closes cannot be closed once more. The question goes, and that window asks again.</summary>
+        /// <returns>False: there was none.</returns>
+        static async Task<bool> TakeQuestionsBack()
+        {
+            if (!Application.Current.Windows.OfType<Dialog>().Any()) return false;
+            CloseQuestions(new Window[0]);
+            await Task.Delay(50);
+            return true;
         }
 
         // ------------------------------------------------------------------ Recording
@@ -594,7 +633,7 @@ namespace Kadraj.App
             }
         }
 
-        /// <summary>For a screenshot from a button or a menu, which shall not show Kadraj itself. The result brings the windows back.</summary>
+        /// <summary>For a screenshot from a button or a menu, which shall not show Kadraj itself. The result brings the windows back; to do so once more changes nothing.</summary>
         public static Action MakeRoom()
         {
             bool isInFront = ActiveWindow != null;
@@ -608,9 +647,11 @@ namespace Kadraj.App
                 {
                     // A recording has begun in the meantime. They are back after it.
                     hidden.AddRange(windows);
+                    windows.Clear();
                     return;
                 }
                 foreach (Window w in windows) KadrajWindow.ShowAgain(w, isInFront);
+                windows.Clear();
             };
         }
 
@@ -671,7 +712,25 @@ namespace Kadraj.App
 
         static void OnFailed(string message)
         {
-            Dialog.Tell(wasInFront ? ActiveWindow ?? recorder : null, Coordinator.HadBegun ? Text.Get("Kayıt kaydedilemedi") : Text.Get("Kayıt başlatılamadı"), message);
+            string title = Coordinator.HadBegun ? Text.Get("Kayıt kaydedilemedi") : Text.Get("Kayıt başlatılamadı");
+            if (!TellPlayer(title, message)) Dialog.Tell(wasInFront ? ActiveWindow ?? recorder : null, title, message);
+        }
+
+        /// <summary>
+        /// Somebody who is playing gets no window in front of the game: a small sign there for a moment, and the rest from the icon
+        /// beside the clock.
+        /// </summary>
+        /// <returns>False: nobody is playing.</returns>
+        static bool TellPlayer(string title, string text)
+        {
+            IntPtr game = DesktopNow.GameInFront();
+            if (game == IntPtr.Zero) return false;
+            if (tray != null) tray.Tell(title, text);
+            IntPtr monitor = Desktop.MonitorFromWindow(game, 2);
+            CaptureSource display = CaptureSource.Displays().Find(d => d.Monitor == monitor);
+            bool isLower = Coordinator.Phase == RecordingPhase.Recording && Coordinator.LastOptions.Game;
+            if (display != null) new ShotSignWindow(title, false, display, isLower).Show();
+            return true;
         }
 
         /// <summary>From the menu beside the clock: asks first. The recording goes on meanwhile.</summary>

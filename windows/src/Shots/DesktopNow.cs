@@ -71,9 +71,13 @@ namespace Kadraj.Shots
             return !Desktop.GetWindowDisplayAffinity(window, out affinity) || affinity == 0;
         }
 
+        /// <summary>For the automatic tests: a window that is taken for the game in front.</summary>
+        public static IntPtr RobotGame;
+
         /// <summary>Quick enough to be asked now and then.</summary>
         public static IntPtr GameInFront()
         {
+            if (RobotGame != IntPtr.Zero) return RobotGame;
             IntPtr front = Desktop.GetForegroundWindow();
             if (front == IntPtr.Zero || Desktop.IsIconic(front)) return IntPtr.Zero;
             Desktop.MonitorInfo info = new Desktop.MonitorInfo();

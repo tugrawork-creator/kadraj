@@ -185,8 +185,23 @@ namespace Kadraj.App
             Press(Button(library, "Ekran görüntüsü al"));
             Check(!library.IsVisible, "kütüphane yoldan çekildi");
             Check(WaitFor(() => Application.Current.Windows.OfType<PickerWindow>().Any(), 5000), "oyun açıkken de soruyor");
+            // The picker does so itself, if it is in front. In a test it never is.
+            taker.Picker.ComeBack();
+            Check(library.IsVisible, "kütüphane geri geldi");
             taker.Press();
-            Check(WaitFor(() => saved != null && library.IsVisible, 5000), "kütüphane geri geldi");
+            Func<string> chosen = () => All<ShotTile>(library).Where(t => t.IsVisible && t.IsSelected).Select(t => t.File.Path).FirstOrDefault();
+            Check(WaitFor(() => saved != null && chosen() == saved, 5000), "yeni görüntü kütüphanede seçili: " + (chosen() == null ? "yok" : Path.GetFileName(chosen())));
+            Press(Button(library, "Kayıtlar"));
+            Press(Button(library, "Ekran görüntüsü al"));
+            Check(WaitFor(() => taker.Picker != null, 5000), "yeniden soruyor");
+            taker.Picker.Cancel();
+            Check(WaitFor(() => library.IsVisible, 5000), "vazgeçince de geri geldi");
+            Wait(200);
+            saved = null;
+            taker.Press();
+            Check(WaitFor(() => saved != null, 5000), "sonra kısayolla");
+            Wait(500);
+            Check(chosen() == null, "kısayolla alınan sayfayı çevirmiyor");
 
             Console.WriteLine("Bellek");
             now.Game = null;

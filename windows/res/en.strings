@@ -76,6 +76,7 @@
 "Açılamadı" = "Unavailable";
 "Kamera açılamadı" = "The camera could not be opened";
 "Mikrofon açılamadı" = "The microphone could not be opened";
+"Oyununu bölmemek için sormadık; kayıt böyle sürüyor." = "You were not asked, so that your game goes on. The recording runs without it.";
 "Kamera ve mikrofon açılamadı" = "The camera and the microphone could not be opened";
 "Başka bir program kullanıyor olabilir; onu kapatıp yeniden deneyebilirsin." = "Another program may be using it; you can close that one and try again.";
 "Windows bu pencerenin kaydedilmesine izin vermiyor. Onun yerine bütün ekranı kaydedebilirsin." = "Windows does not allow this window to be recorded. You can record the whole screen instead.";
