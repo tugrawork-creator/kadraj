@@ -114,25 +114,15 @@ jobs:
           "$BIN" --chat-test
           "$BIN" --sounds-test check/sounds
 
-      # Nothing of this goes to wiro.ai: a script of ours answers in its place.
+      # Nothing is fetched from anywhere, and no AI is asked: what answers is a part of the test.
       - name: Speech and text
         if: ${{ !cancelled() && matrix.part == 'engine' }}
         timeout-minutes: 10
         run: |
           failed=0
-          talk() {
-            mkdir -p "$1"
-            echo "{}" > "$1/transcript.json"
-            echo "-" > "$1/writing.txt"
-            python scripts/fake_wiro.py "$1" > "$1/server.txt" 2>&1 &
-            server=$!
-            for _ in $(seq 100); do [ -s "$1/address.txt" ] && break; sleep 0.1; done
-            KADRAJ_WIRO_URL="$(cat "$1/address.txt")" KADRAJ_LANGUAGE=$3 "$BIN" $2 "$1" || failed=1
-            kill $server
-          }
-          KADRAJ_LIBRARY="$RUNNER_TEMP/speech/library" KADRAJ_SETTINGS="$RUNNER_TEMP/speech/settings.json" talk check/speech --speech-test tr
-          talk check/text --ui-text tr
-          talk check/text-en --ui-text en
+          KADRAJ_LIBRARY="$RUNNER_TEMP/speech/library" KADRAJ_SETTINGS="$RUNNER_TEMP/speech/settings.json" "$BIN" --speech-test check/speech || failed=1
+          "$BIN" --ui-text check/text || failed=1
+          KADRAJ_LANGUAGE=en "$BIN" --ui-text check/text-en || failed=1
           exit $failed
 
       # Claude edits recordings with the help of "Kadraj mcp". Here a script of ours is in its place.

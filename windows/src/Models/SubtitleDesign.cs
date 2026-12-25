@@ -10,6 +10,8 @@ namespace Kadraj.Models
     sealed class SubtitleDesign
     {
         public string Name;
+        /// <summary>The same in all languages</summary>
+        public string Key;
         public SubtitleStyle Style;
 
         static List<SubtitleDesign> known;
@@ -66,7 +68,7 @@ namespace Kadraj.Models
 
         static void Add(List<SubtitleDesign> all, string name, SubtitleStyle style)
         {
-            all.Add(new SubtitleDesign { Name = Text.Get(name), Style = style });
+            all.Add(new SubtitleDesign { Name = Text.Get(name), Key = name, Style = style });
         }
 
         public void ApplyTo(SubtitleStyle s)

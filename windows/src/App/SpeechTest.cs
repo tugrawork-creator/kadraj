@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Kadraj.Assistant;
 using Kadraj.Editor;
 using Kadraj.Export;
 using Kadraj.Interop;
@@ -16,8 +17,8 @@ using Kadraj.Speech;
 namespace Kadraj.App
 {
     /// <summary>
-    /// "--speech-test folder": the rules for texts and subtitles, and the way of a recording to wiro.ai and back. Wiro is
-    /// played by scripts/fake_wiro.py on this computer (KADRAJ_WIRO_URL); without it only the rules are tested.
+    /// "--speech-test folder": the rules for texts and subtitles, fetching what is needed to write speech down, and writing it
+    /// down. The server, the ear and those who write the texts for YouTube are made up (FakeSpeech, FakeMinds).
     /// </summary>
     static class SpeechTest
     {
@@ -39,7 +40,6 @@ namespace Kadraj.App
         {
             folder = Path.GetFullPath(output);
             Directory.CreateDirectory(folder);
-            WiroClient.Pace = 0.02;
             TestLetters();
             TestSubtitles();
             TestSubtitleFile();
@@ -53,17 +53,12 @@ namespace Kadraj.App
             Recording r = new Recording();
             r.Write(Path.Combine(folder, "konusma.mp4"));
             TestWordTimes(r);
-            if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("KADRAJ_WIRO_URL"))) Console.WriteLine("Wiro yok: bağlantı denenmedi");
-            else
+            using (FakeSpeech speech = new FakeSpeech("tr", "en"))
             {
-                TestKeys();
-                TestRecognition(r);
-                TestWriting();
-                TestTrouble(r);
-                TestPatience(r);
-                TestLongRecording(r);
-                TestLog();
+                TestFetching(speech);
+                TestRecognition(r, speech);
             }
+            TestWriting();
             Console.WriteLine(failures == 0 ? "Hepsi tamam" : failures + " hata");
             return failures == 0 ? 0 : 1;
         }
@@ -365,18 +360,52 @@ namespace Kadraj.App
             Same("dosya adı", Path.GetFileName(Export.SubtitleFile.NameFor(Path.Combine(folder, "Video 1.5"), text)) + " " + Path.GetFileName(Export.SubtitleFile.NameFor("V", new SpokenText(new Transcript(), 1))), "Video 1.5.tr.srt V.srt");
         }
 
+        /// <summary>Whoever is connected writes them. OpenAI and Anthropic are played by FakeMinds.</summary>
         static void TestWriting()
         {
-            Console.WriteLine("Wiro: öneriler");
-            List<Suggestions.Line> lines = new List<Suggestions.Line> { new Suggestions.Line { Source = 3, Time = 1, Text = "Merhaba." } };
-            File.WriteAllText(Path.Combine(folder, "writing.txt"), "{\"titles\":[\"Başlık\"],\"description\":\"Açıklama\",\"chapters\":[]}");
-            VideoTexts made = Suggestions.Run(lines, 60, "tr", new WiroKey("good-12345678", ""), CancellationToken.None);
-            Check(made.Titles.Single() == "Başlık" && made.Description == "Açıklama", "yazıldı");
-            Check(Suggestions.CostOf(lines) > 0.002 && Suggestions.CostOf(lines) < 0.003, "ücreti 1 sentten az: " + Suggestions.CostOf(lines).ToString("0.0000"));
-            Check(Problem(() => Suggestions.Run(lines, 60, "", new WiroKey("fail-12345678", ""), CancellationToken.None), WiroProblem.Other).Length > 9, "iş hatayla bitti");
-            Check(Problem(() => Suggestions.Run(lines, 60, "xx", new WiroKey("poor-12345678", ""), CancellationToken.None), WiroProblem.Balance).Length > 9, "bakiye yetmiyor");
-            Check(Client("good-12345678").Access() == WiroAccess.Full && Client("run-12345678").Access() == WiroAccess.Run && Client("read-12345678").Access() == WiroAccess.Read
-                && Client("unknown-12345678").Access() == WiroAccess.Read, "anahtarların izinleri");
+            Console.WriteLine("Öneriler");
+            List<Suggestions.Line> lines = new List<Suggestions.Line> { new Suggestions.Line { Source = 3, Time = 1, Text = "Merhaba." }, new Suggestions.Line { Source = 9, Time = 7, Text = "Hoşça kal." } };
+            const string answer = "{\"titles\":[\"Başlık\"],\"description\":\"Açıklama\",\"chapters\":[{\"sentence\":2,\"title\":\"Son\"}]}";
+            Talk.Hurry = true;
+            Check(Suggestions.Begin(Way.None, "tr") == null && Suggestions.Begin(Way.Claude, "tr") == null, "kimse bağlı değilken sorulmuyor");
+            using (FakeMinds minds = new FakeMinds())
+            {
+                foreach (string name in new[] { "KADRAJ_CLAUDE_URL", "KADRAJ_OPENAI_URL", "KADRAJ_CHATGPT_URL" }) Environment.SetEnvironmentVariable(name, minds.Address);
+                foreach (Way way in new[] { Way.OpenAi, Way.Claude })
+                {
+                    Accounts.Connect(way, way == Way.Claude ? FakeMinds.ClaudeKey : FakeMinds.OpenAiKey);
+                    Func<FakeMinds.Turn, VideoTexts> write = delegate(FakeMinds.Turn turn)
+                    {
+                        minds.Forget();
+                        minds.Plan(turn);
+                        return Suggestions.Run(lines, 60, Suggestions.Begin(way, "tr"), CancellationToken.None);
+                    };
+                    Func<FakeMinds.Turn, string> fails = delegate(FakeMinds.Turn turn)
+                    {
+                        try
+                        {
+                            write(turn);
+                            return "";
+                        }
+                        catch (UserException e)
+                        {
+                            return e.Message;
+                        }
+                    };
+                    VideoTexts made = write(new FakeMinds.Turn { Tools = new[] { "write_video_texts", answer } });
+                    Check(made.Titles.Single() == "Başlık" && made.Description == "Açıklama" && made.Chapters.Single().Start == 9, Accounts.NameOf(way) + ": yazıldı");
+                    string body = minds.Questions.Single().Body;
+                    Check(minds.Complaints.Length == 0 && body.Contains("write_video_texts") && body.Contains("in Turkish") && body.Contains("[0:00:07] Hoşça kal.") && !body.Contains("edit_recording"), "yalnızca metin gitti " + minds.Complaints);
+                    Check(write(new FakeMinds.Turn { Words = "Tabii: " + answer }).Titles.Single() == "Başlık", "aracı kullanmayan da anlaşılıyor");
+                    Check(fails(new FakeMinds.Turn { Words = "Bunu yapamam." }) == Text.Get("Gelen cevap anlaşılamadı. Yeniden dene."), "anlamsız cevap");
+                    Check(fails(new FakeMinds.Turn { Tools = new[] { "write_video_texts", "{\"titles\":7}" } }) == Text.Get("Gelen cevap anlaşılamadı. Yeniden dene."), "eksik cevap");
+                    Check(fails(new FakeMinds.Turn { IsRefused = true }) == Text.Get("Yapay zekâ bu video için öneri yazmak istemedi."), "yazmak istemeyen");
+                    double cost = Suggestions.CostOf(lines, Accounts.MindOf(way));
+                    Check(cost > 0.0005 && cost < 0.1, "yaklaşık tutarı: " + cost.ToString("0.0000", CultureInfo.InvariantCulture));
+                    Accounts.Disconnect(way);
+                }
+                Check(Suggestions.CostOf(lines, new Mind("x", "X")) == 0, "ChatGPT planında ek ücret yok");
+            }
         }
 
         static void TestFillers()
@@ -457,7 +486,7 @@ namespace Kadraj.App
                 }
             }
 
-            /// <summary>As Wiro hears them: the beginnings a little off and in steps of 0.08 s, the ends only guessed.</summary>
+            /// <summary>As they are heard: the beginnings a little off and in steps of 0.08 s, the ends only guessed.</summary>
             public static List<SpokenWord> Heard(List<SpokenWord> words, int seed)
             {
                 Random r = new Random(seed);
@@ -507,111 +536,129 @@ namespace Kadraj.App
             Check(new WordTimes(new float[2000], 10).IsSilent, "sessiz kayıt");
         }
 
-        // ------------------------------------------------------------------ Wiro
+        // ------------------------------------------------------------------ What has to be fetched
 
-        static WiroClient Client(string key, string secret = "")
-        {
-            return new WiroClient(key, secret, CancellationToken.None);
-        }
-
-        /// <summary>What went wrong, or "" if nothing did.</summary>
-        static string Problem(Action a, WiroProblem kind)
+        static string Fetched(SpeechModel model, List<double> told = null)
         {
             try
             {
-                a();
+                model.Fetch(CancellationToken.None, delegate(double done) { if (told != null) told.Add(done); });
                 return "";
             }
-            catch (WiroException e)
+            catch (UserException e)
             {
-                return e.Problem == kind ? e.Message : e.Problem + "!";
+                return e.Message;
             }
         }
 
-        static void TestKeys()
+        static void TestFetching(FakeSpeech speech)
         {
-            Console.WriteLine("Wiro: anahtar");
-            const string k = "test-api-key-0123456789abcdef", s = "test-api-secret-0123456789abcdef";
-            Check(WiroClient.Signature(k, s, "1800000004444") == "0b5d41a051ac89471fb31960870440d4403b26497e7958af163c0edbf59703ae"
-                && WiroClient.Signature(k, s, "1800000006666") == "74115f550f693f85b138219b9d3670ffc8a26248e8da21b9c438e11bd5f8a946", "imza");
-            Same("yapıştırılan anahtar", WiroKey.Clean("  “good-12345678”\r\n") + "|" + WiroKey.Clean("kısa") + "|" + WiroKey.Clean("iki ayrı kelime burada"), "good-12345678||");
-            Check(Client("good-12345678").Balance() == 12.5, "bakiye okundu");
-            Check(Problem(() => Client("unknown-123").Balance(), WiroProblem.Key) == Text.Get("Wiro bu anahtarı tanımıyor. Eksik kopyalanmış ya da silinmiş olabilir."), "tanınmayan anahtar");
-            Check(Problem(() => Client("signature-12345").Balance(), WiroProblem.Key).Contains("API Secret"), "imza isteyen anahtar");
-            Check(Problem(() => Client("signature-12345", "wrong-secret").Balance(), WiroProblem.Key) == Text.Get("“API Secret” bu anahtara uymuyor."), "yanlış secret");
-            Check(Client("signature-12345", "right-secret").Balance() == 12.5, "doğru secret");
-            string moved = Problem(() => Client("moved-12345678").Balance(), WiroProblem.Other);
-            Check(moved.Length > 9 && !File.ReadAllText(Path.Combine(folder, "requests.txt")).Contains("Elsewhere"), "anahtar başka adrese yönlendirilemiyor");
-        }
+            Console.WriteLine("Konuşma dosyası");
+            SpeechModel model = SpeechModel.For("tr");
+            string root = Path.GetDirectoryName(model.Folder), part = Path.Combine(root, "tr-0.part"), broken = Text.Get("Konuşma dosyası eksik ya da bozuk indi. İnternet bağlantını kontrol edip yeniden dene.");
+            Func<string> there = () => Directory.Exists(root) ? string.Join(" ", Directory.GetFileSystemEntries(root).Select(f => Path.GetFileName(f)).OrderBy(f => f, StringComparer.Ordinal)) : "";
+            Func<string> froms = () => string.Join(" ", speech.All.Select(a => a.From));
+            Check(!model.IsHere && SpeechModel.For("xx") == null && string.Join(" ", SpeechModel.Languages) == "tr en" && SpeechModel.Taken == 0, "başta yok");
 
-        /// <summary>Where a moment of the recording is in the sound that is sent; as simple as possible, to check Tape.</summary>
-        static double OnTape(List<Passage> parts, double time)
-        {
-            double at = 0;
-            for (int i = 0; i < parts.Count; i++)
+            speech.Mode = FakeSpeech.Mood.Gone;
+            Check(Fetched(model).Contains("(HTTP 404)") && there() == "tr-0.part", "sunucuda yoksa nedeni söyleniyor");
+            speech.Mode = FakeSpeech.Mood.Elsewhere;
+            Check(Fetched(model).Length > 0 && speech.All.All(a => a.Path == "/tr-0.zip"), "başka bir adrese gönderilince gidilmiyor");
+            speech.Mode = FakeSpeech.Mood.Wrong;
+            int before = speech.All.Count;
+            Check(Fetched(model) == broken && there() == "" && speech.All.Count == before + 2, "başka bir dosya gelirse atılıyor: " + there());
+            speech.Mode = FakeSpeech.Mood.Broken;
+            Check(Fetched(model).Length > 0 && new FileInfo(part).Length == 300000, "yarıda kesildi: " + new FileInfo(part).Length);
+            Check(Fetched(model).Length > 0 && new FileInfo(part).Length == 600000 && speech.All.Last().From == 300000, "kaldığı yerden sürdü: " + froms());
+            using (CancellationTokenSource stop = new CancellationTokenSource())
             {
-                if (i > 0) at += Math.Min(0.5, parts[i].Start - parts[i - 1].End);
-                if (time <= parts[i].End) return at + time - parts[i].Start;
-                at += parts[i].Length;
+                speech.Mode = FakeSpeech.Mood.Slow;
+                Stopwatch clock = new Stopwatch();
+                Task work = Task.Run(() => model.Fetch(stop.Token, delegate { }));
+                Check(SpinWait.SpinUntil(() => new FileInfo(part).Length >= 800000, 10000), "sürerken");
+                clock.Start();
+                stop.Cancel();
+                Check(Ends(work) && clock.ElapsedMilliseconds < 3000, "vazgeçildi, " + clock.ElapsedMilliseconds + " ms");
             }
-            return at;
+            speech.Mode = FakeSpeech.Mood.Good;
+            List<double> told = new List<double>();
+            Check(Fetched(model, told) == "" && model.IsHere && there() == "tr-0", "indi ve açıldı: " + there());
+            Check(told.First() > 0.5 && told.Last() == 1 && told.SequenceEqual(told.OrderBy(x => x)), "ilerlemesi söylendi");
+            Check(Directory.GetFiles(model.Folder).Length == 4 && !File.Exists(Path.Combine(root, "disari.txt")), "arşivdeki başka dosyalar açılmadı");
+            before = speech.All.Count;
+            Check(Fetched(model) == "" && speech.All.Count == before, "ikinci kez inmiyor");
+            Check(SpeechModel.Taken == 800000, "diskte tuttuğu yer: " + SpeechModel.Taken);
+            Check(speech.All.All(a => a.Agent == "Kadraj"), "kullanıcı hakkında bir şey gitmiyor");
+
+            // Something else is there from before.
+            model.Forget();
+            Check(!model.IsHere, "silindi");
+            File.WriteAllBytes(part, new byte[5000]);
+            before = speech.All.Count;
+            Check(Fetched(model) == "" && string.Join(" ", speech.All.Skip(before).Select(a => a.From)) == "5000 0", "bozuk bir başlangıç yeniden iniyor: " + froms());
+            model.Forget();
+            File.WriteAllBytes(part, new byte[5000]);
+            speech.Mode = FakeSpeech.Mood.Stubborn;
+            Check(Fetched(model) == "", "sürdürmeyen sunucudan da iniyor");
+            model.Forget();
+            string address = Environment.GetEnvironmentVariable(SpeechModel.Variable);
+            Environment.SetEnvironmentVariable(SpeechModel.Variable, "http://127.0.0.1:9/");
+            Check(Fetched(model).StartsWith(Text.Get("Konuşma dosyası indirilemedi. İnternet bağlantını kontrol edip yeniden dene; kaldığı yerden sürer.")), "internet yok");
+            Environment.SetEnvironmentVariable(SpeechModel.Variable, address);
+            speech.Mode = FakeSpeech.Mood.Good;
+            // Two windows want it at the same time.
+            before = speech.All.Count;
+            Task<string>[] both = Enumerable.Range(0, 2).Select(i => Task.Run(() => Fetched(model))).ToArray();
+            Task.WaitAll(both);
+            Check(both.All(b => b.Result == "") && speech.All.Count == before + 1, "iki pencere isteyince bir kez iniyor");
+            SpeechModel.DeleteAll();
+            Check(!Directory.Exists(root) && SpeechModel.Taken == 0, "hepsi silindi");
         }
 
-        /// <summary>What the Wiro of the tests will answer: sentences end where they do, or after seven words.</summary>
-        static void Publish(List<SpokenWord> heard, List<Passage> parts, string language)
+        /// <summary>Whether something that was cancelled ends as it should</summary>
+        static bool Ends(Task work)
         {
-            Publish(folder, heard, parts, language);
-        }
-
-        public static void Publish(string folder, List<SpokenWord> heard, List<Passage> parts, string language)
-        {
-            List<object> segments = new List<object>();
-            for (int i = 0; i < heard.Count; )
+            try
             {
-                int end = heard.FindIndex(i, w => w.Text.EndsWith(".")) + 1;
-                bool hasEnd = end > i;
-                List<SpokenWord> words = heard.GetRange(i, hasEnd ? end - i : Math.Min(7, heard.Count - i));
-                i += words.Count;
-                segments.Add(new Dictionary<string, object>
-                {
-                    { "start", OnTape(parts, words[0].Start) }, { "end", OnTape(parts, words.Last().End) }, { "speaker", null }, { "text", string.Join(" ", words.Select(w => w.Text)) + (hasEnd ? "" : ".") },
-                    { "words", words.Select((w, n) => (object)new Dictionary<string, object>
-                        { { "text", w.Text + (n == words.Count - 1 && !hasEnd ? "." : "") }, { "start", OnTape(parts, w.Start) }, { "end", OnTape(parts, w.End) } }).ToList() },
-                });
+                work.Wait(20000);
             }
-            File.WriteAllText(Path.Combine(folder, "transcript.json"), Json.Write(new Dictionary<string, object>
+            catch (AggregateException e)
             {
-                { "version", 1.0 }, { "media", new Dictionary<string, object>() }, { "timing", "word" }, { "speakers", new Dictionary<string, object>() }, { "segments", segments }, { "language", language },
-            }));
+                return e.InnerException is OperationCanceledException;
+            }
+            return false;
         }
 
-        static SpeechOrder Order(Recording r, string key, List<Passage> parts = null)
+        // ------------------------------------------------------------------ Writing it down
+
+        static SpeechOrder Order(Recording r, List<Passage> parts = null)
         {
-            return new SpeechOrder
-            {
-                File = r.File, Duration = Recording.Length, Parts = parts ?? new List<Passage> { new Passage { Start = 0, End = Recording.Length } },
-                Language = "tr", Terms = " Kadraj,  Ayşe ", Key = new WiroKey(key, ""),
-            };
+            return new SpeechOrder { File = r.File, Duration = Recording.Length, Parts = parts ?? new List<Passage> { new Passage { Start = 0, End = Recording.Length } }, Model = SpeechModel.For("tr") };
         }
 
-        static void TestRecognition(Recording r)
+        static string Fails(SpeechOrder order)
         {
-            Console.WriteLine("Wiro: yazıya dökme");
-            List<Passage> parts = new List<Passage> { new Passage { Start = 0, End = Recording.Length } };
-            List<SpokenWord> heard = Recording.Heard(r.Words, 1);
-            Publish(heard, parts, "tr");
-            HashSet<int> stages = new HashSet<int>();
-            double last = 0;
-            SpeechResult all = Recognizer.Run(Order(r, "good-12345678"), CancellationToken.None, delegate(int stage, double done)
+            try
             {
-                lock (stages) stages.Add(stage);
-                last = done;
-            });
-            Transcript t = all.Transcript;
-            Check(t.Words.Select(w => w.Text.TrimEnd('.')).SequenceEqual(r.Words.Select(w => w.Text)), t.Words.Length + " kelime");
-            Check(t.Sentences.Count == (r.Words.Count + 6) / 7 && t.Language == "tr" && t.Engine == "wiro" && t.Covered.Count == 1, "cümleler ve dil");
-            Check(all.Cost == 0.0024 && !all.LeftFiles && stages.Count >= 3, "ücret, silme ve aşamalar: " + string.Join(" ", stages));
-            Check(!Directory.EnumerateFiles(Path.GetTempPath(), "Kadraj-*.m4a").Any(), "geçici ses silindi");
+                Recognizer.Run(order, CancellationToken.None, delegate { });
+                return "";
+            }
+            catch (UserException e)
+            {
+                return e.Message;
+            }
+        }
+
+        static void TestRecognition(Recording r, FakeSpeech speech)
+        {
+            Console.WriteLine("Yazıya dökme");
+            speech.Words = r.Words;
+            List<int> stages = new List<int>();
+            Transcript t = Recognizer.Run(Order(r), CancellationToken.None, delegate(int stage, double done) { if (stages.Count == 0 || stages[stages.Count - 1] != stage) stages.Add(stage); });
+            Check(t.Words.Select(w => w.Text).SequenceEqual(r.Words.Select(w => w.Text)), t.Words.Length + " kelime");
+            Check(speech.Silent == 0 && speech.Pieces > 1, "kelimeler sesin içindeki yerlerinde, " + speech.Pieces + " parça, " + speech.Silent + " yanlış");
+            Check(t.Sentences.Count > 1 && t.Sentences.All(s => s.Words.Count <= 40) && t.Language == "tr" && t.Engine == "kadraj" && t.Covered.Count == 1, "cümleler ve dil");
+            Check(stages.SequenceEqual(new[] { Recognizer.Fetching, Recognizer.Preparing, Recognizer.Recognizing }), "aşamalar: " + string.Join(" ", stages));
             string file = Path.Combine(folder, "transcript-saved.json");
             t.Save(file);
             bool isBusy;
@@ -624,32 +671,61 @@ namespace Kadraj.App
             Check(Transcript.Load(file, out isBusy) == null && !isBusy && Transcript.Load(file + "x", out isBusy) == null && !isBusy, "okunamayan dosya");
             using (File.Open(file, FileMode.Open, FileAccess.Read, FileShare.None)) Check(Transcript.Load(file, out isBusy) == null && isBusy, "başka bir programın kullandığı dosya");
 
-            // Only what is in the video: without the words 10-12, and without a piece at the beginning.
+            // Only what is in the video: without some words in the middle, and without a piece at the beginning.
             int from = Enumerable.Range(8, r.Words.Count).First(i => r.Words[i].Start - r.Words[i - 1].End > 0.3), to = Enumerable.Range(from + 3, r.Words.Count).First(i => r.Words[i].Start - r.Words[i - 1].End > 0.3);
-            parts = new List<Passage> { new Passage { Start = 0.5, End = r.Words[from - 1].End + 0.1 }, new Passage { Start = r.Words[to].Start - 0.1, End = Recording.Length - 1 } };
+            List<Passage> parts = new List<Passage> { new Passage { Start = 0.5, End = r.Words[from - 1].End + 0.1 }, new Passage { Start = r.Words[to].Start - 0.1, End = Recording.Length - 1 } };
             List<SpokenWord> left = r.Words.Where((w, i) => i < from || i >= to).ToList();
-            heard = Recording.Heard(r.Words, 2).Where((w, i) => i < from || i >= to).ToList();
-            Publish(heard, parts, "tr");
-            t = Recognizer.Run(Order(r, "good-12345678", parts), CancellationToken.None, delegate { }).Transcript;
-            Check(t.Words.Select(w => w.Text.TrimEnd('.')).SequenceEqual(left.Select(w => w.Text)), "yalnız videodaki bölümler: " + t.Words.Length + " kelime");
+            speech.Seed = 2;
+            Transcript some = Recognizer.Run(Order(r, parts), CancellationToken.None, delegate { });
+            Check(some.Words.Select(w => w.Text).SequenceEqual(left.Select(w => w.Text)) && speech.Silent == 0, "yalnız videodaki bölümler: " + some.Words.Length + " kelime");
             int wrong = 0;
-            for (int i = 0; i < Math.Min(left.Count, t.Words.Length); i++) if (Math.Abs(t.Words[i].Start - left[i].Start) > 0.15) wrong++;
+            for (int i = 0; i < Math.Min(left.Count, some.Words.Length); i++) if (Math.Abs(some.Words[i].Start - left[i].Start) > 0.15) wrong++;
             Check(wrong == 0, "kelimeler kayıttaki yerine döndü (" + wrong + ")");
-            Check(t.Words[from - 1].To <= parts[0].End + 0.001 && t.Words[from].From >= parts[1].Start - 0.001, "kesilen bölüm hiçbir kelimenin değil");
-            double length = OnTape(parts, parts[1].End);
-            using (AudioReader sound = AudioReader.Open(Path.Combine(folder, "received.m4a")))
+            Check(some.Words[from - 1].To <= parts[0].End + 0.001 && some.Words[from].From >= parts[1].Start - 0.001, "kesilen bölüm hiçbir kelimenin değil");
+            List<Passage> missing = Passage.Without(Order(r).Parts, some.Covered);
+            SpeechOrder rest = Order(r, missing);
+            rest.IsRest = true;
+            Transcript whole = Recognizer.Run(rest, CancellationToken.None, delegate { });
+            whole.Complete(some);
+            Check(missing.Count == 3 && whole.Words.Length == r.Words.Count && Passage.Without(Order(r).Parts, whole.Covered).Count == 0, "geri kalan ayrıca döküldü, eksik kalmadı: " + whole.Words.Length);
+
+            // Nobody says anything there.
+            speech.Pieces = 0;
+            List<Passage> end = new List<Passage> { new Passage { Start = 0, End = 1 } };
+            Check(Fails(Order(r, end)) == Text.Get("Bu kayıtta hiç ses duyulmuyor.") || Recognizer.Run(Order(r, end), CancellationToken.None, delegate { }).Words.Length == 0, "sessiz bölüm");
+            rest = Order(r, end);
+            rest.IsRest = true;
+            Check(Recognizer.Run(rest, CancellationToken.None, delegate { }).Words.Length == 0, "eksik bölümde kimse konuşmuyor: o da bir cevap");
+            Recording quiet = new Recording();
+            quiet.Words.Clear();
+            quiet.Write(Path.Combine(folder, "sessiz.mp4"));
+            speech.Pieces = 0;
+            string silent = Fails(Order(quiet, new List<Passage> { new Passage { Start = 0, End = 0.004 } }));
+            Check(silent == Text.Get("Bu kayıtta hiç ses duyulmuyor.") && speech.Pieces == 0, "sessiz kayıt dinlenmedi: " + silent + " " + speech.Pieces);
+
+            Console.WriteLine("Yazıya dökerken aksilikler");
+            SpeechModel model = SpeechModel.For("tr");
+            speech.Pieces = 0;
+            speech.BreaksAt = 1;
+            Check(Fails(Order(r)) == Text.Get("Konuşma tanıma yarıda kaldı. Yeniden dene; bellek azsa önce büyük programları kapat.") && model.IsHere, "ortada kapandı");
+            speech.Pieces = 0;
+            speech.BreaksAt = 0;
+            Check(Fails(Order(r)).StartsWith("Konuşma tanıma başlayamadı.") || !Text.IsTurkish, "hiç başlayamadı");
+            Check(!model.IsHere, "dosyası bozuk olabilir: yeniden inecek");
+            speech.BreaksAt = -1;
+            using (ManualResetEvent until = new ManualResetEvent(false))
+            using (CancellationTokenSource stop = new CancellationTokenSource())
             {
-                Func<double, double> level = delegate(double time)
-                {
-                    float[] f = new float[960 * 2];
-                    sound.Read((long)(time * AudioReader.Rate), f, 0, 960);
-                    return 10 * Math.Log10(f.Sum(x => (double)x * x) / f.Length + 1e-12);
-                };
-                double loud = level(OnTape(parts, left[from].Start + 0.05)), quiet = level(parts[0].Length + 0.2);
-                Check(loud > -30 && quiet < -70, "gönderilen ses: konuşma " + loud.ToString("0") + " dB, kesik yer " + quiet.ToString("0") + " dB");
-                Check(Math.Abs(sound.Duration - length - 0.3) < 0.06, "gönderilen ses " + sound.Duration.ToString("0.00") + " sn, beklenen " + (length + 0.3).ToString("0.00"));
+                speech.Until = until;
+                bool isListening = false;
+                Task work = Task.Run(() => { Recognizer.Run(Order(r), stop.Token, delegate(int stage, double done) { if (stage == Recognizer.Recognizing) isListening = true; }); });
+                Check(SpinWait.SpinUntil(() => isListening, 20000), "dinliyor");
+                Thread.Sleep(100);
+                Stopwatch clock = Stopwatch.StartNew();
+                stop.Cancel();
+                Check(Ends(work) && clock.ElapsedMilliseconds < 3000, "vazgeçildi, " + clock.ElapsedMilliseconds + " ms");
+                speech.Until = null;
             }
-            Check(Math.Abs(Recognizer.CostOf(parts) - length * 0.00004) < 1e-6, "ücret tahmini");
         }
 
         /// <summary>Windows' real store for passwords. Only where nobody has any: on the machines of GitHub.</summary>
@@ -659,185 +735,11 @@ namespace Kadraj.App
             Console.WriteLine("Parola kasası");
             const string target = "Kadraj/Deneme";
             Check(Credentials.Delete(target) && Credentials.Read(target) == null, "boş");
-            Credentials.Write(target, "wiro.ai", "anahtar-1\ngizli ı ş ğ");
+            Credentials.Write(target, "deneme", "anahtar-1\ngizli ı ş ğ");
             Check(Credentials.Read(target) == "anahtar-1\ngizli ı ş ğ", "yazılan aynen okundu");
-            Credentials.Write(target, "wiro.ai", "anahtar-2");
+            Credentials.Write(target, "deneme", "anahtar-2");
             Check(Credentials.Read(target) == "anahtar-2", "yenisi eskinin yerine geçti");
             Check(Credentials.Delete(target) && Credentials.Read(target) == null, "silindi");
-        }
-
-        static string Fails(Recording r, string key, WiroProblem kind)
-        {
-            return Problem(() => Recognizer.Run(Order(r, key), CancellationToken.None, delegate { }), kind);
-        }
-
-        /// <summary>Cancels in the middle; how long that took (ms), or -1 if it went on.</summary>
-        static long Cancelled(Recording r, string key, int stage)
-        {
-            CancellationTokenSource cancel = new CancellationTokenSource();
-            ManualResetEventSlim there = new ManualResetEventSlim();
-            Task work = Task.Run(delegate
-            {
-                Recognizer.Run(Order(r, key), cancel.Token, delegate(int s, double done) { if (s == stage) there.Set(); });
-            });
-            there.Wait(20000);
-            Thread.Sleep(200);
-            Stopwatch clock = Stopwatch.StartNew();
-            cancel.Cancel();
-            try
-            {
-                work.Wait(20000);
-            }
-            catch (AggregateException e)
-            {
-                return e.InnerException is OperationCanceledException ? clock.ElapsedMilliseconds : -1;
-            }
-            return -1;
-        }
-
-        static void TestTrouble(Recording r)
-        {
-            Console.WriteLine("Wiro: aksilikler");
-            Publish(Recording.Heard(r.Words, 1), Order(r, "").Parts, "tr");
-            Check(Fails(r, "poor-12345678", WiroProblem.Balance).Contains("0,50 $"), "bakiye yetmiyor");
-            Check(Fails(r, "limit-12345678", WiroProblem.Other).Contains("2027-01-01"), "harcama sınırı");
-            Check(Fails(r, "read-12345678", WiroProblem.Key).Contains("Full Access"), "izin yetmiyor");
-            Check(Fails(r, "unknown-12345678", WiroProblem.Key).Length > 9, "bilinmeyen anahtar");
-            Check(Fails(r, "fail-12345678", WiroProblem.Other).Contains("The input audio could not be read."), "iş hatayla bitti");
-            Check(Fails(r, "busy-12345678", WiroProblem.Other) == "", "başka işler bitene kadar beklendi");
-            Check(Fails(r, "broken-12345678", WiroProblem.Other) == "", "anlamsız cevaplara dayandı");
-            string unsure = Text.Get("İstek gönderildi ama Wiro'dan cevap gelmedi. İş yine de başlamış olabilir; yeniden denemeden önce wiro.ai'daki işlerine bakabilirsin.");
-            Check(Fails(r, "drop-12345678", WiroProblem.Other) == unsure, "bağlantı koptu");
-            List<Suggestions.Line> lines = new List<Suggestions.Line> { new Suggestions.Line { Source = 3, Time = 1, Text = "Merhaba." } };
-            Client("drop-12345678").Balance();      // leaves a connection open, which the next request may use
-            Check(Problem(() => Suggestions.Run(lines, 60, "tr", new WiroKey("drop-12345678", ""), CancellationToken.None), WiroProblem.Other) == unsure, "öneri yazılırken bağlantı koptu");
-            Check(Recognizer.Run(Order(r, "run-12345678"), CancellationToken.None, delegate { }).LeftFiles, "silemeyen anahtar bunu söylüyor");
-            Check(Recognizer.Run(Order(r, "empty-12345678"), CancellationToken.None, delegate { }).Transcript.Words.Length == 0, "konuşma yok");
-            long t = Cancelled(r, "slow-12345678", Recognizer.Waiting);
-            Check(t >= 0 && t < 3000, "kuyruktayken vazgeçildi, " + t + " ms");
-            t = Cancelled(r, "stuck-12345678", Recognizer.Recognizing);
-            Check(t >= 0 && t < 3000, "çalışırken vazgeçildi, " + t + " ms");
-            t = Cancelled(r, "silent-12345678", Recognizer.Sending);
-            Check(t >= 0 && t < 5000, "cevap beklerken vazgeçildi, " + t + " ms");
-            t = Cancelled(r, "late-12345678", Recognizer.Sending);
-            Check(t >= 0 && t < 5000, "geç gelen cevap beklenip iş durduruldu, " + t + " ms");
-            t = Cancelled(r, "deaf-12345678", Recognizer.Recognizing);
-            Check(t >= 0 && t < 5000, "bağlantı kesikken vazgeçildi, " + t + " ms");
-            Check(WiroAccount.Notice == null, "durdurulan işlerden söylenecek bir şey kalmadı " + WiroAccount.Notice);
-            t = Cancelled(r, "ending-12345678", Recognizer.Recognizing);
-            Check(t >= 0 && t < 5000, "tam biterken vazgeçildi, " + t + " ms");
-            Same("durdurulamayan işin ücreti söyleniyor", WiroAccount.Notice ?? "", Text.Get("Vazgeçilen bir iş durdurulamadan Wiro'da bitti.") + " " + Text.Format("Wiro hesabından giden: %@.", Format.Dollars(0.0024)));
-            string url = Environment.GetEnvironmentVariable("KADRAJ_WIRO_URL");
-            Environment.SetEnvironmentVariable("KADRAJ_WIRO_URL", "http://127.0.0.1:9/v1/");
-            Check(Fails(r, "good-12345678", WiroProblem.Other) == Text.Get("Wiro'ya ulaşılamadı. İnternet bağlantını kontrol edip yeniden dene."), "internet yok");
-            Environment.SetEnvironmentVariable("KADRAJ_WIRO_URL", url);
-            string silence = Path.Combine(folder, "sessiz.mp4");
-            Recording quiet = new Recording();
-            quiet.Words.Clear();
-            quiet.Write(silence);
-            try
-            {
-                SpeechOrder o = Order(quiet, "good-12345678", new List<Passage> { new Passage { Start = 0, End = 0.004 } });
-                Recognizer.Run(o, CancellationToken.None, delegate { });
-                Check(false, "sessiz kayıt gönderilmedi");
-            }
-            catch (UserException)
-            {
-                Check(true, "sessiz kayıt gönderilmedi");
-            }
-        }
-
-        /// <summary>What has been paid for is waited for, and nothing is paid for twice.</summary>
-        static void TestPatience(Recording r)
-        {
-            Console.WriteLine("Wiro: sabır");
-            Publish(Recording.Heard(r.Words, 1), Order(r, "").Parts, "tr");
-            Check(Fails(r, "offline-12345678", WiroProblem.Other) == "", "internet bir süre kesildi, metin yine de geldi");
-            Check(Fails(r, "hiccup-12345678", WiroProblem.Other) == "", "Wiro'nun kendi hatası işi bitirmedi");
-            SpeechResult kept = Recognizer.Run(Order(r, "keeps-12345678"), CancellationToken.None, delegate { });
-            Check(kept.LeftFiles && !kept.MayDelete.HasValue && kept.Transcript.Words.Length == r.Words.Count, "ses silinemedi: söyleniyor, anahtar suçlanmıyor");
-            Check(Recognizer.Run(Order(r, "run-12345678"), CancellationToken.None, delegate { }).MayDelete == false, "silme izni olmayan anahtar biliniyor");
-            try
-            {
-                Recognizer.Run(Order(r, "nofile-12345678"), CancellationToken.None, delegate { });
-                Check(false, "indirilemeyen metin");
-            }
-            catch (WiroException e)
-            {
-                Check(e.Cost == 0.0024 && e.Message.Contains("wiro.ai"), "indirilemeyen metin: ücreti ve nerede olduğu söyleniyor");
-            }
-            try
-            {
-                Recognizer.Run(Order(r, "riddle-12345678"), CancellationToken.None, delegate { });
-                Check(false, "okunamayan metin");
-            }
-            catch (WiroException e)
-            {
-                Check(e.Cost == 0.0024 && e.Message == WiroClient.Unreadable().Message, "okunamayan metin: ücreti ve nerede olduğu söyleniyor");
-            }
-            Check(Recognizer.Run(Order(r, "cheap-12345678"), CancellationToken.None, delegate { }).Cost == 0.0018, "fiyat değil, alınan ücret söyleniyor");
-            string[] both = new string[2];
-            Task.WaitAll(Enumerable.Range(0, 2).Select(i => Task.Run(delegate { both[i] = Fails(r, "single-12345678", WiroProblem.Other); })).ToArray());
-            Check(both.All(b => b == ""), "iki kayıt birbirini bekledi " + string.Join(" ", both));
-        }
-
-        /// <summary>Wiro takes an hour at a time. What was written down before something went wrong is kept.</summary>
-        static void TestLongRecording(Recording r)
-        {
-            Console.WriteLine("Wiro: uzun kayıt");
-            double longest = Recognizer.Longest;
-            Recognizer.Longest = 36;
-            List<Passage> all = Order(r, "").Parts;
-            List<SpokenWord> heard = Recording.Heard(r.Words, 1);
-            Publish(heard.Where(w => w.Start < 15).ToList(), all, "tr");
-            SpeechResult first = Recognizer.Run(Order(r, "second-12345678"), CancellationToken.None, delegate { });
-            List<Passage> missing = Passage.Without(all, first.Transcript.Covered);
-            Check(first.Trouble != null && first.Trouble.Problem == WiroProblem.Balance && first.Cost == 0.0024 && first.Transcript.Words.Length == heard.Count(w => w.Start < 15), "ilk bölüm duruyor: " + first.Transcript.Words.Length + " kelime");
-            Check(missing.Count == 1 && missing[0].Start > 15 && missing[0].Start < 37 && missing[0].End == Recording.Length, "gerisi eksik: " + missing[0].Start.ToString("0.0") + " sn'den sonra");
-            CancellationTokenSource stop = new CancellationTokenSource();
-            SpeechResult stopped = Recognizer.Run(Order(r, "halt-12345678"), stop.Token, delegate(int stage, double done) { if (stage == Recognizer.Waiting && done > 0.1) stop.Cancel(); });
-            Check(stop.IsCancellationRequested && stopped.Trouble != null && stopped.Trouble.Message == "" && stopped.Cost == 0.0024
-                && stopped.Transcript.Words.Length == first.Transcript.Words.Length && Passage.Without(all, stopped.Transcript.Covered).Count == 1, "kalanından vazgeçilince ilk bölüm duruyor");
-            Recognizer.Longest = longest;
-            // Nobody says anything in the rest: that is an answer, too.
-            Publish(new List<SpokenWord>(), missing, "tr");
-            SpeechOrder rest = Order(r, "second-12345678", missing);
-            rest.IsRest = true;
-            SpeechResult last = Recognizer.Run(rest, CancellationToken.None, delegate { });
-            last.Transcript.Complete(first.Transcript);
-            Check(last.Trouble == null && last.Transcript.Words.Length == first.Transcript.Words.Length && Passage.Without(all, last.Transcript.Covered).Count == 0, "geri kalan ayrıca istendi, eksik kalmadı");
-            Check(!Directory.EnumerateFiles(Path.GetTempPath(), "Kadraj-*.m4a").Any(), "geçici sesler silindi");
-        }
-
-        /// <summary>What the server has seen of us.</summary>
-        static void TestLog()
-        {
-            Console.WriteLine("Wiro: gönderilenler");
-            List<Dictionary<string, object>> log = File.ReadAllLines(Path.Combine(folder, "requests.txt")).Select(l => (Dictionary<string, object>)Json.Parse(l)).ToList();
-            Func<Dictionary<string, object>, string, string> get = (d, name) => d.ContainsKey(name) ? d[name] as string ?? "" : "";
-            Check(log.Count > 60 && log.All(d => get(d, "agent") == "Kadraj" && !d.ContainsKey("wrong")), log.Count + " istek, hepsi anlaşıldı");
-            List<Dictionary<string, object>> files = log.Where(d => d.ContainsKey("get")).ToList();
-            Check(files.Count > 0 && files.All(d => false.Equals(d["hasKey"])), "dosyalar anahtarsız alındı");
-            Dictionary<string, object> run = log.First(d => get(d, "post").StartsWith("Run/")), sound = (Dictionary<string, object>)((Dictionary<string, object>)run["files"])["inputAudio"];
-            Same("istenenler", get(run, "post") + " " + Json.Write(run["fields"], false) + " " + get(sound, "name") + " " + get(sound, "type"),
-                "Run/nvidia/nemotron-3-5-transcribe-30b-a4b {\"contextTerms\":\"Kadraj, Ayşe\",\"language\":\"tr\",\"speakerLabels\":\"false\",\"wording\":\"verbatim\"} kadraj.m4a audio/mp4");
-            Func<string, string> posts = key => string.Join(" ", log.Where(d => get(d, "key") == key && d.ContainsKey("post") && get(d, "post") != "Task/Detail").Select(d => get(d, "post").Split('/')[0] == "Run" ? "Run" : get(d, "post").Substring(5)));
-            Same("iyi anahtar", posts("good"), "t/List Run InputOutputDelete Run InputOutputDelete Run InputOutputDelete Limit/List");
-            Same("meşgul", posts("busy"), "Run Run Run InputOutputDelete");
-            Same("cevapsız kalan iş yinelenmedi", posts("drop"), "Run t/List Run");
-            Same("kuyrukta vazgeçilen", posts("slow"), "Run Cancel InputOutputDelete");
-            Same("çalışırken vazgeçilen", posts("stuck"), "Run Cancel Kill InputOutputDelete");
-            Same("hatayla biten", posts("fail"), "Run InputOutputDelete Run InputOutputDelete");
-            Same("cevabı geç gelen", posts("late"), "Run Cancel InputOutputDelete");
-            Same("tam biterken vazgeçilen", posts("ending"), "Run Cancel Kill Cancel Kill Cancel Kill InputOutputDelete");
-            Same("bağlantı kesikken vazgeçilen", posts("deaf"), "Run Cancel Kill InputOutputDelete");
-            Same("internet kesilince yinelenmedi", posts("offline"), "Run InputOutputDelete");
-            Same("Wiro'nun hatasında yinelenmedi", posts("hiccup"), "Run InputOutputDelete");
-            Same("indirilemeyen metin silinmedi", posts("nofile"), "Run");
-            Same("okunamayan metin silinmedi", posts("riddle"), "Run");
-            Same("sırayla", posts("single"), "Run InputOutputDelete Run InputOutputDelete");
-            Same("uzun kayıt", posts("second"), "Run InputOutputDelete Run Run InputOutputDelete");
-            Same("kalanından vazgeçilen uzun kayıt", posts("halt"), "Run InputOutputDelete Run Cancel InputOutputDelete");
         }
     }
 }

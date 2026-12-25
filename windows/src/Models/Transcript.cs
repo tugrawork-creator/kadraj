@@ -40,6 +40,14 @@ namespace Kadraj.Models
             return Joined(parts);
         }
 
+        /// <summary>Of all of them together</summary>
+        public static double LengthOf(List<Passage> parts)
+        {
+            double length = 0;
+            foreach (Passage p in parts) length += p.Length;
+            return length;
+        }
+
         /// <summary>In order, and as few as possible</summary>
         public static List<Passage> Joined(List<Passage> parts)
         {

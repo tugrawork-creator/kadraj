@@ -94,6 +94,15 @@ namespace Kadraj.Assistant
 
         // ------------------------------------------------------------------ Connecting
 
+        /// <summary>What was pasted without what often comes along: spaces, line breaks, quotes. Null if it cannot be a key.</summary>
+        public static string Clean(string pasted)
+        {
+            string s = (pasted ?? "").Trim().Trim('"', '\'', '“', '”', '`').Trim();
+            if (s.Length < 8 || s.Length > 300) return null;
+            foreach (char c in s) if (c <= ' ' || c > '~') return null;
+            return s;
+        }
+
         /// <summary>Whose key that is. They begin differently, so nobody's key ever gets to somebody else.</summary>
         public static Way Owner(string key, Way field)
         {
@@ -166,9 +175,16 @@ namespace Kadraj.Assistant
             return isGone;
         }
 
+        /// <summary>Kadraj 2 kept a key for wiro.ai. Nobody needs it any more, so it is not kept.</summary>
+        public static void ForgetWiro()
+        {
+            if (!IsTrial) Credentials.Delete("Kadraj/Wiro");
+        }
+
         /// <summary>Kadraj is being removed from this computer: nothing of all this stays behind.</summary>
         public static void Forget()
         {
+            ForgetWiro();
             foreach (Way way in new[] { Way.OpenAi, Way.Claude })
             {
                 if (IsTrial) trial.Remove(way);

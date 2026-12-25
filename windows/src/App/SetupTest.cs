@@ -31,6 +31,15 @@ namespace Kadraj.App
             }).Start();
         }
 
+        static string Speeches { get { return Path.Combine(Path.GetDirectoryName(CrashLog.FileName), "speech"); } }
+
+        /// <summary>As if something had been fetched for writing speech down</summary>
+        static void Fetched()
+        {
+            Directory.CreateDirectory(Path.Combine(Speeches, "tr-0"));
+            File.WriteAllBytes(Path.Combine(Speeches, "tr-0", "tokens.txt"), new byte[4]);
+        }
+
         /// <summary>
         /// "--ui-setup": installs, updates and removes Kadraj in a folder of its own, and takes pictures of the questions.
         /// Opens no other Kadraj; the test of the desktop does that.
@@ -118,13 +127,13 @@ namespace Kadraj.App
             questions.Clear();
             running = LoadLibraryExW(Setup.InstalledFile, IntPtr.Zero, 0x20);
             Hold(Setup.ShortcutFile);
-            new Speech.WiroKey("deneme-anahtar", "").Save();
+            Fetched();
             Kadraj.Shield.NeverShown.Keep("Deneme Sokağı");
             Kadraj.Live.LiveServices.SaveKey(Kadraj.Live.LiveServices.Twitch, "live_deneme_anahtari");
             haveFilm();
             Check(Setup.Uninstall() == 0 && questions.Count == 1, "kaldırıldı: " + string.Join(", ", questions));
             Check(!Directory.Exists(films), "ekran görüntülerinin kısa filmleri de silindi");
-            Check(Speech.WiroKey.Load() == null, "Wiro anahtarı da silindi");
+            Check(!Directory.Exists(Speeches), "indirilen konuşma dosyaları da silindi");
             Check(Kadraj.Assistant.Accounts.Current == Kadraj.Assistant.Way.None && !File.Exists(signIn) && !File.Exists(signIn + ".new"), "yapay zekâ anahtarları ve ChatGPT girişi de");
             Check(Kadraj.Shield.NeverShown.Words.Length == 0, "asla görünmesin denen sözler de");
             Check(Kadraj.Live.LiveServices.Key(Kadraj.Live.LiveServices.Twitch) == null, "yayın anahtarı da silindi");
@@ -140,7 +149,7 @@ namespace Kadraj.App
             Directory.CreateDirectory(Path.GetDirectoryName(alias));
             File.WriteAllBytes(alias, new byte[0]);
             Settings.Shared.Save();
-            new Speech.WiroKey("deneme-anahtar", "").Save();
+            Fetched();
             Kadraj.Shield.NeverShown.Keep("Deneme Sokağı");
             Kadraj.Live.LiveServices.SaveKey(Kadraj.Live.LiveServices.Twitch, "live_deneme_anahtari");
             Kadraj.Assistant.Accounts.Connect(Kadraj.Assistant.Way.Claude, FakeMinds.ClaudeKey);
@@ -149,7 +158,7 @@ namespace Kadraj.App
             ShootDialog("setup-remove-store", delegate { Check(Setup.Uninstall() == 1, "kapatılınca kaldırılmıyor"); });
             Dialog.Robot = delegate { return 0; };
             Check(Setup.Uninstall() == 0 && !File.Exists(Setup.InstalledFile), "mağazadaki kalırken bu kaldırıldı");
-            Check(File.Exists(Settings.FileName) && Speech.WiroKey.Load() != null && Kadraj.Live.LiveServices.Key(Kadraj.Live.LiveServices.Twitch) != null, "ayarlar ve anahtarlar ona kaldı");
+            Check(File.Exists(Settings.FileName) && File.Exists(Path.Combine(Speeches, "tr-0", "tokens.txt")) && Kadraj.Live.LiveServices.Key(Kadraj.Live.LiveServices.Twitch) != null, "ayarlar ve anahtarlar ona kaldı");
             Check(Kadraj.Assistant.Accounts.Current == Kadraj.Assistant.Way.Claude, "yapay zekâ anahtarı da");
             Kadraj.Assistant.Accounts.Forget();
             Check(Kadraj.Shield.NeverShown.Words.Length == 1, "asla görünmesin denen sözler de");
@@ -159,7 +168,7 @@ namespace Kadraj.App
             Kadraj.Shots.ShotPast.ForgetAll();
             Check(Directory.GetFiles(films).Length == 1, "o klasördeki başka bir dosyaya dokunulmuyor");
             Directory.Delete(films, true);
-            Speech.WiroKey.Delete();
+            Speech.SpeechModel.DeleteAll();
             Kadraj.Live.LiveServices.ForgetKey(Kadraj.Live.LiveServices.Twitch);
 
             haveInstalled(other);

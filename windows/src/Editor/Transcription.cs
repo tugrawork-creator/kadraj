@@ -19,10 +19,8 @@ namespace Kadraj.Editor
 
         readonly EditorModel model;
         readonly string path;
-        Job<SpeechResult> job;
+        Job<Transcript> job;
         bool isUnsaved, isDisposed, isRest;
-        WiroKey used;
-        string problem;
 
         Project seen;
         SpokenText seenText;
@@ -44,7 +42,7 @@ namespace Kadraj.Editor
         /// <summary>Null: nobody had it written down yet.</summary>
         public SpokenText Spoken { get { return model.Events.Spoken; } }
 
-        /// <summary>It was written down, but its file could not be opened. Another text would take its place: nobody shall pay for that.</summary>
+        /// <summary>It was written down, but its file could not be opened. Another text would take its place, and the corrections in it would be gone.</summary>
         public bool IsBusy { get { return model.Events.IsTextBusy; } }
 
         /// <summary>Whoever had the file may have finished.</summary>
@@ -113,91 +111,46 @@ namespace Kadraj.Editor
         public int Stage { get { return job == null ? 0 : job.Stage; } }
         public double Progress { get { return job == null ? 0 : job.Progress; } }
 
-        /// <summary>For the user: why the last attempt has led to nothing; null if there is nothing to say. Another key may fare better.</summary>
-        public string Problem { get { return used == WiroAccount.Key ? problem : null; } }
-        /// <summary>What they can do about it</summary>
-        public WiroProblem Cause { get; private set; }
-        /// <summary>What the last attempt has cost, US dollars; 0 = there was none since the editor was opened.</summary>
-        public double Cost { get; private set; }
+        /// <summary>For the user: why the last attempt has led to nothing; null if there is nothing to say.</summary>
+        public string Problem { get; private set; }
         /// <summary>What the last text was like, for the user.</summary>
         public string News { get; private set; }
 
-        /// <summary>This computer does it by itself, or did the last time.</summary>
-        public bool IsHere { get; private set; }
-        /// <summary>For that it had to fetch something first.</summary>
+        /// <summary>For this it had to fetch something first.</summary>
         public bool Fetches { get; private set; }
 
-        /// <summary>Begins: on this computer if it knows the language, otherwise at Wiro with the key that is connected.</summary>
-        /// <param name="language">"tr" ..., or "auto"</param>
+        /// <summary>Begins if this computer knows the language.</summary>
+        /// <param name="language">"tr" ...</param>
         /// <param name="parts">What to listen to</param>
-        public void Start(string language, string terms, List<Passage> parts)
+        public void Start(string language, List<Passage> parts)
         {
             Project p = model.Project;
-            WiroKey key = WiroAccount.Key;
             SpeechModel own = SpeechModel.For(language);
-            if (IsRunning || isDisposed || model.IsDeleted || own == null && key == null || !p.HasMicAudio || IsBusy) return;
+            if (IsRunning || isDisposed || model.IsDeleted || own == null || !p.HasMicAudio || IsBusy) return;
             isRest = Spoken != null && parts == Missing;
-            SpeechOrder order = new SpeechOrder { File = Path.Combine(model.Folder, p.Camera.File), Duration = p.Duration, Parts = parts, Language = language, Terms = terms, Model = own, Key = own == null ? key : null, IsRest = isRest };
-            IsHere = own != null;
-            Fetches = own != null && !own.IsHere;
-            problem = null;
-            used = key;
-            WiroAccount.Begins();
-            job = new Job<SpeechResult>("Speech", (cancel, progress) => Recognizer.Run(order, cancel, progress), Finish, result => TakeLate(result, order));
+            SpeechOrder order = new SpeechOrder { File = Path.Combine(model.Folder, p.Camera.File), Duration = p.Duration, Parts = parts, Model = own, IsRest = isRest };
+            Fetches = !own.IsHere;
+            Problem = null;
+            job = new Job<Transcript>("Speech", (cancel, progress) => Recognizer.Run(order, cancel, progress), Finish);
             job.Changed += Tell;
             Tell();
         }
 
-        void Finish(SpeechResult result, Exception e)
+        void Finish(Transcript made, Exception e)
         {
             job = null;
-            if (result != null) e = result.Trouble;
-            WiroException refusal = e as WiroException;
-            Cause = refusal == null ? WiroProblem.Other : refusal.Problem;
-            Cost = result != null ? result.Cost : refusal != null ? refusal.Cost : 0;
             if (e != null)
             {
-                if (refusal == null && !(e is UserException)) CrashLog.Write(e);
-                problem = refusal != null ? refusal.Message : UserException.Describe(e, Text.Get("Konuşma yazıya dökülemedi."));
+                if (!(e is UserException)) CrashLog.Write(e);
+                Problem = UserException.Describe(e, Text.Get("Konuşma yazıya dökülemedi."));
             }
-            if (result == null)
+            else if (made.Words.Length > 0 || isRest)
             {
-                problem += WiroAccount.Spent(Cost);
-                if (!IsHere) WiroAccount.WasUsed();
+                News = Text.Get(made.Words.Length > 0 ? "Konuşma yazıya döküldü." : "Eksik bölümlerde konuşma duyulmadı.");
+                Take(made);
             }
-            else
-            {
-                if (!IsHere) WiroAccount.HasSent(used, result.MayDelete);
-                if (result.Transcript.Words.Length > 0 || isRest) Keep(result);
-                else problem = (problem ?? Text.Get(model.Project.Screen.IsFilm ? "Bu videoda konuşma duyulmadı." : "Bu kayıtta konuşma duyulmadı. Doğru mikrofonla kaydettiğinden emin ol.")) + WiroAccount.Spent(Cost) + WiroAccount.Leftovers(result.LeftFiles, result.MayDelete);
-            }
+            else Problem = Text.Get(model.Project.Screen.IsFilm ? "Bu videoda konuşma duyulmadı." : "Bu kayıtta konuşma duyulmadı. Doğru mikrofonla kaydettiğinden emin ol.");
             Tell();
-        }
-
-        /// <summary>
-        /// It was too late to cancel it: nobody shall pay twice for the same text. But it does not take the place of one that is
-        /// there. Whoever has changed their mind keeps that, and no undo could bring it back.
-        /// </summary>
-        void TakeLate(SpeechResult result, SpeechOrder order)
-        {
-            // What this computer has done costs nothing, so nobody has to be given what they did not want any more.
-            if (order.Model != null) return;
-            WiroAccount.HasSent(order.Key, result.MayDelete);
-            if (isDisposed || model.IsDeleted || !order.IsRest && (Spoken != null || result.Transcript.Words.Length == 0))
-            {
-                WiroAccount.HasGivenUp(result.Cost, result.LeftFiles, result.MayDelete);
-                return;
-            }
-            Keep(result);
-            Tell();
-        }
-
-        void Keep(SpeechResult result)
-        {
-            News = (result.Trouble != null ? (Text.Get("Kaydın sonu yazıya dökülemedi.") + " " + result.Trouble.Message).Trim()
-                : result.Transcript.Words.Length > 0 ? Text.Get("Konuşma yazıya döküldü.") : Text.Get("Eksik bölümlerde konuşma duyulmadı."))
-                + WiroAccount.Spent(result.Cost) + WiroAccount.Leftovers(result.LeftFiles, result.MayDelete);
-            Take(result.Transcript);
         }
 
         void Take(Transcript made)
@@ -210,7 +163,6 @@ namespace Kadraj.Editor
             model.TakeText();
         }
 
-        /// <summary>Wiro is told to stop too, as soon as it can be reached.</summary>
         public void Cancel()
         {
             if (job == null) return;
@@ -256,10 +208,11 @@ namespace Kadraj.Editor
             Tell();
         }
 
-        /// <summary>A job that only says how far it is, until it is cancelled. Wiro hears nothing of it.</summary>
+        /// <summary>A job that only says how far it is, until it is cancelled.</summary>
         internal void Pretend(int stage, double progress)
         {
-            job = new Job<SpeechResult>("Speech", delegate(CancellationToken cancel, Action<int, double> tell)
+            Fetches = stage == Recognizer.Fetching;
+            job = new Job<Transcript>("Speech", delegate(CancellationToken cancel, Action<int, double> tell)
             {
                 tell(stage, progress);
                 cancel.WaitHandle.WaitOne();
@@ -270,15 +223,13 @@ namespace Kadraj.Editor
         }
 
         /// <summary>Why nothing has come of it; null: nobody has tried.</summary>
-        internal void Pretend(string trouble, WiroProblem cause)
+        internal void PretendTrouble(string trouble)
         {
-            used = WiroAccount.Key;
-            problem = trouble;
-            Cause = cause;
+            Problem = trouble;
             Tell();
         }
 
-        /// <summary>Returns once the files of the recording are closed. If Wiro is at work they are only open in the beginning.</summary>
+        /// <summary>Returns once the files of the recording are closed.</summary>
         public void Dispose()
         {
             isDisposed = true;
@@ -286,7 +237,7 @@ namespace Kadraj.Editor
             Job ending = job;
             job.Cancel();
             job = null;
-            if (IsHere || ending.Stage == Recognizer.Preparing) ending.Wait(3000);
+            ending.Wait(3000);
         }
     }
 }

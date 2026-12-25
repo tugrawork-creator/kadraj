@@ -42,6 +42,7 @@ namespace Kadraj.App
                 return answer;
             };
             using (minds = new FakeMinds())
+            using (FakeSpeech speech = new FakeSpeech("tr", "en"))
             {
                 foreach (string name in new[] { "KADRAJ_CLAUDE_URL", "KADRAJ_OPENAI_URL", "KADRAJ_CHATGPT_URL" }) Environment.SetEnvironmentVariable(name, minds.Address);
                 TalkingTo(true);
@@ -59,7 +60,7 @@ namespace Kadraj.App
                 Clipping(w);
                 GoingWrong(w);
                 OwnKeys(w, a => answer = a, questions);
-                ByItself(w);
+                ByItself(w, speech);
                 Closing(w, a => answer = a, questions);
             }
             return Finish();
@@ -394,10 +395,14 @@ namespace Kadraj.App
         {
             Console.WriteLine("Panel: bağlanmak");
             AssistantPage page = w.Inspector.Assistant;
-            Check(Has(page, "ChatGPT ile Devam Et") && Has(page, "Claude Anahtarı Kullan") && Has(page, "Boş Yerleri Kes") && !Has(page, "Yaptır") && minds.All.Count(a => a.Path == "/v1/models") == 0,
-                "hesap yokken yollar görünüyor, hiçbir şey sorulmuyor");
+            Check(Has(page, "Bana Hazır Klip Yap") && Has(page, "Altyazı Ekle") && Has(page, "Boş Yerleri Kes") && Has(page, "Hesap Bağla") && !Has(page, "ChatGPT ile Devam Et") && !Has(page, "Yaptır"),
+                "hesap yokken Kadraj'ın kendi yaptıkları önde");
             Shoot(w, "assistant-window");
             ShootAssistant(w, "start");
+            Press(Button(page, "Hesap Bağla"));
+            Wait(100);
+            Check(Has(page, "ChatGPT ile Devam Et") && Has(page, "Claude Anahtarı Kullan") && Has(page, "Geri Dön") && minds.All.Count(a => a.Path == "/v1/models") == 0, "bağlanma yolları görünüyor, hiçbir şey sorulmuyor");
+            ShootAssistant(w, "ways");
             minds.Plan();
             Outside.Opened.Clear();
             minds.IsEligible = false;
@@ -693,6 +698,8 @@ namespace Kadraj.App
             EditorWindow second = Application.Current.Windows.OfType<EditorWindow>().First(x => x != w);
             second.Inspector.Tab = InspectorTab.Assistant;
             Wait(300);
+            Press(Button(second.Inspector.Assistant, "Hesap Bağla"));
+            Wait(80);
             Press(Button(second.Inspector.Assistant, "ChatGPT ile Devam Et"));
             Wait(100);
             Check(Tells(second, Text.Get("ChatGPT girişi başka bir pencerede zaten açık. Onu tamamla ya da vazgeç.")) && Outside.Opened.Count == 1 && !Has(second.Inspector.Assistant, "Vazgeç"), "başka pencere ikinci bir giriş açmıyor");
@@ -732,12 +739,17 @@ namespace Kadraj.App
             minds.PassFor = 3600;
             Accounts.Tell();
             Wait(100);
+            Check(Has(page, "Hesap Bağla") && !Has(page, "Yaptır") && Accounts.Current == Way.None, "girişi bitince yazılacak yer de gidiyor");
+            Press(Button(page, "Hesap Bağla"));
+            Wait(100);
             Check(Has(page, "ChatGPT ile Devam Et") && !Has(page, "Yaptır") && Has(page, "Bununla Devam Et") && Accounts.Current == Way.None, "girişi bitince yeniden bağlanmak isteniyor, anahtara sessizce geçmiyor");
             ShootAssistant(w, "signed-out");
             Press(Button(page, "Bununla Devam Et"));
             Wait(100);
             Check(Accounts.Current == Way.Claude && Has(page, "Yaptır") && Tells(w, Text.Format("Kendi %@ anahtarın kullanılıyor", "Claude")), "isteyince anahtarla sürüyor");
             Accounts.Disconnect(Way.Claude);
+            Wait(100);
+            Press(Button(page, "Hesap Bağla"));
             Wait(100);
             Check(Has(page, "Başka Bir Hesapla Gir") && Has(page, "ChatGPT ile Devam Et"), "başka hesapla da girilebiliyor");
             Outside.Opened.Clear();
@@ -845,14 +857,18 @@ namespace Kadraj.App
             Press(Button(page, "Bağlantıyı Kaldır"));
             Wait(100);
             Check(!Accounts.Has(Way.Claude) && Accounts.Current == Way.None && Has(page, "ChatGPT ile Devam Et"), "kaldırıldı");
+            if (Has(page, "Geri Dön")) Press(Button(page, "Geri Dön"));
+            Wait(80);
+            Check(Has(page, "Bana Hazır Klip Yap") && Has(page, "Hesap Bağla") && !Has(page, "ChatGPT ile Devam Et"), "hesapsız sayfaya dönüldü");
         }
 
-        static void ByItself(EditorWindow w)
+        static void ByItself(EditorWindow w, FakeSpeech speech)
         {
             Console.WriteLine("Panel: hesap gerektirmeyenler");
             EditorModel m = w.Model;
             AssistantPage page = w.Inspector.Assistant;
             minds.Plan();
+            minds.Forget();
             Reset(m);
             m.Update("Sınama", p => p.Audio.MicMuted = p.Audio.SystemMuted = false, false);
             double whole = m.Duration;
@@ -862,11 +878,78 @@ namespace Kadraj.App
             int parts = m.IdleInVideo().Count;
             Check(Tells(w, Text.Get("Kesilecek boş yer yok: görüntü ya da ses hep hareketli.")) ? m.Duration == whole : m.Duration < whole && Has(page, "Geri Al"), "boş yerler: " + Say(whole) + " saniyeden " + Say(m.Duration) + ", kalan " + parts);
             ShootAssistant(w, "idle");
+            Reset(m);
+
+            Console.WriteLine("Panel: hazır klip");
+            // Somebody speaks where the made-up recording has a voice.
+            for (int i = 0; i < 120; i++) if (DirectedVoice(i * 0.4 + 0.05) != DirectedVoice(i * 0.4 + 0.33) && (i >= 30 && i < 45 || i >= 65 && i < 68 || i >= 85 && i < 100))
+                    speech.Words.Add(new SpokenWord { Text = "söz" + i, Start = i * 0.4, End = i * 0.4 + 0.32 });
+            Settings.Shared.SpeechLanguage = "tr";
+            // The user has marked the shout, and nothing else.
+            RecordingEvents events = RecordingEvents.Of(m.Project, m.Folder);
+            events.Marks.Clear();
+            events.Marks.Add(28);
+            events.Save(Path.Combine(m.Folder, Project.EventsFileName));
+            Project before = Json.Copy(m.Project);
+            Func<List<Project>> clips = () => ProjectStore.Shared.Projects.FindAll(p => p.Id != before.Id && Kadraj.Highlights.HighlightClips.IsOfSameFilm(p, before));
+            // Claude has already made a clip of that moment, and nobody wants the same one twice.
+            foreach (Project p in clips()) ProjectStore.Shared.Delete(p);
+            int count = clips().Count;
+            speech.Mode = FakeSpeech.Mood.Slow;
+            Press(Button(page, "Bana Hazır Klip Yap"));
+            Check(Has(page, "Vazgeç") && !Has(page, "Altyazı Ekle") && Tells(w, Text.Get("En iyi an aranıyor…")), "arıyor");
+            Check(WaitFor(() => Tells(w, Text.Get("Konuşma dosyası iniyor, bu yalnızca bir kez olur…")), 60000), "konuşma dosyası iniyor");
+            Wait(500);
+            ShootAssistant(w, "clip-fetching");
+            Press(Button(page, "Vazgeç"));
+            Wait(300);
+            Check(Has(page, "Bana Hazır Klip Yap") && clips().Count == count, "vazgeçildi, klip yok");
+
+            speech.Mode = FakeSpeech.Mood.Gone;
+            Press(Button(page, "Bana Hazır Klip Yap"));
+            Check(IsDone(w) && Has(page, "Klibi Aç") && clips().Count == count + 1 && !clips()[0].Subtitles.Visible && Tells(w, Text.Get("Klibin hazır: %@. Kütüphanende ayrı bir kayıt olarak duruyor.").Split('%')[0]), "inmezse klip altyazısız, nedeni yazıyor");
+            ShootAssistant(w, "clip-without");
+            ProjectStore.Shared.Delete(clips()[0]);
+
+            speech.Mode = FakeSpeech.Mood.Good;
+            Tile look = All<Tile>(page).First(t => t.IsVisible && System.Windows.Automation.AutomationProperties.GetName(t) == Text.Get("Espor"));
+            Press(look);
+            Check(Settings.Shared.ClipLook == "Espor" && Json.Same(m.Project, before), "stil seçildi, kayda dokunmadı");
+            Press(All<Button>(page).First(b => b.IsVisible && (TextOf(b) == Text.Get("Bana Hazır Klip Yap") || TextOf(b) == Text.Get("Bir Klip Daha Yap"))));
+            Check(IsDone(w) && Has(page, "Klibi Aç") && clips().Count == count + 1, "klip yapıldı");
+            Project clip = clips()[0];
+            bool isBusy;
+            Transcript said = Transcript.Load(Path.Combine(ProjectStore.Shared.FolderOf(clip), Project.TranscriptFileName), out isBusy);
+            double from = clip.Clips.Min(c => c.SourceStart), to = clip.Clips.Max(c => c.SourceEnd);
+            Console.WriteLine("  " + clip.Name + ": " + Say(from) + "-" + Say(to) + ", " + (said == null ? 0 : said.Words.Length) + " söz, " + speech.Silent + " sessiz, altyazı " + clip.Subtitles.Visible + ", stil " + SubtitleDesign.All.Find(d => d.Key == "Espor").Matches(clip.Subtitles)
+                + (said == null ? "" : ", " + string.Join(" ", said.Words.Select(x => x.Text + "@" + Say(x.Start) + "-" + Say(x.End)).ToArray())));
+            Check(clip.Style.Aspect == AspectRatio.Portrait9x16 && from < 26 && to > 27.4 && to - from < 40, "en iyi an, dikey");
+            Check(clip.Subtitles.Visible && SubtitleDesign.All.Find(d => d.Key == "Espor").Matches(clip.Subtitles) && said != null && said.Words.Length > 0 && said.Words.All(x => x.Middle > from - 0.1 && x.Middle < to + 0.1) && speech.Silent == 0, "altyazısı seçilen stilde");
+            Check(Json.Same(m.Project, before) && m.Speech.Spoken == null, "kayıt olduğu gibi kaldı");
+            ShootAssistant(w, "clip-ready");
+            Shoot(w, "assistant-window-clip");
+            for (int i = 0; i < 6 && Has(page, "Bir Klip Daha Yap"); i++)
+            {
+                Press(Button(page, "Bir Klip Daha Yap"));
+                IsDone(w);
+            }
+            Check(!Has(page, "Klibi Aç") && Tells(w, Text.Get("Klip yapılacak başka bir an bulamadım. Kendin seçmek istersen “En İyi Anları Bul”a bas.")), "aynı an ikinci kez yapılmıyor: " + (clips().Count - count) + " klip");
+            ShootAssistant(w, "clip-none");
+            foreach (Project p in clips()) ProjectStore.Shared.Delete(p);
+
+            Console.WriteLine("Panel: altyazı");
             Press(Button(page, "Altyazı Ekle"));
-            Wait(100);
-            Check(w.Inspector.Tab == InspectorTab.Text, "metin yokken yazıya dökme sayfası açılıyor");
-            w.Inspector.Tab = InspectorTab.Assistant;
-            Wait(100);
+            Check(IsDone(w) && m.Project.Subtitles.Visible && m.Speech.Spoken != null && m.Speech.Spoken.Words.Length == speech.Words.Count && Tells(w, Text.Get("Altyazı eklendi. Yanlış yazılan sözleri Yazı sekmesinde düzeltebilirsin.")),
+                "eklendi " + m.Speech.Problem);
+            Check(SubtitleDesign.All.Find(d => d.Key == "Espor").Matches(m.Project.Subtitles) && w.Inspector.Tab == InspectorTab.Assistant, "seçilen stilde");
+            ShootAssistant(w, "subtitled");
+            Shoot(w, "assistant-window-subtitled");
+            Press(All<Tile>(page).First(t => t.IsVisible && System.Windows.Automation.AutomationProperties.GetName(t) == Text.Get("Karaoke")));
+            Check(SubtitleDesign.All.Find(d => d.Key == "Karaoke").Matches(m.Project.Subtitles), "videodaki altyazının stili de hemen değişiyor");
+            m.Undo();
+            m.Undo();
+            Wait(80);
+            Check(!m.Project.Subtitles.Visible, "geri alındı");
             Check(minds.All.Count == 0, "bunlar için kimseye bir şey sorulmadı");
         }
 

@@ -116,8 +116,8 @@ namespace Kadraj.Live
         }
 
         /// <summary>
-        /// Whoever tries out Kadraj with other settings (like the tests) gets a store that ends with the program, as for the key
-        /// of wiro.ai: the keys of the user are neither read nor written nor taken away then.
+        /// Whoever tries out Kadraj with other settings (like the tests) gets a store that ends with the program, as for the keys
+        /// of Accounts: the keys of the user are neither read nor written nor taken away then.
         /// </summary>
         static bool IsTrial { get { return !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("KADRAJ_SETTINGS")); } }
         static readonly Dictionary<string, string> trial = new Dictionary<string, string>();

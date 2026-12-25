@@ -142,8 +142,7 @@ namespace Kadraj.Editor
             if (spoken == null) return;
             if (lastKept != speech.Kept || lastTexts != speech.Texts) Search();
 
-            missingText.Text = Text.Format("Videonun bir bölümü (%@) henüz yazıya dökülmedi. Yaklaşık tutarı: %@.",
-                Format.Roughly(TranscribePage.LengthOf(speech.Missing)), Format.Dollars(Recognizer.CostOf(speech.Missing)));
+            missingText.Text = Text.Format("Videonun bir bölümü (%@) henüz yazıya dökülmedi.", Format.Roughly(Passage.LengthOf(speech.Missing)));
             bool hasNews = newsText.Text.Length > 0, isIncomplete = speech.Missing.Count > 0, isUntidy = chips.Children.Count > 0;
             Ui.Show(news, hasNews);
             Ui.Show(missing, isIncomplete);
@@ -246,7 +245,7 @@ namespace Kadraj.Editor
         bool IsSilence(SpokenText spoken, int i)
         {
             SpokenItem p = spoken.Items[i];
-            return p.IsPause && lastKept[i] && TranscribePage.LengthOf(Passage.Without(new List<Passage> { new Passage { Start = p.From, End = p.To } }, spoken.Transcript.Covered)) < 0.1;
+            return p.IsPause && lastKept[i] && Passage.LengthOf(Passage.Without(new List<Passage> { new Passage { Start = p.From, End = p.To } }, spoken.Transcript.Covered)) < 0.1;
         }
 
         bool IsChosen(Filler f)

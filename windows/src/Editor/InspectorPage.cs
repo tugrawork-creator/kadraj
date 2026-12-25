@@ -1,10 +1,12 @@
 using System;
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using Kadraj.App;
 using Kadraj.Design;
+using Kadraj.Interop;
 using Kadraj.Models;
 
 namespace Kadraj.Editor
@@ -36,6 +38,19 @@ namespace Kadraj.Editor
         protected void Change(string action, Action<Project> change, bool together = true)
         {
             Model.Update(action, change, together);
+        }
+
+        /// <summary>Opens a page in the browser of the user.</summary>
+        protected void Browse(string address)
+        {
+            try
+            {
+                Outside.Open(address);
+            }
+            catch (Win32Exception e)
+            {
+                Dialog.Tell(Window.GetWindow(this), Text.Get("Tarayıcı açılamadı"), e.Message + "\n\n" + address);
+            }
         }
 
         /// <summary>From when to when something is seen in the video, and how long that is.</summary>

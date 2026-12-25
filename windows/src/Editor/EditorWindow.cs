@@ -430,8 +430,7 @@ namespace Kadraj.Editor
                 new[] { Text.Get("Durdur ve Kapat"), Text.Get("Vazgeç") }, 1, 0) != 0) return false;
             if (Model.Privacy.IsSearching && !Model.IsDeleted && Dialog.Ask(this, Text.Get("Özel bilgiler hâlâ aranıyor"), Text.Get("Pencereyi kapatırsan arama durur ve hiçbir yer kapatılmaz."), new[] { Text.Get("Durdur ve Kapat"), Text.Get("Vazgeç") }, 1) != 0) return false;
             if (Model.Speech.IsRunning && !Model.IsDeleted && Dialog.Ask(this, Text.Get("Konuşma yazıya dökülüyor"),
-                Text.Get("Pencereyi kapatırsan durur ve metin gelmez.") + " " + Text.Get("Wiro başlamış bir iş için yine de ücret alabilir.")
-                    + (KadrajApp.IsQuitting ? " " + Text.Get("Hemen durdurulamazsa gönderilen ses orada bir ay kalabilir.") : ""),
+                Text.Get("Pencereyi kapatırsan durur ve metin gelmez."),
                 new[] { Text.Get("Durdur ve Kapat"), Text.Get("Vazgeç") }, 1, 0) != 0) return false;
             // Also if it has finished behind one of the other questions: it is paid, and the user has not seen it yet.
             if (Inspector.Assistant.IsUnfinished && !Model.IsDeleted)
@@ -453,8 +452,8 @@ namespace Kadraj.Editor
             return true;
         }
 
-        /// <summary>Nobody waits any more for what Wiro is doing for this window.</summary>
-        public void StopAtWiro()
+        /// <summary>Nobody waits any more for the texts that are being made for this window.</summary>
+        public void StopTexts()
         {
             Model.Speech.Cancel();
             Inspector.TextPage.Stop();

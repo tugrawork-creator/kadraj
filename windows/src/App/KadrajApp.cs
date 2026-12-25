@@ -92,6 +92,7 @@ namespace Kadraj.App
                 }, null, -1, false);
                 tray = new TrayIcon();
                 UpdateChecker.Shared.Start();
+                Kadraj.Assistant.Accounts.ForgetWiro();
                 OpenLibrary();
                 code = app.Run();
                 knocking.Unregister(null);
@@ -100,8 +101,7 @@ namespace Kadraj.App
                 hotKeys.Dispose();
                 ShotTaker.Shared.Stop();
             }
-            // What was cancelled may still have something to put away. Wiro has to hear it, too: nobody could tell it
-            // afterwards. Another Kadraj may begin meanwhile.
+            // What was cancelled may still have something to put away, or to tell somebody. Another Kadraj may begin meanwhile.
             Job.WaitForAll(20000);
             return code;
         }
@@ -205,7 +205,7 @@ namespace Kadraj.App
                 // This first: it needs the network, and goes on while the rest is done.
                 foreach (EditorWindow e in editors.Values)
                 {
-                    e.StopAtWiro();
+                    e.StopTexts();
                     e.Inspector.Assistant.Cancel();
                 }
                 FilmQueue.Shared.Cancel();

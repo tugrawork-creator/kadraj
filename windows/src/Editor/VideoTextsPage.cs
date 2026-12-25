@@ -8,6 +8,7 @@ using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
 using Kadraj.App;
+using Kadraj.Assistant;
 using Kadraj.Design;
 using Kadraj.Models;
 using Kadraj.Speech;
@@ -15,25 +16,47 @@ using Kadraj.Speech;
 namespace Kadraj.Editor
 {
     /// <summary>Title, description and chapters for YouTube, made from the text when the user asks for them.</summary>
-    sealed class VideoTextsPage : WiroPage
+    sealed class VideoTextsPage : InspectorPage
     {
+        readonly Action connect;
         Job<VideoTexts> job;
-        string problem;
-        WiroProblem cause;
-        WiroKey used;
+        Trouble trouble;
+        /// <summary>What the last one has cost (US dollars)</summary>
+        double paid;
 
-        public VideoTextsPage(EditorModel model) : base(model)
+        /// <param name="connect">Goes where an account can be connected</param>
+        public VideoTextsPage(EditorModel model, Action connect) : base(model)
         {
+            this.connect = connect;
             // What was written comes first; whoever does not like it finds below it how to have it written again.
             Add(ShownWhile(() => Texts != null && Texts.Titles.Count > 0, Titles()),
                 ShownWhile(() => Texts != null && FullText.Length > 0, Description()),
                 ShownWhile(() => Texts != null, AiNote.Below(Text.Get("YouTube Metinleri"))),
-                ShownWhile(() => Texts == null || IsConnected || job != null, Section(() => Texts == null ? Text.Get("YouTube Metinleri") : Text.Get("Beğenmedin mi?"),
+                Section(() => Texts == null ? Text.Get("YouTube Metinleri") : Text.Get("Beğenmedin mi?"),
                     ShownWhile(() => Texts == null, Ui.Note(Text.Get("Videoda anlattıklarından başlık, açıklama ve bölüm önerileri çıkarır."), 14)),
-                    Trouble(() => job == null && used == WiroAccount.Key ? problem : null, () => cause), Notice(() => job == null),
-                    ShownWhile(() => job == null && IsConnected, Order()), ShownWhile(() => job != null, Running()))),
-                ShownWhile(() => !IsConnected && job == null, Beginning()));
-            Unloaded += delegate { Cancel(); };
+                    ShownWhile(() => job == null && trouble != null, Failed()), ShownWhile(() => job == null && IsConnected, Order()),
+                    ShownWhile(() => job == null && !IsConnected, Invitation()), ShownWhile(() => job != null, Running())));
+            // The accounts belong to all windows, and outlive this one.
+            Loaded += delegate
+            {
+                Accounts.Changed -= OnAccounts;
+                Accounts.Changed += OnAccounts;
+                Expire();
+            };
+            Unloaded += delegate
+            {
+                Accounts.Changed -= OnAccounts;
+                Cancel();
+            };
+        }
+
+        static bool IsConnected { get { return Accounts.Current != Way.None; } }
+
+        void OnAccounts()
+        {
+            // Another account or another key: what was wrong with the last one says nothing about this one.
+            trouble = null;
+            Expire();
         }
 
         VideoTexts Texts { get { return Project.VideoTexts; } }
@@ -53,11 +76,37 @@ namespace Kadraj.Editor
                 if (Model.Speech.Spoken == null) return;
                 List<Suggestions.Line> lines = Suggestions.LinesOf(Project, Model.Speech.Spoken);
                 ask.IsEnabled = lines.Count > 0;
-                string cost = Format.Dollars(Suggestions.CostOf(lines));
-                Ui.Emphasize(note, lines.Count == 0 ? Text.Get("Videoda söz kalmadı.")
-                    : Text.Format("Önerileri Wiro üzerinden bir OpenAI modeli yazar. Bunun için videonun metni Wiro'ya gider ve oradaki iş kaydında kalır. En yüksek tutarı: %@, kendi Wiro hesabından.", cost), cost);
+                Way way = Accounts.Current;
+                if (way == Way.None) return;
+                double cost = Suggestions.CostOf(lines, Accounts.MindOf(way));
+                note.Text = lines.Count == 0 ? Text.Get("Videoda söz kalmadı.")
+                    : Text.Format("Önerileri %@ yazar. Bunun için yalnızca videonun metni %@ şirketine gider; görüntü ve ses gitmez.", Accounts.NameOf(way), Accounts.CompanyOf(way)) + " "
+                    + (cost > 0 ? Text.Format("Yaklaşık %@, kendi hesabından.", Format.Dollars(cost)) : Text.Get("ChatGPT planından kullanılır, ayrıca ücreti yok."));
             });
-            return Ui.Column(12, ask, note);
+            TextBlock spent = Small("");
+            OnUpdate(delegate { spent.Text = paid > 0 ? Text.Format("Son öneri yaklaşık %@ tuttu.", Format.Dollars(paid)) : ""; });
+            return Ui.Column(12, ask, note, ShownWhile(() => paid > 0, spent));
+        }
+
+        /// <summary>For somebody who has not connected anybody</summary>
+        UIElement Invitation()
+        {
+            Button b = Wide(Text.Get("Hesap Bağla"), Glyph.Outside, connect);
+            return Ui.Column(12, Small(Text.Get("Bunları ChatGPT ya da Claude yazar. Kendi hesabını bağlaman gerekir.")), b);
+        }
+
+        UIElement Failed()
+        {
+            TextBlock text = Ui.Note("");
+            Button way = Wide("", Glyph.Globe, delegate { if (trouble != null && trouble.Page != null) Browse(trouble.Page); });
+            OnUpdate(delegate
+            {
+                if (trouble == null) return;
+                text.Text = trouble.Words;
+                Ui.Show(way, trouble.Page != null);
+                if (trouble.Page != null) Ui.SetContent(way, trouble.Button, Glyph.Globe);
+            });
+            return Hint(text, Ui.Icon(Glyph.Warning, 18, Theme.Warning), null, way);
         }
 
         UIElement Running()
@@ -152,45 +201,46 @@ namespace Kadraj.Editor
         void Ask()
         {
             SpokenText text = Model.Speech.Spoken;
-            WiroKey key = WiroAccount.Key;
-            if (job != null || text == null || key == null) return;
+            if (job != null || text == null) return;
+            Way way = Accounts.Current;
+            Talk talk = Suggestions.Begin(way, text.Transcript.Language);
+            if (talk == null)
+            {
+                Expire();
+                return;
+            }
             List<Suggestions.Line> lines = Suggestions.LinesOf(Project, text);
             double duration = Model.Duration;
-            string language = text.Transcript.Language;
-            problem = null;
-            used = key;
-            WiroAccount.Begins();
-            job = new Job<VideoTexts>("Suggestions", (cancel, progress) => Suggestions.Run(lines, duration, language, key, cancel), Finish);
+            trouble = null;
+            job = new Job<VideoTexts>("Suggestions", (cancel, progress) => Suggestions.Run(lines, duration, talk, cancel), (made, e) => Finish(made, e, way, talk));
             Expire();
         }
 
-        void Finish(VideoTexts made, Exception e)
+        void Finish(VideoTexts made, Exception e, Way way, Talk talk)
         {
             job = null;
-            WiroAccount.WasUsed();
-            if (e != null)
+            paid = talk.Cost;
+            if (e == null) Change(Text.Get("YouTube Metinleri"), p => p.VideoTexts = made, false);
+            else
             {
-                WiroException refusal = e as WiroException;
-                if (refusal == null) CrashLog.Write(e);
-                cause = refusal == null ? WiroProblem.Other : refusal.Problem;
-                problem = refusal != null ? refusal.Message + WiroAccount.Spent(refusal.Cost) : UserException.Describe(e, Text.Get("Öneri yazılamadı."));
+                if (!(e is UserException || e is RefusedException || e is NoAnswerException || e is SignedOutException)) CrashLog.Write(e);
+                if (e is SignedOutException) Accounts.Tell();
+                trouble = Trouble.Of(e, way);
             }
-            else Change(Text.Get("YouTube Metinleri"), p => p.VideoTexts = made, false);
             Expire();
         }
 
-        /// <summary>For pictures of the page (tests): something that is written until it is cancelled. Wiro hears nothing of it.</summary>
+        /// <summary>For pictures of the page (tests): something that is written until it is cancelled.</summary>
         internal void Pretend()
         {
             job = new Job<VideoTexts>("Suggestions", delegate(CancellationToken cancel, Action<int, double> progress)
             {
                 cancel.WaitHandle.WaitOne();
                 return null;
-            }, Finish);
+            }, delegate { });
             Expire();
         }
 
-        /// <summary>Wiro is told to stop, too.</summary>
         public void Cancel()
         {
             if (job == null) return;

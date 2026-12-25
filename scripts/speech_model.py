@@ -6,19 +6,29 @@ the words of ONNX opset 11: that is what the Windows ML of 2020 (Windows 10, ver
 they are. The same input always gives the same file, byte for byte.
 
     pip install numpy==2.4.6 onnx==1.22.0
-    python scripts/speech_model.py <folder>             fetches, converts and packs all of them
+    python scripts/speech_model.py <folder> [<name> ...]    fetches, converts and packs all of them, or those
 """
-import hashlib, os, sys, tarfile, urllib.request, zipfile
+import hashlib, os, shutil, sys, tarfile, urllib.request, zipfile
 import numpy as np
 import onnx
 from onnx import helper, numpy_helper
 
 HF = 'https://huggingface.co/'
+SHERPA = 'https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/'
+OWN = {'encoder.onnx': 'encoder.int8.onnx', 'decoder.onnx': 'decoder.int8.onnx', 'joiner.onnx': 'joiner.int8.onnx', 'tokens.txt': 'tokens.txt'}
+# source: the folder of the files. archive: a .tar.bz2 that has them. sha: of what comes from there; anything else is refused.
 MODELS = {
     # Turkish. FastConformer (NVIDIA NeMo), trained by ufakai: Apache License 2.0
     'tr-1': dict(source=HF + 'ufakai/ufakzeka-kulak/resolve/886194bb06f71460169cd741e1fd8ed515fd9d1c/sherpa-onnx-tdt/',
-                 files={'encoder.onnx': 'encoder.int8.onnx', 'decoder.onnx': 'decoder.int8.onnx', 'joiner.onnx': 'joiner.int8.onnx', 'tokens.txt': 'tokens.txt'},
+                 sha={'encoder.int8.onnx': '8b19aa33674fc55ef6a37f01569be19e1b7fed5057ec1bea483c19d3ef07e4ea',
+                      'decoder.int8.onnx': 'ef9ae1cc76112970f959da1351b702436ace8a3c94e7631952ba54cb4c806919',
+                      'joiner.int8.onnx': '526499204410eb962dac609aed2140dbeff8d5f7e98037c187d735031ef80664',
+                      'tokens.txt': 'af3092629f214e420ee9a4b563663227cd1998cdd23e1a08a41d489142499c03'},
                  notice='ufakzeka-kulak, https://huggingface.co/ufakai/ufakzeka-kulak, Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0). Changed for Kadraj: written down in ONNX opset 11.'),
+    # English. Parakeet TDT 110M by NVIDIA: CC BY 4.0. Packed for ONNX by the makers of sherpa-onnx.
+    'en-1': dict(archive=SHERPA + 'sherpa-onnx-nemo-parakeet_tdt_transducer_110m-en-36000-int8.tar.bz2',
+                 sha={},
+                 notice='Parakeet TDT-CTC 110M by NVIDIA, https://huggingface.co/nvidia/parakeet-tdt_ctc-110m, Creative Commons Attribution 4.0 (https://creativecommons.org/licenses/by/4.0/). Written down as ONNX by the sherpa-onnx project (https://github.com/k2-fsa/sherpa-onnx). Changed for Kadraj: written down in ONNX opset 11.'),
 }
 
 def older(source, target):
@@ -84,19 +94,33 @@ def fetch(url, target):
 
 def sha(file): return hashlib.sha256(open(file, 'rb').read()).hexdigest()
 
+def check(file, wanted):
+    print(' ', os.path.basename(file), os.path.getsize(file), sha(file))
+    if wanted and sha(file) != wanted: raise SystemExit(f'{file} is not what was expected')
+
+def unpack(archive, raw):
+    """Only the files that are needed, whatever folder they are in and whatever else there is."""
+    with tarfile.open(archive, 'r:bz2') as t:
+        for each in t:
+            name = os.path.basename(each.name)
+            if each.isfile() and name in OWN.values():
+                with t.extractfile(each) as a, open(os.path.join(raw, name), 'wb') as b: shutil.copyfileobj(a, b)
+
 def make(name, folder):
     m = MODELS[name]; raw, new = os.path.join(folder, name + '.source'), os.path.join(folder, name)
     os.makedirs(raw, exist_ok=True); os.makedirs(new, exist_ok=True)
-    for own, theirs in m['files'].items():
-        f = fetch(m['source'] + theirs, os.path.join(raw, theirs)); print(' ', theirs, os.path.getsize(f), sha(f))
-        assert m.get('sha', {}).get(own, sha(f)) == sha(f), 'something else than expected'
+    if 'archive' in m:
+        f = fetch(m['archive'], os.path.join(raw, 'archive.tar.bz2')); check(f, m['sha'].get('archive')); unpack(f, raw)
+    for own, theirs in OWN.items():
+        f = os.path.join(raw, theirs)
+        if 'source' in m: fetch(m['source'] + theirs, f)
+        check(f, m['sha'].get(theirs))
         if own.endswith('.onnx'): older(f, os.path.join(new, own))
-        else:
-            with open(f, 'rb') as a, open(os.path.join(new, own), 'wb') as b: b.write(a.read())
+        else: shutil.copyfile(f, os.path.join(new, own))
     with open(os.path.join(new, 'NOTICE.txt'), 'w', encoding='utf-8', newline='\n') as t: t.write(m['notice'] + '\n')
     pack = os.path.join(folder, name + '.zip')
     with zipfile.ZipFile(pack, 'w') as z:
-        for own in sorted(list(m['files']) + ['NOTICE.txt']):
+        for own in sorted([*OWN, 'NOTICE.txt']):
             i = zipfile.ZipInfo(own, (2026, 1, 1, 0, 0, 0)); i.compress_type = zipfile.ZIP_DEFLATED
             with open(os.path.join(new, own), 'rb') as f: z.writestr(i, f.read(), compresslevel=9)
     print(name, 'Size =', os.path.getsize(pack), 'Hash =', sha(pack))
