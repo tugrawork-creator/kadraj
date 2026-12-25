@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
@@ -206,7 +207,10 @@ namespace Kadraj.Design
                 Show();
             }
             if (WindowState == WindowState.Minimized) WindowState = IsFilling ? WindowState.Maximized : WindowState.Normal;
-            if (!IsTest) Activate();
+            if (IsTest) return;
+            // As long as another window asks something, this one does not react: the question must not lie behind it.
+            Dialog asking = Desktop.IsWindowEnabled(Handle) ? null : Application.Current.Windows.OfType<Dialog>().LastOrDefault(d => d.IsVisible);
+            (asking ?? this).Activate();
         }
 
         /// <summary>

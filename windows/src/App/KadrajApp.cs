@@ -67,6 +67,8 @@ namespace Kadraj.App
             {
                 if (!isFirst)
                 {
+                    // The right to come to the front is with the one that the user has started, not with the one that waits.
+                    Desktop.AllowSetForegroundWindow(-1);
                     knock.Set();
                     return 0;
                 }
@@ -459,7 +461,7 @@ namespace Kadraj.App
             get
             {
                 foreach (Window w in Application.Current.Windows) if (w.IsActive && w is KadrajWindow) return w;
-                return null;
+                return tray == null ? null : tray.Former;
             }
         }
 
@@ -481,24 +483,59 @@ namespace Kadraj.App
         {
             if (isQuitting) return;
             isQuitting = true;
+            bool isOver = false;
+            try
+            {
+                if (!await CloseAll()) return;
+                if (last != null) last();
+                isOver = true;
+            }
+            finally
+            {
+                // Whatever has come in between: it must be possible to try once more.
+                if (!isOver) isQuitting = false;
+            }
+            Application.Current.Shutdown();
+        }
+
+        /// <returns>False: something stays open.</returns>
+        static async Task<bool> CloseAll()
+        {
+            await TakeQuestionsBack();
             if (Coordinator.Phase == RecordingPhase.Recording) await Coordinator.Stop();
             else if (Coordinator.Phase != RecordingPhase.Finishing) await Coordinator.Cancel();
-            while (Coordinator.IsBusy || shots.Any(w => w.IsWorking) || HighlightsWindow.IsAnyMaking) await Task.Delay(100);
-            foreach (KadrajWindow w in editors.Values.Concat<KadrajWindow>(highlights.Values).Concat(shots).ToList())
+            while (true)
             {
-                w.Close();
-                if (w.Handle == IntPtr.Zero) continue;
+                if (Coordinator.IsBusy || shots.Any(w => w.IsWorking) || HighlightsWindow.IsAnyMaking)
+                {
+                    await Task.Delay(100);
+                    continue;
+                }
+                // Again, too: the windows can be used while Kadraj waits.
+                if (await TakeQuestionsBack()) continue;
+                // Looked for anew each time: while one of them asks, another one may be opened, and be drawn in.
+                KadrajWindow next = editors.Values.Concat<KadrajWindow>(highlights.Values).Concat(shots).FirstOrDefault(w => w.Handle != IntPtr.Zero);
+                if (next == null) break;
+                next.Close();
                 // An export shall go on, or something is not saved yet. If a recording has begun instead of an answer, the window
                 // is only hidden.
-                isQuitting = false;
-                return;
+                if (next.Handle != IntPtr.Zero) return false;
             }
             FilmQueue.Shared.Cancel();
             ChatCopy.Shared.Cancel();
             if (recorder != null) recorder.Close();
             if (library != null) library.Close();
-            if (last != null) last();
-            Application.Current.Shutdown();
+            return true;
+        }
+
+        /// <summary>A window that asks something while it closes cannot be closed once more. The question goes, and that window asks again.</summary>
+        /// <returns>False: there was none.</returns>
+        static async Task<bool> TakeQuestionsBack()
+        {
+            if (!Application.Current.Windows.OfType<Dialog>().Any()) return false;
+            CloseQuestions(new Window[0]);
+            await Task.Delay(50);
+            return true;
         }
 
         // ------------------------------------------------------------------ Recording
@@ -568,7 +605,7 @@ namespace Kadraj.App
             }
         }
 
-        /// <summary>For a screenshot from a button or a menu, which shall not show Kadraj itself. The result brings the windows back.</summary>
+        /// <summary>For a screenshot from a button or a menu, which shall not show Kadraj itself. The result brings the windows back; to do so once more changes nothing.</summary>
         public static Action MakeRoom()
         {
             bool isInFront = ActiveWindow != null;
@@ -582,9 +619,11 @@ namespace Kadraj.App
                 {
                     // A recording has begun in the meantime. They are back after it.
                     hidden.AddRange(windows);
+                    windows.Clear();
                     return;
                 }
                 foreach (Window w in windows) KadrajWindow.ShowAgain(w, isInFront);
+                windows.Clear();
             };
         }
 

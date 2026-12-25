@@ -280,6 +280,32 @@ namespace Kadraj.App
             window.Close();
         }
 
+        /// <summary>While something is recorded, the menu is in no recording, also where Windows does not hide what lets something shine through.</summary>
+        static void MenuIsHidden()
+        {
+            FieldInfo phase = typeof(RecordingCoordinator).GetField("<Phase>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance);
+            Func<RecordingPhase, bool, string> look = delegate(RecordingPhase now, bool isShot)
+            {
+                phase.SetValue(RecordingCoordinator.Shared, now);
+                ContextMenu menu = TrayIcon.BuildMenu();
+                using (HwndSource front = new HwndSource(new HwndSourceParameters("Kadraj") { WindowStyle = unchecked((int)0x80000000), ExtendedWindowStyle = (int)Desktop.ToolWindow, Width = 0, Height = 0 }))
+                {
+                    TrayIcon.Open(menu, front.Handle);
+                    Wait(400);
+                    HwndSource own = System.Windows.PresentationSource.FromVisual(menu) as HwndSource;
+                    uint affinity = 0;
+                    bool isRead = own != null && Desktop.GetWindowDisplayAffinity(own.Handle, out affinity);
+                    if (isShot && isRead) Shoot((System.Windows.FrameworkElement)own.RootVisual, "tray-menu");
+                    menu.IsOpen = false;
+                    Wait(100);
+                    phase.SetValue(RecordingCoordinator.Shared, RecordingPhase.Idle);
+                    return isRead ? affinity.ToString() : "yok";
+                }
+            };
+            string idle = look(RecordingPhase.Idle, false), busy = look(RecordingPhase.Recording, true);
+            Check(idle == "0" && busy == "17", "yalnızca kayıt sürerken kayda girmiyor" + (Desktop.CanHideLayered ? "" : ", saydam olmadan") + ": " + idle + ", " + busy);
+        }
+
         /// <summary>"--ui-idle"</summary>
         public static int Idle(string output)
         {
@@ -290,6 +316,7 @@ namespace Kadraj.App
             ClosedWindows();
             WhoDraws();
             MenuStays();
+            MenuIsHidden();
             const double length = 14;
             string screen = Path.Combine(folder, "bos-ekran.mp4"), camera = Path.Combine(folder, "bos-ses.mp4");
             Task.Run(delegate
