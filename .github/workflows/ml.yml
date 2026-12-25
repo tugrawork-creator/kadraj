@@ -20,14 +20,16 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - run: |
-          pip install -q numpy onnx
-          python -X utf8 probe/ml/incele.py
       - shell: cmd
         run: |
-          ver
-          dir C:\Windows\System32\Windows.AI.MachineLearning.dll C:\Windows\System32\onnxruntime.dll C:\Windows\System32\WinMetadata\Windows.AI*
-          powershell -NoProfile -Command "(Get-Item C:\Windows\System32\Windows.AI.MachineLearning.dll).VersionInfo.FileVersion"
           set FW=C:\Windows\Microsoft.NET\Framework64\v4.0.30319
-          %FW%\csc.exe /nologo /platform:x64 /out:Ac.exe /r:%FW%\System.Runtime.dll /r:%FW%\System.Runtime.WindowsRuntime.dll /r:%FW%\System.Runtime.InteropServices.WindowsRuntime.dll /r:C:\Windows\System32\WinMetadata\Windows.AI.winmd /r:C:\Windows\System32\WinMetadata\Windows.Foundation.winmd /r:C:\Windows\System32\WinMetadata\Windows.Storage.winmd /r:C:\Windows\System32\WinMetadata\Windows.Graphics.winmd probe\ml\Ac.cs
-          Ac.exe model\encoder.int8.onnx model\decoder.int8.onnx model\joiner.int8.onnx
+          set MD=C:\Windows\System32\WinMetadata
+          %FW%\csc.exe /nologo /codepage:65001 /optimize+ /platform:x64 /out:Dene.exe /r:%FW%\System.Runtime.dll /r:%FW%\System.Runtime.WindowsRuntime.dll /r:%FW%\System.Runtime.InteropServices.WindowsRuntime.dll /r:%MD%\Windows.AI.winmd /r:%MD%\Windows.Foundation.winmd /r:%MD%\Windows.Storage.winmd /r:%MD%\Windows.Graphics.winmd probe\ml\Ear.cs probe\ml\Dene.cs
+      - run: |
+          pip install -q numpy onnx onnxruntime soundfile psutil num2words sherpa-onnx==2.0.4
+          python -X utf8 probe/ml/dene.py
+      - uses: actions/upload-artifact@v7
+        with:
+          name: model-${{ matrix.os }}
+          path: model.zip
+          retention-days: 30
