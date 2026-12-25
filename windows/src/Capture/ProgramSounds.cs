@@ -98,7 +98,7 @@ namespace Kadraj.Capture
             this.folder = folder;
             this.clock = clock;
             this.keeping = keeping;
-            this.who = who ?? Playing;
+            this.who = who ?? new Roster().Now;
             thread = new Thread(Run) { IsBackground = true, Name = "Programs that play" };
             thread.SetApartmentState(ApartmentState.MTA);
             thread.Start();
@@ -157,12 +157,39 @@ namespace Kadraj.Capture
                         if (v.Movie != null && !v.HasFailed) Try(v, () => v.Movie.FillSilence(clock.Position(RecordingClock.Now) - v.Start));
         }
 
-        /// <summary>Everybody who plays on the device that the film hears.</summary>
-        static List<Program> Playing()
+        /// <summary>
+        /// Everybody who plays on the device that the film hears. This is asked twice a second, behind a game for hours: the long
+        /// list of all processes is only read when somebody else plays, or when one of those who are listened to is gone.
+        /// </summary>
+        internal sealed class Roster
         {
-            List<uint> processes = CoreAudio.PlayingProcesses();
-            if (processes.Count == 0) return new List<Program>();
-            return Listened(processes, Desktop.Processes(), (uint)System.Diagnostics.Process.GetCurrentProcess().Id, Desktop.ProgramOf);
+            /// <summary>So many times the last answer is good at most: somebody between two others may be gone, and nobody would notice.</summary>
+            internal const int Patience = 60;
+
+            /// <summary>For tests</summary>
+            internal Func<List<uint>> Playing = CoreAudio.PlayingProcesses;
+            internal Func<Dictionary<uint, Desktop.ProcessEntry>> Running = Desktop.Processes;
+            internal Func<uint, bool> IsGone = Desktop.IsGone;
+            internal Func<uint, string> PathOf = Desktop.ProgramOf;
+            readonly uint own = (uint)System.Diagnostics.Process.GetCurrentProcess().Id;
+            /// <summary>Who played when the answer was made; null: it is good for nothing.</summary>
+            List<uint> before;
+            List<Program> programs;
+            int asked;
+
+            public List<Program> Now()
+            {
+                List<uint> processes = Playing();
+                bool isSame = before != null && processes.Count == before.Count && processes.TrueForAll(before.Contains);
+                if (isSame && ++asked < Patience && !programs.Exists(p => IsGone(p.Process))) return programs;
+                asked = 0;
+                before = processes;
+                if (processes.Count == 0) return programs = new List<Program>();
+                Dictionary<uint, Desktop.ProcessEntry> running = Running();
+                // Windows did not want to.
+                if (running.Count == 0) before = null;
+                return programs = Listened(processes, running, own, PathOf);
+            }
         }
 
         /// <summary>

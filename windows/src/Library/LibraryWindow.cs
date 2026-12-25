@@ -73,7 +73,7 @@ namespace Kadraj.Library
         /// <summary>All recordings that have ever been here; null before the first look.</summary>
         HashSet<Guid> seen;
         List<UnfinishedRecording> unfinished = new List<UnfinishedRecording>();
-        bool isRecovering, isScanning, isDragWanted, willWatch, isWhole;
+        bool isRecovering, isScanning, willScan, isDragWanted, willWatch, isWhole;
         /// <summary>The next screenshot was asked for here: it is shown as soon as it is there.</summary>
         bool isOurShot;
         string problemTitle, problemDetail;
@@ -821,9 +821,11 @@ namespace Kadraj.Library
             });
             isScanning = false;
             ShowNotices();
-            if (!undecided || !IsVisible) return;
-            // A folder in use: mostly the recording that is just being made.
+            if (!undecided || !IsVisible || willScan) return;
+            // A folder in use: mostly the recording that is just being made. One look later is enough, however often this one is asked for.
+            willScan = true;
             await Task.Delay(65000);
+            willScan = false;
             if (IsVisible) Scan();
         }
 

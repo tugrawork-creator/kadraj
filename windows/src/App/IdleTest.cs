@@ -11,6 +11,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Kadraj.Design;
 using Kadraj.Editor;
+using Kadraj.Interop;
 using Kadraj.Library;
 using Kadraj.Media;
 using Kadraj.Models;
@@ -98,12 +99,16 @@ namespace Kadraj.App
                 {
                     List<WeakReference> lights = new List<WeakReference>(), pictures = new List<WeakReference>();
                     int most = 0;
+                    double thinnest = 1;
+                    // How much of the ground what lies on it covers
+                    Func<Panel, double> cover = p => 1 - p.Children.Cast<System.Windows.UIElement>().Aggregate(1.0, (open, e) => open * (1 - e.Opacity));
                     for (int i = 0; i < 12; i++)
                     {
                         w.Width = 480 + i % 2 * 40;
                         Wait(30);
                         Replace(ground, small, i, lights, pictures);
                         most = Math.Max(most, Math.Max(ground.Children.Count, small.Children.Count));
+                        thinnest = Math.Min(thinnest, Math.Min(cover(ground), cover(small)));
                         Wait(pause);
                     }
                     // The window is still open: closed, it would let go of everything.
@@ -119,6 +124,7 @@ namespace Kadraj.App
                     int light = alive(lights), picture = alive(pictures);
                     Check(lights.Count == 12 && light >= 1 && light <= 2, "12 ışıktan " + light + " tanesi bellekte");
                     Check(picture >= 1 && picture <= 2, "12 küçük resimden " + picture + " tanesi bellekte");
+                    Check(thinnest > 0.99, "aradan zemin görünmüyor: " + thinnest.ToString("0.00"));
                     Check(most <= 3 && ground.Children.Count == 1 && small.Children.Count == 1, "üst üste en çok " + most + ", sonunda " + ground.Children.Count + " ve " + small.Children.Count);
                 }
                 ground.Take(null, new System.Windows.Rect());
@@ -139,22 +145,84 @@ namespace Kadraj.App
         static void DisplayReturns()
         {
             Console.WriteLine("Ekran gidip geliyor");
+            const int displayChange = 0x7E, settingChange = 0x1A, workArea = 0x2F, otherSetting = 0x10, beyond = 8;
             KadrajWindow w = new KadrajWindow("Deneme", System.Windows.ResizeMode.CanResize) { Width = 500, Height = 400 };
             IntPtr handle = new System.Windows.Interop.WindowInteropHelper(w).EnsureHandle();
             Border frame = (Border)w.Content;
+            Desktop.MonitorInfo info = new Desktop.MonitorInfo { Size = Marshal.SizeOf(typeof(Desktop.MonitorInfo)) };
+            Desktop.GetMonitorInfo(Desktop.MonitorFromWindow(IntPtr.Zero, 1), ref info);
+            RectI area = info.WorkArea;
+            // As Windows places a window that fills the display: larger than the room that there is.
+            Action<int> place = delegate(int right)
+            {
+                const uint noOrder = 4, noActivate = 0x10;
+                Desktop.SetWindowPos(handle, IntPtr.Zero, area.Left - beyond + right, area.Top - beyond, area.Width + 2 * beyond, area.Height + 2 * beyond, noOrder | noActivate);
+            };
+            Action<int, int> say = delegate(int message, int part) { SendMessage(handle, message, new IntPtr(part), IntPtr.Zero); };
             System.Windows.Thickness wrong = new System.Windows.Thickness(7777);
-            Func<int, int, bool> fits = delegate(int message, int part)
+            Func<bool> isRight = delegate
+            {
+                double scale = Math.Max(96, Desktop.GetDpiForWindow(handle)) / 96.0;
+                System.Windows.Thickness m = frame.Margin;
+                return new[] { m.Left, m.Top, m.Right, m.Bottom }.All(x => Near(x, beyond / scale, 0.01));
+            };
+            place(0);
+            Wait(50);
+            frame.Margin = wrong;
+            say(displayChange, 32);
+            place(1);
+            place(0);
+            Wait(50);
+            Check(frame.Margin == wrong, "küçük pencerenin kenarına dokunulmuyor");
+            w.WindowState = System.Windows.WindowState.Maximized;
+            foreach (int[] news in new[] { new[] { displayChange, 32 }, new[] { settingChange, workArea } })
             {
                 frame.Margin = wrong;
-                SendMessage(handle, message, new IntPtr(part), IntPtr.Zero);
+                say(news[0], news[1]);
                 Wait(50);
-                return frame.Margin != wrong;
-            };
-            Check(!fits(0x7E, 32), "küçük pencerenin kenarına dokunulmuyor");
-            w.WindowState = System.Windows.WindowState.Maximized;
-            Check(!w.IsVisible && fits(0x7E, 32), "ekranı kaplayan pencere yeniden yerleşiyor");
-            Check(fits(0x1A, 0x2F) && !fits(0x1A, 0x10), "görev çubuğu değişince de, başka ayarlarda değil");
+                Check(!w.IsVisible && isRight(), "ekranı kaplayan pencere yeniden yerleşiyor: " + frame.Margin);
+            }
+            frame.Margin = wrong;
+            say(settingChange, otherSetting);
+            Wait(50);
+            Check(frame.Margin == wrong, "başka ayarlarda değil");
+            // The news comes first, and only then does Windows put the window where it belongs.
+            place(700);
+            say(displayChange, 32);
+            Wait(50);
+            bool wasWrong = !isRight();
+            place(0);
+            Wait(50);
+            Check(wasWrong && isRight(), "Windows pencereyi sonradan yerine koyunca da: " + frame.Margin);
             w.Close();
+        }
+
+        /// <summary>The pictures of windows that are not there any more are let go while the recorder stays open.</summary>
+        static void ClosedWindows()
+        {
+            Console.WriteLine("Kapanan pencereler");
+            Func<Capture.CaptureSource, int, BitmapSource> painter = SourceViews.Painter;
+            SourceViews.Painter = delegate
+            {
+                BitmapSource b = BitmapSource.Create(2, 2, 96, 96, System.Windows.Media.PixelFormats.Bgr32, null, new byte[16], 8);
+                b.Freeze();
+                return b;
+            };
+            SourceViews views = new SourceViews();
+            List<Capture.CaptureSource> displays = PaintedSources.Displays(), first = PaintedSources.Windows(4), then = PaintedSources.Windows(4);
+            for (int i = 1; i < then.Count; i++) then[i].Handle = new IntPtr(100 + i);
+            views.Take(displays);
+            Check(WaitFor(() => views.Of(displays[1]) != null, 3000), "ekranların resmi var");
+            views.Take(first);
+            Check(WaitFor(() => first.All(s => views.Of(s) != null), 3000), "dört pencerenin resmi var");
+            views.Take(then);
+            Check(first.Skip(1).All(s => views.Of(s) == null) && views.Of(first[0]) != null, "üçü kapanınca resimleri gidiyor, kalanınki duruyor");
+            Check(WaitFor(() => then.All(s => views.Of(s) != null), 3000) && displays.All(s => views.Of(s) != null), "yenileri geliyor, ekranlarınki duruyor");
+            views.Take(displays.Concat(then.Take(1)));
+            Wait(100);
+            Check(then.All(s => views.Of(s) != null), "oyunda öbür pencerelerin resmi silinmiyor");
+            views.Close();
+            SourceViews.Painter = painter;
         }
 
         /// <summary>Apart from the rest, so that nothing but the window can still hold a picture.</summary>
@@ -180,6 +248,7 @@ namespace Kadraj.App
             Waiting();
             Replacing();
             DisplayReturns();
+            ClosedWindows();
             const double length = 14;
             string screen = Path.Combine(folder, "bos-ekran.mp4"), camera = Path.Combine(folder, "bos-ses.mp4");
             Task.Run(delegate
