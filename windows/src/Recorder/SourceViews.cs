@@ -24,7 +24,7 @@ namespace Kadraj.Recorder
         /// <summary>How long a program may take to draw its window, in milliseconds.</summary>
         const int Patience = 1500;
 
-        readonly Dictionary<string, BitmapSource> pictures = new Dictionary<string, BitmapSource>();
+        readonly Dictionary<string, BitmapSource> ofDisplays = new Dictionary<string, BitmapSource>(), ofWindows = new Dictionary<string, BitmapSource>();
         List<CaptureSource> wanted;
         bool isTaking, isClosed;
 
@@ -35,7 +35,12 @@ namespace Kadraj.Recorder
         public BitmapSource Of(CaptureSource source)
         {
             BitmapSource picture;
-            return source != null && pictures.TryGetValue(Key(source), out picture) ? picture : null;
+            return source != null && With(source).TryGetValue(Key(source), out picture) ? picture : null;
+        }
+
+        Dictionary<string, BitmapSource> With(CaptureSource s)
+        {
+            return s.IsWindow ? ofWindows : ofDisplays;
         }
 
         static string Key(CaptureSource s)
@@ -48,6 +53,10 @@ namespace Kadraj.Recorder
         {
             if (isClosed) return;
             wanted = new List<CaptureSource>(sources);
+            // Nothing but windows: these are all there are. Those that have been closed never come back, a new one has another number.
+            if (wanted.TrueForAll(delegate(CaptureSource s) { return s.IsWindow; }))
+                foreach (string key in new List<string>(ofWindows.Keys))
+                    if (!wanted.Exists(delegate(CaptureSource s) { return Key(s) == key; })) ofWindows.Remove(key);
             if (isTaking) return;
             isTaking = true;
             try
@@ -74,7 +83,8 @@ namespace Kadraj.Recorder
         {
             isClosed = true;
             wanted = null;
-            pictures.Clear();
+            ofDisplays.Clear();
+            ofWindows.Clear();
         }
 
         /// <summary>Without the windows of Kadraj, which are gone as well when the recording begins.</summary>
@@ -119,7 +129,7 @@ namespace Kadraj.Recorder
         void Keep(CaptureSource source, BitmapSource picture)
         {
             if (isClosed || picture == null) return;
-            pictures[Key(source)] = picture;
+            With(source)[Key(source)] = picture;
             if (Arrived != null) Arrived(source);
         }
     }

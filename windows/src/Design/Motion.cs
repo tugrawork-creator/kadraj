@@ -68,8 +68,8 @@ namespace Kadraj.Design
         /// </summary>
         public static void Over(Panel panel, UIElement one, double seconds)
         {
-            // A movement does not always say that it is over. Two below the new one are enough.
-            while (panel.Children.Count > 2) panel.Children.RemoveAt(0);
+            // A movement does not always say that it is over. Two below the new one are enough: the lowest covers the ground.
+            while (panel.Children.Count > 2) panel.Children.RemoveAt(1);
             panel.Children.Add(one);
             From(one, UIElement.OpacityProperty, 0, seconds, delegate
             {
