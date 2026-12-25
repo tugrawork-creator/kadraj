@@ -42,6 +42,12 @@ namespace Kadraj.Shots
             Move(now.Pointer);
         }
 
+        /// <summary>
+        /// Brings the windows of Kadraj back that have made room, while one of ours is still in front: later, Windows would not let
+        /// them come to the front any more. null = there are none, or they come back after something else.
+        /// </summary>
+        public Action ComeBack;
+
         /// <summary>The chosen part; null = the user would rather not.</summary>
         public Task<Shot> Choice { get { return done.Task; } }
         bool isEnding;
@@ -140,6 +146,7 @@ namespace Kadraj.Shots
         {
             if (isEnding) return;
             isEnding = true;
+            if (ComeBack != null && windows.Any(w => w.IsActive)) ComeBack();
             // As long as one of ours is in front, we may choose who is next. Left alone, Windows prefers another window of Kadraj.
             if (former != IntPtr.Zero && windows.Any(w => w.IsActive)) Desktop.SetForegroundWindow(former);
             foreach (PickerWindow w in windows) w.Close();

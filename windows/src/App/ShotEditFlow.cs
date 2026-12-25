@@ -307,6 +307,7 @@ namespace Kadraj.App
             window.Close();
             Check(asked.Count == 1 && window.IsVisible, "değişiklik varken soruyor, Vazgeç: açık kalıyor");
             QuitsNotWhenARecordingBegins(window);
+            QuitsWhileAWindowAsks(window);
             int files = ShotFiles.Length;
             answer = 0;
             window.Close();
@@ -342,6 +343,7 @@ namespace Kadraj.App
             Wait(100);
             window.Close();
             Check(!window.IsVisible && asked.Count == 0, "bakıp kapatınca soru yok");
+            AsksForWhatIsOpenedMeanwhile();
             CheckHintBeside();
             KadrajApp.OpenShot(PretendedChat(900, 500), "Sohbet 2026-12-22 21.20.00 (düzenlendi)");
             window = Open<ShotWindow>();
@@ -380,6 +382,74 @@ namespace Kadraj.App
             window.Show();
             Dialog.Robot = usual;
             Check(isAsking && wasQuitting && isLeft && window.IsVisible && window.Model.HasNews, "çıkarken sorduğu soru açıkken kayıt başlayınca Kadraj kapanmıyor, kaydedilmemiş olan da duruyor");
+        }
+
+        /// <summary>
+        /// Somebody closes the window, leaves its question alone and quits with the menu beside the clock. The question comes again,
+        /// and whoever thinks better of it can still quit later. Kadraj once stayed for good then.
+        /// </summary>
+        static void QuitsWhileAWindowAsks(ShotWindow window)
+        {
+            Func<string, string[], int> usual = Dialog.Robot;
+            Dialog.Robot = null;
+            int asked = 0;
+            Exception problem = null;
+            DispatcherUnhandledExceptionEventHandler caught = delegate(object sender, DispatcherUnhandledExceptionEventArgs e)
+            {
+                problem = e.Exception;
+                e.Handled = true;
+            };
+            window.Dispatcher.UnhandledException += caught;
+            Action quits = delegate
+            {
+                if (!WaitFor(() => Open<Dialog>() != null, 5000)) return;
+                Dialog.Robot = delegate
+                {
+                    asked++;
+                    return 2;
+                };
+                KadrajApp.Quit();
+            };
+            window.Dispatcher.BeginInvoke(DispatcherPriority.Background, quits);
+            window.Close();
+            bool hasAskedAgain = WaitFor(() => asked == 1 && !KadrajApp.IsQuitting, 5000), isLeft = Open<Dialog>() == null && window.IsVisible && window.Model.HasNews;
+            KadrajApp.Quit();
+            bool canStillQuit = WaitFor(() => asked == 2 && !KadrajApp.IsQuitting, 5000);
+            window.Dispatcher.UnhandledException -= caught;
+            Dialog.Robot = usual;
+            Check(hasAskedAgain && isLeft && canStillQuit && problem == null, "pencere kapanırken sorarken çıkınca soru yeniden geliyor, sonra yine çıkılabiliyor" + (problem == null ? "" : ": " + problem.Message));
+        }
+
+        /// <summary>
+        /// Kadraj asks on its way out about one screenshot, and somebody opens another one meanwhile and draws in it. That one is
+        /// asked for, too: it once disappeared without a word.
+        /// </summary>
+        static void AsksForWhatIsOpenedMeanwhile()
+        {
+            Func<string, string[], int> usual = Dialog.Robot;
+            Func<string, ShotWindow> drawn = delegate(string name)
+            {
+                KadrajApp.OpenShot(PretendedChat(900, 500), name);
+                ShotWindow w = Application.Current.Windows.OfType<ShotWindow>().Last();
+                Wait(100);
+                Drag(w.Stage, 100, 100, 300, 300);
+                return w;
+            };
+            ShotWindow first = drawn("Sohbet 2026-12-22 21.30.00"), second = null;
+            int asked = 0;
+            Dialog.Robot = delegate
+            {
+                // The first one may go. The second one stays, and Kadraj with it.
+                if (asked++ > 0) return 2;
+                second = drawn("Sohbet 2026-12-22 21.31.00");
+                return 1;
+            };
+            KadrajApp.Quit();
+            bool isOver = WaitFor(() => !KadrajApp.IsQuitting, 5000);
+            Check(isOver && asked == 2 && !first.IsVisible && second != null && second.IsVisible && second.Model.HasNews, "çıkarken sorulan soru açıkken açılıp çizilen görüntü de soruluyor, kaybolmuyor: " + asked + " soru");
+            Dialog.Robot = (title, buttons) => 1;
+            if (second != null) second.Close();
+            Dialog.Robot = usual;
         }
 
         /// <summary>

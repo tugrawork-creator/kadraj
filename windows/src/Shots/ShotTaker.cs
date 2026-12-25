@@ -52,28 +52,38 @@ namespace Kadraj.Shots
         /// <summary>The user does something else, for example a recording. Nothing is chosen any more.</summary>
         public void Abandon()
         {
-            if (picker != null) picker.Cancel();
+            if (picker == null) return;
+            // The windows would come back for a moment, only to go again.
+            picker.ComeBack = null;
+            picker.Cancel();
         }
 
         /// <summary>Whatever happens, the user hears of it: nobody waits for this task.</summary>
         async void Begin(bool isAtOnce)
         {
-            await Lead(isAtOnce);
+            await Lead(isAtOnce, null);
         }
 
-        /// <summary>From a menu or a button: the windows of Kadraj make room, and the user chooses.</summary>
+        /// <summary>From a menu or a button</summary>
         public async void Begin()
+        {
+            await Choose();
+        }
+
+        /// <summary>The windows of Kadraj make room, and the user chooses. It ends when the picture is saved, or there is none.</summary>
+        public async Task Choose()
         {
             if (picker != null || isTaking) return;
             isTaking = true;
             Action comeBack = KadrajApp.MakeRoom();
             // Until Windows has faded them and the menu out
             await Task.Delay(300);
-            await Lead(false);
+            await Lead(false, comeBack);
             comeBack();
         }
 
-        async Task Lead(bool isAtOnce)
+        /// <param name="comeBack">Brings back what has made room for this; null = nothing has. May be called twice.</param>
+        async Task Lead(bool isAtOnce, Action comeBack)
         {
             isTaking = true;
             // For whoever pressed too late: what was seen until now, if somebody keeps that
@@ -93,7 +103,7 @@ namespace Kadraj.Shots
                 Shot chosen = shots[0];
                 if (game == null)
                 {
-                    picker = new ShotPicker(shots, now);
+                    picker = new ShotPicker(shots, now) { ComeBack = comeBack };
                     try
                     {
                         picker.Show();
