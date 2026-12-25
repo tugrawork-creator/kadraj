@@ -22,10 +22,11 @@ jobs:
           persist-credentials: false
       - run: cmd //c 'windows\build.cmd release'
       - name: What other tests leave behind
+        shell: powershell
         run: |
-          cmd //c 'start "" /max cmd /k echo a console in the way'
-          cmd //c 'start "" explorer C:\Windows' || true
-          sleep 6
+          Start-Process cmd.exe -ArgumentList '/k echo a console in the way' -WindowStyle Maximized
+          Start-Process explorer.exe C:\Windows
+          Start-Sleep 6
       - name: Click the icon beside the clock
         timeout-minutes: 6
         run: cmd //c "windows\\tests\\tray-test.cmd ..\\check\\tray"
