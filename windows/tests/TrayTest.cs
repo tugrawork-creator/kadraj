@@ -34,6 +34,7 @@ static class TrayTest
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr window, StringBuilder text, int size);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindow(string kind, string title);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string kind, string title);
     [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window, out Place place);
     [DllImport("user32.dll")] static extern bool GetWindowDisplayAffinity(IntPtr window, out uint affinity);
     [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Spot spot);
@@ -229,10 +230,13 @@ static class TrayTest
         }
     }
 
-    /// <summary>Not the button of an open window in the taskbar, which has the same name.</summary>
+    /// <summary>Not the button of an open window in the taskbar, which has the same name: only what is beside the clock.</summary>
     static AutomationElement Icon(IntPtr place)
     {
-        return Find(place, e => (e.Current.Name ?? "").StartsWith("Kadraj") && (e.Current.AutomationId == "NotifyItemIcon" || e.Current.ClassName != "Taskbar.TaskListButtonAutomationPeer" && e.Current.BoundingRectangle.X > 700));
+        AutomationElement icon = Find(place, e => e.Current.AutomationId == "NotifyItemIcon" && (e.Current.Name ?? "").StartsWith("Kadraj"));
+        IntPtr corner = place == Bar ? FindWindowEx(place, IntPtr.Zero, "TrayNotifyWnd", null) : place;
+        if (icon != null || corner == IntPtr.Zero) return icon;
+        return Find(corner, e => (e.Current.Name ?? "").StartsWith("Kadraj") && e.Current.ClassName != "Taskbar.TaskListButtonAutomationPeer");
     }
 
     /// <summary>Where the icon is. If it lies in the box of the hidden ones, that is opened first.</summary>
@@ -273,15 +277,6 @@ static class TrayTest
             }
             Click(icon, isRight);
             bool isOpen = Until(() => Menu() != IntPtr.Zero, 3);
-            if (!isOpen && i < 3 && Kind(GetForegroundWindow()) == "Windows.UI.Core.CoreWindow")
-            {
-                // The icons have just moved, and it was the clock that got the click. A menu that closes at once leaves
-                // something else in front.
-                Console.WriteLine("  tıklama Windows'un kendi penceresine gitti");
-                Press(0x1B);
-                Thread.Sleep(1500);
-                continue;
-            }
             if (isOpen) Thread.Sleep(900);
             isOpen = isOpen && Menu() != IntPtr.Zero;
             Check(isOpen, (isRight ? "sağ" : "sol") + " tık: menü açıldı ve açık kaldı" + (isOpen ? "" : ", önde " + Tell(GetForegroundWindow())));
