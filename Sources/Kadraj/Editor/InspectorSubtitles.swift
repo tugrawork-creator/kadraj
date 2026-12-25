@@ -127,11 +127,12 @@ private enum InsSubtitleLook: CaseIterable {
         style.look = own.look
         style.length = own.length
         style.highlightsWord = own.highlightsWord
+        style.dropOwnLetters()
     }
 
     func matches(_ style: SubtitleStyle) -> Bool {
         let own = self.style
-        return style.look == own.look && style.length == own.length && style.highlightsWord == own.highlightsWord
+        return style.look == own.look && style.length == own.length && style.highlightsWord == own.highlightsWord && !style.hasOwnLetters
     }
 }
 

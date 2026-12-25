@@ -520,9 +520,44 @@ struct SubtitleStyle: Codable, Hashable {
     /// The word that is being said has a color of its own.
     var highlightsWord: Bool = true
     var highlightColor: RGBAColor = RGBAColor(hex: 0xFFD60A)
+
+    // Letters and movement, so far only drawn on Windows (SubtitleStyle in Project.cs). They are kept here, or a project
+    // would lose them as soon as it is saved on a Mac. nil: as it is drawn here.
+    var font: String?
+    var weight: Int?
+    var italic: Bool?
+    var capitals: Bool?
+    var edge: Double?
+    var edgeColor: RGBAColor?
+    var shadow: Double?
+    var shadowColor: RGBAColor?
+    var boxColor: RGBAColor?
+    var spoken: String?
+    var motion: String?
 }
 
 extension SubtitleStyle {
+    /// Whether it has letters or a movement of its own.
+    var hasOwnLetters: Bool {
+        var plain = self
+        plain.dropOwnLetters()
+        return plain != self
+    }
+
+    mutating func dropOwnLetters() {
+        font = nil
+        weight = nil
+        italic = nil
+        capitals = nil
+        edge = nil
+        edgeColor = nil
+        shadow = nil
+        shadowColor = nil
+        boxColor = nil
+        spoken = nil
+        motion = nil
+    }
+
     init(from decoder: Decoder) throws {
         self.init()
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -534,6 +569,17 @@ extension SubtitleStyle {
         textColor = c.value(.textColor, or: textColor)
         highlightsWord = c.value(.highlightsWord, or: highlightsWord)
         highlightColor = c.value(.highlightColor, or: highlightColor)
+        font = try? c.decodeIfPresent(String.self, forKey: .font)
+        weight = try? c.decodeIfPresent(Int.self, forKey: .weight)
+        italic = try? c.decodeIfPresent(Bool.self, forKey: .italic)
+        capitals = try? c.decodeIfPresent(Bool.self, forKey: .capitals)
+        edge = try? c.decodeIfPresent(Double.self, forKey: .edge)
+        edgeColor = try? c.decodeIfPresent(RGBAColor.self, forKey: .edgeColor)
+        shadow = try? c.decodeIfPresent(Double.self, forKey: .shadow)
+        shadowColor = try? c.decodeIfPresent(RGBAColor.self, forKey: .shadowColor)
+        boxColor = try? c.decodeIfPresent(RGBAColor.self, forKey: .boxColor)
+        spoken = try? c.decodeIfPresent(String.self, forKey: .spoken)
+        motion = try? c.decodeIfPresent(String.self, forKey: .motion)
     }
 }
 
