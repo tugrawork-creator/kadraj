@@ -10,7 +10,7 @@
  "og_title": "Ekran kaydı kaç GB yer tutar?",
  "og_alt": "Renkli bir gradyan üzerinde “Ekran kaydı kaç GB yer tutar?” başlığı ve Tuğra Avcı adı",
  "date": "2026-12-14",
- "changed": "2026-12-24",
+ "changed": "2026-12-28",
  "script": "size.js",
  "note": "Kadraj ücretsiz ve açık kaynaklıdır; hesap, kaydı hangi programla alırsan al aynıdır.",
  "related": [
@@ -85,7 +85,7 @@
   <li>Mac'te değer, hedeflenen ortalamadır. Retina ekran <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/Sources/Kadraj/Recording/ScreenRecorder.swift#L346-L353">iki kat çözünürlükle</a> kaydedilir: 1440 × 900 görünen bir ekran 2880 × 1800 piksel olur ve 60 karede saatte yaklaşık 11,2 GB tutar.</li>
   <li>Kamera ayrı bir dosyaya yazılır. 1080p ve 30 karede saatte <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Capture/CameraRecorder.cs#L41">Windows'ta yaklaşık 5,6 GB</a>, <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/Sources/Kadraj/Recording/CameraRecorder.swift#L514-L518">Mac'te 4,2 GB</a> ekler.</li>
 </ul>
-<p>Gerçek bir dosyadan örnek: kadraj.space ana sayfasındaki Windows videosu Kadraj'dan çıktığında (H.264, 1080p, 60 kare) 8,7 saniyede 18,8 MB, yani dakikada yaklaşık 130 MB tutuyordu; Kadraj'ın hedefi yaklaşık 125 MB'tı. Sayfada bunun kısaltılmış, 2 MB'a sıkıştırılmış hali duruyor. Dışa aktarma penceresindeki <b>Tahmini boyut</b> satırı tablodan küçük bir sayı gösterir: 1080p, 60 kare ve H.264 ile 1 saat için <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Export/Exporter.cs#L55-L64">Windows'ta yaklaşık 5,7 GB</a>, <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/Sources/Kadraj/Export/ExportSheet.swift#L627-L648">Mac'te 4,6 GB</a>.</p>
+<p>Gerçek bir dosyadan örnek: kadraj.space ana sayfasında eskiden duran Windows videosu Kadraj'dan çıktığında (H.264, 1080p, 60 kare) 8,7 saniyede 18,8 MB, yani dakikada yaklaşık 130 MB tutuyordu; Kadraj'ın hedefi yaklaşık 125 MB'tı. Dışa aktarma penceresindeki <b>Tahmini boyut</b> satırı tablodan küçük bir sayı gösterir: 1080p, 60 kare ve H.264 ile 1 saat için <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Export/Exporter.cs#L55-L64">Windows'ta yaklaşık 5,7 GB</a>, <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/Sources/Kadraj/Export/ExportSheet.swift#L627-L648">Mac'te 4,6 GB</a>.</p>
 
 <h2 id="kucult">Ekran kaydının boyutu nasıl küçültülür?</h2>
 <p>Ekran kaydını en çok küçülten adım, 4K yerine 1080p seçmektir: dosya yaklaşık %63 küçülür. Yüzdeler Kadraj'ın dışa aktarma formülünden hesaplandı, başka programlarda farklı çıkabilir.</p>

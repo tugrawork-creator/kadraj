@@ -59,7 +59,7 @@
     "https://kadraj.space/assets/og/en-blog-screen-recording-file-size.jpg"
    ],
    "datePublished": "2026-12-14T09:00:00+03:00",
-   "dateModified": "2026-12-24T09:00:00+03:00",
+   "dateModified": "2026-12-28T09:00:00+03:00",
    "author": {
     "@id": "https://kadraj.space/#tugra-avci"
    }
@@ -174,7 +174,7 @@
   <p class="answer">A 1-hour screen recording takes about 3.6 GB at 1080p and 30 frames per second (8 Mbps), and 5.4 GB at 60 (12 Mbps); 3 hours take 10.8 and 16.2 GB. For any other recording, multiply the bitrate by the length in seconds and divide by 8: that is the size in MB. With little movement, the file is usually smaller. You don’t need an extra program to check your own: record a typical minute and multiply its file size by 60.</p>
   <div class="byline">
     <img class="bubble" src="/assets/tugra-avci-96.webp" width="46" height="46" alt="">
-    <p>By <a href="/en/tugra-avci"><b>Tuğra Avcı</b></a>, the developer of Kadraj · <a rel="me" href="https://www.linkedin.com/in/tugravci/">LinkedIn</a> · <a rel="me" href="https://x.com/growthtugra">X</a><br>Kadraj is free and open source; the math is the same whichever program you record with. Last checked: <time datetime="2026-12-24">December 24, 2026</time>.</p>
+    <p>By <a href="/en/tugra-avci"><b>Tuğra Avcı</b></a>, the developer of Kadraj · <a rel="me" href="https://www.linkedin.com/in/tugravci/">LinkedIn</a> · <a rel="me" href="https://x.com/growthtugra">X</a><br>Kadraj is free and open source; the math is the same whichever program you record with. Last checked: <time datetime="2026-12-28">December 28, 2026</time>.</p>
   </div>
   <nav class="toc" aria-label="On this page">
     <b>On this page</b>
@@ -253,7 +253,7 @@
   <li>On a Mac, the value is a target average. A Retina display is recorded <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/Sources/Kadraj/Recording/ScreenRecorder.swift#L346-L353">at double resolution</a>: a screen that looks like 1440 × 900 becomes 2880 × 1800 pixels, about 11.2 GB per hour at 60 fps.</li>
   <li>The camera goes into its own file. At 1080p and 30 fps, it adds about <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Capture/CameraRecorder.cs#L41">5.6 GB per hour on Windows</a> and <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/Sources/Kadraj/Recording/CameraRecorder.swift#L514-L518">4.2 GB on a Mac</a>.</li>
 </ul>
-<p>A real file as an example: the Windows video on the kadraj.space home page took 18.8 MB for 8.7 seconds when it was exported (H.264, 1080p, 60 fps), about 130 MB per minute; Kadraj’s target was about 125 MB. The home page shows a shorter copy, compressed to 2 MB. <b>Estimated Size</b> in the export window runs lower than the table: an hour of H.264 at 1080p and 60 fps shows <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Export/Exporter.cs#L55-L64">about 5.7 GB on Windows</a> and <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/Sources/Kadraj/Export/ExportSheet.swift#L627-L648">4.6 GB on a Mac</a>.</p>
+<p>A real file as an example: the Windows video that used to be on the kadraj.space home page took 18.8 MB for 8.7 seconds when it was exported (H.264, 1080p, 60 fps), about 130 MB per minute; Kadraj’s target was about 125 MB. <b>Estimated Size</b> in the export window runs lower than the table: an hour of H.264 at 1080p and 60 fps shows <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Export/Exporter.cs#L55-L64">about 5.7 GB on Windows</a> and <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/Sources/Kadraj/Export/ExportSheet.swift#L627-L648">4.6 GB on a Mac</a>.</p>
 
 <h2 id="smaller">How can you reduce the file size of a screen recording?</h2>
 <p>Going from 4K to 1080p shrinks a screen recording the most: the file gets about 63% smaller. The percentages are calculated from Kadraj’s export formula; other programs can differ.</p>

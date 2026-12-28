@@ -15,12 +15,28 @@
     <summary>Cap, Capptivo, Kadraj, Native Screen, OpenScreen and Recordly zoom in on your clicks. Their licenses, systems and limits, checked in December 2026.</summary>
   </entry>
   <entry>
+    <title>How do you make a horizontal video vertical?</title>
+    <link href="https://kadraj.space/en/horizontal-video-to-vertical"/>
+    <id>https://kadraj.space/en/horizontal-video-to-vertical</id>
+    <published>2026-12-15T09:00:00+03:00</published>
+    <updated>2026-12-28T09:00:00+03:00</updated>
+    <summary>Two ways to turn a 16:9 video into 9:16: crop the middle, or keep everything and fill the space with a blurred copy. When to use which, on Windows and Mac.</summary>
+  </entry>
+  <entry>
     <title>How do you get a video small enough for Discord?</title>
     <link href="https://kadraj.space/en/compress-video-for-discord"/>
     <id>https://kadraj.space/en/compress-video-for-discord</id>
     <published>2026-12-28T09:00:00+03:00</published>
     <updated>2026-12-28T09:00:00+03:00</updated>
     <summary>Without Nitro, Discord takes files up to 20 MB. Compress your video to that limit in the browser, without uploading it, and see how long a clip can be.</summary>
+  </entry>
+  <entry>
+    <title>How much space does a screen recording take?</title>
+    <link href="https://kadraj.space/en/blog/screen-recording-file-size"/>
+    <id>https://kadraj.space/en/blog/screen-recording-file-size</id>
+    <published>2026-12-14T09:00:00+03:00</published>
+    <updated>2026-12-28T09:00:00+03:00</updated>
+    <summary>A 1-hour screen recording takes about 3.6 GB at 1080p and 30 fps, 5.4 GB at 60 fps. Calculator for any length, a table up to 4K, and ways to shrink the file.</summary>
   </entry>
   <entry>
     <title>How to verify a download with SHA-256 on Windows and Mac</title>
@@ -95,27 +111,11 @@
     <summary>Snipping Tool, Xbox Game Bar, Clipchamp, OBS Studio, ShareX, Bandicam and Kadraj: time limits, watermarks, camera, editing and streaming, checked December 2026.</summary>
   </entry>
   <entry>
-    <title>How much space does a screen recording take?</title>
-    <link href="https://kadraj.space/en/blog/screen-recording-file-size"/>
-    <id>https://kadraj.space/en/blog/screen-recording-file-size</id>
-    <published>2026-12-14T09:00:00+03:00</published>
-    <updated>2026-12-24T09:00:00+03:00</updated>
-    <summary>A 1-hour screen recording takes about 3.6 GB at 1080p and 30 fps, 5.4 GB at 60 fps. Calculator for any length, a table up to 4K, and ways to shrink the file.</summary>
-  </entry>
-  <entry>
     <title>How does automatic zoom in a screen recording work?</title>
     <link href="https://kadraj.space/en/blog/automatic-zoom-screen-recording"/>
     <id>https://kadraj.space/en/blog/automatic-zoom-screen-recording</id>
     <published>2026-12-14T09:00:00+03:00</published>
     <updated>2026-12-24T09:00:00+03:00</updated>
     <summary>In Kadraj, a zoom starts 0.6 seconds before the first click and ends 1.8 seconds after the last. All the rules, when the picture blurs, and zooming by hand.</summary>
-  </entry>
-  <entry>
-    <title>How do you make a horizontal video vertical?</title>
-    <link href="https://kadraj.space/en/horizontal-video-to-vertical"/>
-    <id>https://kadraj.space/en/horizontal-video-to-vertical</id>
-    <published>2026-12-15T09:00:00+03:00</published>
-    <updated>2026-12-23T09:00:00+03:00</updated>
-    <summary>Two ways to turn a 16:9 video into 9:16: crop the middle, or keep everything and fill the space with a blurred copy. When to use which, on Windows and Mac.</summary>
   </entry>
 </feed>
