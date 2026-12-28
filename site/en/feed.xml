@@ -7,20 +7,20 @@
   <updated>2026-12-28T09:00:00+03:00</updated>
   <author><name>Tuğra Avcı</name><uri>https://www.linkedin.com/in/tugravci/</uri></author>
   <entry>
+    <title>Open-source screen recorders that zoom in by themselves</title>
+    <link href="https://kadraj.space/en/open-source-screen-recorder"/>
+    <id>https://kadraj.space/en/open-source-screen-recorder</id>
+    <published>2026-12-14T09:00:00+03:00</published>
+    <updated>2026-12-28T09:00:00+03:00</updated>
+    <summary>Cap, Capptivo, Kadraj, Native Screen, OpenScreen and Recordly zoom in on your clicks. Their licenses, systems and limits, checked in December 2026.</summary>
+  </entry>
+  <entry>
     <title>How do you get a video small enough for Discord?</title>
     <link href="https://kadraj.space/en/compress-video-for-discord"/>
     <id>https://kadraj.space/en/compress-video-for-discord</id>
     <published>2026-12-28T09:00:00+03:00</published>
     <updated>2026-12-28T09:00:00+03:00</updated>
     <summary>Without Nitro, Discord takes files up to 20 MB. Compress your video to that limit in the browser, without uploading it, and see how long a clip can be.</summary>
-  </entry>
-  <entry>
-    <title>Open-source screen recorders that zoom in by themselves</title>
-    <link href="https://kadraj.space/en/open-source-screen-recorder"/>
-    <id>https://kadraj.space/en/open-source-screen-recorder</id>
-    <published>2026-12-14T09:00:00+03:00</published>
-    <updated>2026-12-25T09:00:00+03:00</updated>
-    <summary>Cap, Capptivo, Kadraj, Native Screen, OpenScreen and Recordly zoom in on your clicks. Their licenses, systems and limits, checked in December 2026.</summary>
   </entry>
   <entry>
     <title>How to verify a download with SHA-256 on Windows and Mac</title>
