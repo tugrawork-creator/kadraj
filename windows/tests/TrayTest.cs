@@ -25,6 +25,7 @@ static class TrayTest
     struct Place { public int Left, Top, Right, Bottom; }
     struct Spot { public int X, Y; }
 
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint how);
     [DllImport("user32.dll")] static extern bool EnumWindows(Each each, IntPtr data);
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
     [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr window);
@@ -33,6 +34,7 @@ static class TrayTest
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr window, StringBuilder text, int size);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindow(string kind, string title);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string kind, string title);
     [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window, out Place place);
     [DllImport("user32.dll")] static extern bool GetWindowDisplayAffinity(IntPtr window, out uint affinity);
     [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Spot spot);
@@ -228,10 +230,13 @@ static class TrayTest
         }
     }
 
-    /// <summary>Not the button of an open window in the taskbar, which has the same name.</summary>
+    /// <summary>Not the button of an open window in the taskbar, which has the same name: only what is beside the clock.</summary>
     static AutomationElement Icon(IntPtr place)
     {
-        return Find(place, e => (e.Current.Name ?? "").StartsWith("Kadraj") && (e.Current.AutomationId == "NotifyItemIcon" || e.Current.ClassName != "Taskbar.TaskListButtonAutomationPeer" && e.Current.BoundingRectangle.X > 700));
+        AutomationElement icon = Find(place, e => e.Current.AutomationId == "NotifyItemIcon" && (e.Current.Name ?? "").StartsWith("Kadraj"));
+        IntPtr corner = place == Bar ? FindWindowEx(place, IntPtr.Zero, "TrayNotifyWnd", null) : place;
+        if (icon != null || corner == IntPtr.Zero) return icon;
+        return Find(corner, e => (e.Current.Name ?? "").StartsWith("Kadraj") && e.Current.ClassName != "Taskbar.TaskListButtonAutomationPeer");
     }
 
     /// <summary>Where the icon is. If it lies in the box of the hidden ones, that is opened first.</summary>
@@ -353,6 +358,9 @@ static class TrayTest
 
     static void ToFront(IntPtr window)
     {
+        // Above whatever else lies there, or the click goes to that: the console of the machine, folders of other tests.
+        SetWindowPos(window, new IntPtr(-1), 0, 0, 0, 0, 0x13);
+        SetWindowPos(window, new IntPtr(-2), 0, 0, 0, 0, 0x13);
         Place place;
         GetWindowRect(window, out place);
         Click((Math.Max(0, place.Left) + place.Right) / 2, Math.Max(0, place.Top) + 14, false);
