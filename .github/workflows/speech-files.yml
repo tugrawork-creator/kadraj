@@ -1,0 +1,67 @@
+# Never merged. Makes the speech files that Kadraj 3.0 for Windows fetches, and puts them into the release "speech".
+# Packing uses packages from outside, so it may only read. Publishing uses none, and takes nothing but the files that
+# SpeechModel.cs knows by size and checksum. What is there is never replaced.
+name: Speech files
+on:
+  push:
+    branches: [speech-release]
+permissions: {}
+concurrency: speech-files
+defaults:
+  run:
+    shell: bash
+jobs:
+  pack:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: pip install -q numpy==2.4.6 onnx==1.22.0
+      - run: |
+          python -X utf8 scripts/speech_model.py speech-files | tee packed.txt
+          [ "$(grep -c '  the one that Kadraj expects' packed.txt)" = 2 ]
+      - uses: actions/upload-artifact@v7
+        with:
+          name: speech-files
+          path: speech-files/*.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 90
+  publish:
+    needs: pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: speech-files
+          path: files
+      - name: Only what Kadraj expects
+        run: |
+          for name in tr-1 en-1; do
+            known=$(grep -oE "Name = \"$name\", Size = [0-9]+, Hash = \"[0-9a-f]{64}\"" windows/src/Speech/SpeechModel.cs)
+            size=$(sed -E 's/.*Size = ([0-9]+).*/\1/' <<< "$known"); hash=$(sed -E 's/.*Hash = "([0-9a-f]+)".*/\1/' <<< "$known")
+            [ -n "$hash" ] && [ "$(stat -c %s "files/$name.zip")" = "$size" ]
+            echo "$hash  files/$name.zip" | sha256sum --check --strict
+          done
+          [ "$(ls files | wc -l)" = 2 ]
+      - name: Publish
+        run: |
+          before=$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name); echo "latest: $before"
+          if gh release view speech > /dev/null 2>&1; then echo "there already"; exit 1; fi
+          main=$(gh api "repos/$GH_REPO/commits/main" --jq .sha)
+          gh release create speech files/tr-1.zip files/en-1.zip docs/licenses/Apache-2.0.txt --prerelease --latest=false --target "$main" \
+            --title "Speech files for Kadraj on Windows" --notes-file .github/speech-files.md
+          [ "$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)" = "$before" ]
