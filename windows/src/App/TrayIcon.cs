@@ -160,8 +160,44 @@ namespace Kadraj.App
         void GiveBack()
         {
             if (menu != null || helper.IsDisposed || Desktop.GetForegroundWindow() != helper.Handle) return;
-            IntPtr next = formers.Find(w => Desktop.IsWindowVisible(w) && !Desktop.IsIconic(w) && !Desktop.IsCloaked(w));
+            IntPtr next = Before();
             if (next != IntPtr.Zero) Desktop.SetForegroundWindow(next);
+        }
+
+        /// <summary>
+        /// Where the user was before the icon. Windows does not always tell when a window comes to the front, for example one that was
+        /// opened behind the others and is clicked then. It lies above them all the same.
+        /// </summary>
+        IntPtr Before()
+        {
+            IntPtr known = formers.Find(IsSeen);
+            // The desktop lies below everything, and what stays on top above everything: where these are says nothing.
+            if (known != IntPtr.Zero && !IsOrdinary(known)) return known;
+            IntPtr owner = known == IntPtr.Zero ? known : Desktop.GetAncestor(known, 3), found = known;
+            Desktop.EnumWindows((w, data) =>
+            {
+                if (w == known) return false;
+                RectI place;
+                if (!IsSeen(w) || !IsOrdinary(w) || !Desktop.IsWindowEnabled(w) || OnTheWay.Contains(Desktop.ClassName(w))) return true;
+                // Programs keep windows that count as seen and show nothing. One with a title bar is meant to be used.
+                if ((Desktop.GetWindowLongPtr(w, Desktop.Style).ToInt64() & Desktop.Caption) != Desktop.Caption) return true;
+                if (!Desktop.GetWindowRect(w, out place) || place.Width <= 0 || place.Height <= 0) return true;
+                // A window that belongs to the known one is always above it.
+                if (owner != IntPtr.Zero && Desktop.GetAncestor(w, 3) == owner) return true;
+                found = w;
+                return false;
+            }, IntPtr.Zero);
+            return found;
+        }
+
+        static bool IsSeen(IntPtr window)
+        {
+            return Desktop.IsWindowVisible(window) && !Desktop.IsIconic(window) && !Desktop.IsCloaked(window);
+        }
+
+        static bool IsOrdinary(IntPtr window)
+        {
+            return (Desktop.GetWindowLongPtr(window, Desktop.ExStyle).ToInt64() & (Desktop.ToolWindow | Desktop.NoActivate | Desktop.AlwaysOnTop)) == 0;
         }
 
         /// <summary>The window of Kadraj from which the user has gone to the icon, as long as nothing else is in front; otherwise null.</summary>
@@ -169,8 +205,9 @@ namespace Kadraj.App
         {
             get
             {
-                if (formers.Count == 0 || Desktop.GetForegroundWindow() != helper.Handle || !Desktop.IsWindowVisible(formers[0])) return null;
-                HwndSource own = HwndSource.FromHwnd(formers[0]);
+                if (Desktop.GetForegroundWindow() != helper.Handle) return null;
+                IntPtr before = Before();
+                HwndSource own = before == IntPtr.Zero ? null : HwndSource.FromHwnd(before);
                 return own == null ? null : own.RootVisual as KadrajWindow;
             }
         }
