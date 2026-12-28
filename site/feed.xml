@@ -7,6 +7,22 @@
   <updated>2026-12-28T09:00:00+03:00</updated>
   <author><name>Tuğra Avcı</name><uri>https://www.linkedin.com/in/tugravci/</uri></author>
   <entry>
+    <title>Yatay video nasıl dikey yapılır?</title>
+    <link href="https://kadraj.space/yatay-videoyu-dikey-yapma"/>
+    <id>https://kadraj.space/yatay-videoyu-dikey-yapma</id>
+    <published>2026-12-15T09:00:00+03:00</published>
+    <updated>2026-12-28T09:00:00+03:00</updated>
+    <summary>Yatay videoyu 9:16 yapmanın iki yolu var: ortasını kırpmak ya da boşluğu bulanık görüntüyle doldurmak. Hangisi ne zaman, Windows ve Mac&#x27;te adım adım.</summary>
+  </entry>
+  <entry>
+    <title>Ekran kaydı nasıl alınır? Windows 11, Windows 10 ve Mac</title>
+    <link href="https://kadraj.space/ekran-kaydi-alma"/>
+    <id>https://kadraj.space/ekran-kaydi-alma</id>
+    <published>2026-12-14T09:00:00+03:00</published>
+    <updated>2026-12-28T09:00:00+03:00</updated>
+    <summary>Ekran kaydı için program kurman gerekmez: Windows 11&#x27;de Win + Shift + R, Windows 10&#x27;da Win + Alt + R, Mac&#x27;te Shift + Command + 5. Ses ayarları da burada.</summary>
+  </entry>
+  <entry>
     <title>Bir video Discord&#x27;a nasıl sığdırılır?</title>
     <link href="https://kadraj.space/discord-video-boyutu-kucultme"/>
     <id>https://kadraj.space/discord-video-boyutu-kucultme</id>
@@ -15,12 +31,12 @@
     <summary>Discord&#x27;da Nitro&#x27;suz sınır 20 MB. Videonu tarayıcıda, hiçbir yere yüklemeden bu sınıra küçült; hangi sürede hangi görüntünün sığdığını tabloda gör.</summary>
   </entry>
   <entry>
-    <title>Ekran kaydı nasıl alınır? Windows 11, Windows 10 ve Mac</title>
-    <link href="https://kadraj.space/ekran-kaydi-alma"/>
-    <id>https://kadraj.space/ekran-kaydi-alma</id>
+    <title>Ekran kaydı kaç GB yer tutar?</title>
+    <link href="https://kadraj.space/blog/ekran-kaydi-boyutu"/>
+    <id>https://kadraj.space/blog/ekran-kaydi-boyutu</id>
     <published>2026-12-14T09:00:00+03:00</published>
-    <updated>2026-12-25T09:00:00+03:00</updated>
-    <summary>Ekran kaydı için program kurman gerekmez: Windows 11&#x27;de Win + Shift + R, Windows 10&#x27;da Win + Alt + R, Mac&#x27;te Shift + Command + 5. Ses ayarları da burada.</summary>
+    <updated>2026-12-28T09:00:00+03:00</updated>
+    <summary>1 saatlik ekran kaydı 1080p ve 30 karede 3,6 GB, 60 karede 5,4 GB yer tutar. Her süre için hesaplayıcı, 4K&#x27;ya kadar tablo ve dosyayı küçültmenin yolları.</summary>
   </entry>
   <entry>
     <title>İndirdiğin dosyayı SHA-256 ile nasıl doğrularsın?</title>
@@ -79,28 +95,12 @@
     <summary>Kadraj&#x27;da otomatik zoom ilk tıklamadan 0,6 saniye önce başlar, sonuncudan 1,8 saniye sonra biter. Bütün kurallar, keskinlik hesabı ve elle zoom adımları.</summary>
   </entry>
   <entry>
-    <title>Ekran kaydı kaç GB yer tutar?</title>
-    <link href="https://kadraj.space/blog/ekran-kaydi-boyutu"/>
-    <id>https://kadraj.space/blog/ekran-kaydi-boyutu</id>
-    <published>2026-12-14T09:00:00+03:00</published>
-    <updated>2026-12-24T09:00:00+03:00</updated>
-    <summary>1 saatlik ekran kaydı 1080p ve 30 karede 3,6 GB, 60 karede 5,4 GB yer tutar. Her süre için hesaplayıcı, 4K&#x27;ya kadar tablo ve dosyayı küçültmenin yolları.</summary>
-  </entry>
-  <entry>
     <title>YouTube için ekran kaydı nasıl alınır, hangi ayarlarla yüklenir?</title>
     <link href="https://kadraj.space/youtube-ekran-kaydi"/>
     <id>https://kadraj.space/youtube-ekran-kaydi</id>
     <published>2026-12-14T09:00:00+03:00</published>
     <updated>2026-12-23T09:00:00+03:00</updated>
     <summary>YouTube için ekranını 1080p kaydet, MP4 olarak yükle: 30 karede 8, 60 karede 12 Mb/sn öneriliyor. Ses, okunaklı yazı, kamera ve Shorts için dikey video.</summary>
-  </entry>
-  <entry>
-    <title>Yatay video nasıl dikey yapılır?</title>
-    <link href="https://kadraj.space/yatay-videoyu-dikey-yapma"/>
-    <id>https://kadraj.space/yatay-videoyu-dikey-yapma</id>
-    <published>2026-12-15T09:00:00+03:00</published>
-    <updated>2026-12-23T09:00:00+03:00</updated>
-    <summary>Yatay videoyu 9:16 yapmanın iki yolu var: ortasını kırpmak ya da boşluğu bulanık görüntüyle doldurmak. Hangisi ne zaman, Windows ve Mac&#x27;te adım adım.</summary>
   </entry>
   <entry>
     <title>Windows için ücretsiz ekran kaydı programları</title>
