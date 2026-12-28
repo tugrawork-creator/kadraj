@@ -74,12 +74,15 @@ uygulaması C# ile, Windows'un kendi getirdikleri üzerine yazıldı: WPF, Direc
 
 **Metin**
 
-- Söylediklerin yazıya dökülür. **Bir cümleyi sil, videodan da çıksın**. Uzun duraklamaları, “şey” gibi sözleri ve
-  yazıya Wiro dökerse “ııı”ları Kadraj senin için bulur: istediklerini seç, hepsini birden kes
-- Dört stilde **altyazı**; istersen o an söylenen söz vurgulanır. Videonun yanında `.srt` dosyası olarak da çıkar
-- YouTube için söylediklerinden **başlık, açıklama ve bölüm** önerileri (her zaman Wiro ile)
-- Mac'te yazıya dökmeyi macOS kendisi yapabilir, ücretsiz ve internetsiz. İki sistemde de
-  [kendi hesabınla](#wiro-ile-yazıya-dökme) wiro.ai yapabilir
+- Söylediklerin yazıya dökülür. **Bir cümleyi sil, videodan da çıksın**. Uzun duraklamaları ve “şey” gibi sözleri Kadraj
+  senin için bulur: istediklerini seç, hepsini birden kes
+- **Bu iş bilgisayarında olur ve ücretsizdir**: Windows'ta Türkçe ve İngilizce, bak: [Yazıya dökme](#yazıya-dökme). Mac'te
+  bunu macOS ya da kendi hesabınla wiro.ai yapar
+- **Altyazı**: Windows'ta on iki hazır stil var, yazı tipini, renkleri ve hareketi kendin de seçersin; Mac'te dört stil var.
+  O an söylenen söz öne çıkabilir. Altyazı videonun yanında `.srt` dosyası olarak da çıkar
+- Windows'ta tek düğmeyle **hazır klip**: Kadraj kaydın en iyi anını bulur, dikey yapar ve altyazısını ekler; hesap gerekmez
+- YouTube için söylediklerinden **başlık, açıklama ve bölüm** önerileri: Windows'ta ChatGPT ya da Claude hesabınla, Mac'te
+  Wiro ile
 
 **Görünüm**
 
@@ -163,24 +166,29 @@ Mac'teki ve zip'ten kurduğun Kadraj, yeni sürüm çıkınca haber verir.
 - **macOS**: `Kadraj.app`'i Çöp Sepeti'ne taşı. Wiro'yu bağladıysan önce Kadraj'da bağlantısını kaldır; yoksa anahtar
   Anahtar Zinciri'nde kalır.
 - **Windows**: Ayarlar › Uygulamalar › Yüklü uygulamalar › Kadraj › **Kaldır**. Yalnızca Store'dakini kullanıyorsan ya da
-  Kadraj'ı kurmadan kullanıyorsan önce **Yazı** sekmesinde ve **Yapay Zekâ** sekmesinde modelin adı ›
-  **Hesapları Yönet…** altında **Bağlantıyı Kaldır**'a bas, yayın anahtarlarını sil ve **Asla Görünmesin** listeni boşalt; yoksa anahtarların ve listen Windows'un Kimlik Bilgileri
-  Yöneticisi'nde kalır.
+  Kadraj'ı kurmadan kullanıyorsan önce **Yapay Zekâ** sekmesinde modelin adı › **Hesapları Yönet…** altında **Bağlantıyı
+  Kaldır**'a bas, yayın anahtarlarını sil ve **Asla görünmesin** listeni boşalt; yoksa anahtarların ve listen Windows'un
+  Kimlik Bilgileri Yöneticisi'nde kalır. Kadraj'ı hiç kurmadıysan `%LOCALAPPDATA%\Kadraj` klasörünü de sil: ayarların orada,
+  yazıya dökmek için inen dosyalar da içindeki `speech` klasöründe.
 
 Kayıtların iki durumda da bilgisayarında kalır.
 
-### Wiro ile yazıya dökme
+### Yazıya dökme
 
-Windows'ta, Mac'te de daha az hata istersen konuşmayı [wiro.ai](https://wiro.ai) yazıya döker. Bu iş oradaki kendi
-hesabında yapılır ve ücretini Wiro'ya sen ödersin. Kadraj ücretsizdir, bundan pay almaz ve şirketle bir bağı yoktur.
+**Windows**'ta bunu Kadraj kendisi yapar, Türkçe ve İngilizce. Ücretsizdir, hesap istemez, sesin bilgisayarından çıkmaz. Bir
+dili ilk kullandığında bu deponun sürümlerinden bir dosya iner: Türkçe için 35 MB, İngilizce için 105 MB. Sonrasında internet
+gerekmez. Hata yapabilir; yanlış yazılan sözleri **Yazı** sekmesinde düzeltirsin.
+
+**Mac**'te macOS yazıya döker, o da ücretsizdir. Orada daha az hata istersen [wiro.ai](https://wiro.ai) da yapabilir. Bu iş
+oradaki kendi hesabında yapılır ve ücretini Wiro'ya sen ödersin. Kadraj bundan pay almaz ve şirketle bir bağı yoktur.
 
 1. **API Key Only (Simple)** ve **Full Access** seçenekleriyle [bir proje aç](https://wiro.ai/panel/project/new).
 2. [Bakiye ekle](https://wiro.ai/panel/wallet/deposit/credit-card). Wiro'ya şu an en az 20 $ yüklenebiliyor; bir saatlik
    konuşma yaklaşık 0,15 $ tutar.
-3. Düzenleyicide **Yazı**'yı aç, Mac'teysen orada **Wiro**'yu seç ve projenin API anahtarını yapıştır.
+3. Düzenleyicide **Yazı**'yı aç, orada **Wiro**'yu seç ve projenin API anahtarını yapıştır.
 
 Kadraj önce yaklaşık tutarı gösterir ve sen düğmeye basmadan hiçbir şey göndermez. Anahtar Mac'inin Anahtar Zinciri'nde
-ya da Windows'un parola kasasında durur.
+durur.
 
 ### Claude ile kurgu
 
@@ -205,7 +213,9 @@ klasöründe durur; Kadraj hiçbir veri toplamaz. İnternete yalnızca şunlar i
 
 - Günde en fazla bir kez GitHub'a yeni sürüm olup olmadığını sorar; Microsoft Store'daki hiç sormaz. Bunu **Güncellemeleri Otomatik Denetle** ile
   kapatabilirsin: Mac'te Kadraj menüsünde, Windows'ta kütüphanedeki ••• menüsünde.
-- Wiro hesabınla yazıya dökersen videoda kalan bölümlerin mikrofon sesi ve bunun için yazdığın özel adlar wiro.ai'ya
+- Windows'ta yazıya dökersen söylediklerin bilgisayarından çıkmaz. Kadraj her dil için, düğmeye ilk bastığında, GitHub'dan bir
+  dosya indirir.
+- Mac'te Wiro hesabınla yazıya dökersen videoda kalan bölümlerin mikrofon sesi ve bunun için yazdığın özel adlar wiro.ai'ya
   gider; görüntü asla gitmez. Metin gelince ses oradan silinir; anahtarının buna izni yoksa bir ay kalır. YouTube
   önerileri için metin gider. Yazdığın adlar ve metin, Wiro hesabındaki iş listesinde kalır.
 - Claude'u bağlarsan Kadraj bunun için de internete çıkmaz: bilgisayarındaki Claude programı gerekeni Kadraj'dan ister ve
@@ -216,7 +226,8 @@ klasöründe durur; Kadraj hiçbir veri toplamaz. İnternete yalnızca şunlar i
 - Windows'ta düzenleyicinin **Yapay Zekâ** sekmesini kullanırsan Kadraj internete kendisi çıkar ve senin hesabınla OpenAI
   ya da Anthropic ile konuşur: yazdığın istek, açık kaydın adı, tarihi, metni ve kurgusu, kendi yaptığın karakterlerin
   adları, kaydın işaretleri, tıklamaları ve kısayolları, farenin yeri, sesin nerede yükseldiği, bir de modelin istediği
-  anların resimleri gider. Video ve ses dosyaların gitmez.
+  anların resimleri gider. Video ve ses dosyaların gitmez. YouTube önerileri için yalnızca metin gider. O sekmede **Kadraj
+  Yapsın** altında duranlar bilgisayarında olur, hiçbir yere bir şey gitmez.
 - Mac yazıya dökmeyi kendisi yaparsa hiçbir şey dışarı çıkmaz. macOS bir dilin dosyalarını Apple'dan bir kez alır.
 
 ## Kaynaktan derleme
@@ -283,3 +294,12 @@ Kadraj'ın klasöründe, `LocalCache\Local\Kadraj` içindedir.
 ## Lisans
 
 [MIT](LICENSE)
+
+Kadraj'ın Windows'ta konuşmayı yazıya dökmek için indirdiği modelleri başkaları eğitti, lisansları da ayrı. İkisi de Kadraj
+için ONNX'in daha eski bir sürümüne çevrildi (`scripts/speech_model.py`), ağırlıkları aynı.
+
+- Türkçe: ufakai'nin [ufakzeka-kulak](https://huggingface.co/ufakai/ufakzeka-kulak) modeli, [Apache License 2.0](docs/licenses/Apache-2.0.txt)
+- İngilizce: NVIDIA'nın [Parakeet TDT-CTC 110M](https://huggingface.co/nvidia/parakeet-tdt_ctc-110m) modeli,
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx)'in paketlediği hâliyle
+
+Uygulamadaki yazı tipi [Manrope](https://github.com/sharanda/manrope), lisansı [SIL Open Font License](windows/res/fonts/OFL.txt).

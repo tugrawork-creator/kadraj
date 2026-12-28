@@ -75,13 +75,16 @@ Neither has third-party dependencies. The interface is in English and Turkish.
 
 **Text**
 
-- What you say is written down. **Delete a sentence, and it is cut from the video**. Long pauses and filler words, with
-  Wiro also “um” and “uh”, are found for you: choose what has to go and cut it all at once
-- **Subtitles** in four styles, with the word that is being said highlighted if you like, and as an `.srt` file beside
-  the video
-- Suggestions for **title, description and chapters** on YouTube, made from what you say (always with Wiro)
-- On the Mac, macOS can transcribe by itself, free and offline. On both systems wiro.ai can do it, with
-  [an account of your own](#transcribing-with-wiro)
+- What you say is written down. **Delete a sentence, and it is cut from the video**. Long pauses and filler words are found
+  for you: choose what has to go and cut it all at once
+- **It happens on your computer and is free**: on Windows in Turkish and English, see [Transcribing](#transcribing). On the
+  Mac, macOS does it, or wiro.ai with an account of your own
+- **Subtitles**, on Windows in twelve looks, with your choice of font, colors and movement, on the Mac in four. The word that
+  is being said can stand out. They are also saved as an `.srt` file beside the video
+- **A finished clip** with one button on Windows: Kadraj finds the best moment of a recording, turns it upright and adds
+  subtitles, without any account
+- Suggestions for **title, description and chapters** on YouTube, made from what you say: on Windows with your ChatGPT or
+  Claude account, on the Mac with Wiro
 
 **Looks**
 
@@ -166,24 +169,29 @@ The Mac version and the one from the zip tell you when a new version is out.
 - **macOS**: move `Kadraj.app` to the Trash. If you have connected Wiro, disconnect it in Kadraj first; otherwise the key
   stays in your keychain.
 - **Windows**: Settings › Apps › Installed apps › Kadraj › **Uninstall**. If you have only the one from the Store, or
-  use Kadraj without installing it, first click **Disconnect** in the **Text** tab and, in the **AI** tab, under the model’s
-  name › **Manage Accounts…**, remove your stream keys and empty your **Never Show** list in Kadraj; otherwise the keys and the list stay in Windows Credential Manager.
+  use Kadraj without installing it, first click **Disconnect** in the **AI** tab, under the model’s name › **Manage
+  Accounts…**, remove your stream keys and empty your **Never show** list in Kadraj; otherwise the keys and the list stay in
+  Windows Credential Manager. If you never installed it, also delete `%LOCALAPPDATA%\Kadraj`: the settings are there, and in
+  `speech` what was downloaded for transcribing.
 
 Your recordings stay on your computer either way.
 
-### Transcribing with Wiro
+### Transcribing
 
-On Windows, and on the Mac if you want fewer mistakes, speech is transcribed by [wiro.ai](https://wiro.ai). It happens in
-your own account there, and you pay Wiro for it. Kadraj itself is free, takes no share and has nothing to do with the
-company.
+On **Windows**, Kadraj does it by itself, in Turkish and English. It is free and needs no account, and the sound never leaves
+your computer. The first time you use a language, a file is downloaded from the releases of this repository: 35 MB for
+Turkish, 105 MB for English. After that it works offline. It makes mistakes; you can correct words in the **Text** tab.
+
+On the **Mac**, macOS transcribes, also for free. If you want fewer mistakes there, [wiro.ai](https://wiro.ai) can do it. That
+happens in your own account, and you pay Wiro for it. Kadraj takes no share and has nothing to do with the company.
 
 1. [Create a project](https://wiro.ai/panel/project/new) with **API Key Only (Simple)** and **Full Access**.
 2. [Add credit](https://wiro.ai/panel/wallet/deposit/credit-card). At the moment Wiro takes at least $20 at a time; an
    hour of speech costs about $0.15.
-3. Open **Text** in the editor, on a Mac choose **Wiro** there, and paste the project's API key.
+3. Open **Text** in the editor, choose **Wiro** there, and paste the project's API key.
 
 Kadraj shows the estimated cost first and sends nothing until you press the button. The key is kept in the keychain of
-your Mac or in the credential store of Windows.
+your Mac.
 
 ### Editing with Claude
 
@@ -209,7 +217,9 @@ for this:
 
 - At most once a day it asks GitHub whether there is a new version; the one from the Microsoft Store never does. You can switch that off with **Check for Updates
   Automatically**: in the Kadraj menu on the Mac, in the ••• menu of the library on Windows.
-- If you transcribe with your Wiro account, the microphone sound of the parts that are in the video goes to wiro.ai,
+- If you transcribe on Windows, nothing you said leaves your computer. For each language Kadraj downloads one file from GitHub,
+  the first time you press the button.
+- If you transcribe with your Wiro account on the Mac, the microphone sound of the parts that are in the video goes to wiro.ai,
   together with the names you typed in for it. The picture never does. Once the text has arrived, the sound is deleted
   there; if your key may not do that, it stays for a month. For suggestions for YouTube, the text goes there. What you
   typed and the text stay in the list of jobs of your Wiro account.
@@ -221,7 +231,8 @@ for this:
 - If you use the **AI** tab of the editor on Windows, Kadraj itself goes online and talks to OpenAI or Anthropic, with your
   account. What you write goes there, the name, date, text and edit of the open recording, the names of characters you
   made, its marks, clicks and shortcuts, where the mouse was, when it gets loud, and pictures of the moments the model
-  asks for. Your video and sound files don’t.
+  asks for. Your video and sound files don’t. For suggestions for YouTube, only the text goes there. What stands under
+  **Let Kadraj Do It** in that tab happens on your computer, and nothing goes anywhere.
 - If the Mac transcribes by itself, nothing leaves it. macOS gets the files for a language from Apple once.
 
 ## Build from source
@@ -288,3 +299,12 @@ contain names of folders. If you have Kadraj only from the Store, the file is in
 ## License
 
 [MIT](LICENSE)
+
+What Kadraj downloads on Windows to transcribe speech was trained by others and has licenses of its own. For Kadraj both were
+converted to an older version of ONNX (`scripts/speech_model.py`); the weights are unchanged.
+
+- Turkish: [ufakzeka-kulak](https://huggingface.co/ufakai/ufakzeka-kulak) by ufakai, [Apache License 2.0](docs/licenses/Apache-2.0.txt)
+- English: [Parakeet TDT-CTC 110M](https://huggingface.co/nvidia/parakeet-tdt_ctc-110m) by NVIDIA,
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), as packed by [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx)
+
+The font in the app, [Manrope](https://github.com/sharanda/manrope), has the [SIL Open Font License](windows/res/fonts/OFL.txt).

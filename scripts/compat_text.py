@@ -208,11 +208,15 @@ def main():
     results = os.path.join(output, "text.txt")
     subprocess.run([program, "--text", cases, results], check=True)
     with open(results, encoding="utf-8") as f: lines = f.read().split("\n")
-    kept, is_wiro = [], False
+    kept, is_wiro, seen = [], False, 0
     for line in lines:
-        # What a made-up answer of Wiro becomes is the last thing that is told about a sound.
+        # Only the Mac asks Wiro. What that costs and what a made-up answer becomes is the end of what is told about a sound: a
+        # text, which begins with its language. The next one is that of the case, and every system has to agree on it.
         if line.startswith("== "): is_wiro = False
-        if line.startswith("tape costs:"): is_wiro = True
+        elif line.startswith("tape costs:"): is_wiro, seen = True, 0
+        elif is_wiro and line.startswith("language:"):
+            seen += 1
+            is_wiro = seen < 2
         if not is_wiro and not line.startswith("cost:"): kept.append(line)
     with open(results, "w", encoding="utf-8", newline="\n") as f: f.write("\n".join(kept).rstrip("\n") + "\n")
 

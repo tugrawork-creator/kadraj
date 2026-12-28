@@ -3,12 +3,21 @@ Makes what Kadraj fetches to write speech down on the computer of the user (wind
 
 The models were trained and published by others, see MODELS. They are taken from fixed versions, checked, and written down in
 the words of ONNX opset 11: that is what the Windows ML of 2020 (Windows 10, version 2004) understands. The weights stay as
-they are. The same input always gives the same file, byte for byte.
+they are. With the same Python and the same packages the same file comes out every time; another zlib may pack it differently,
+and then it is not the one that Kadraj expects. It says at the end which of both it is.
 
     pip install numpy==2.4.6 onnx==1.22.0
     python scripts/speech_model.py <folder> [<name> ...]    fetches, converts and packs all of them, or those
+
+It puts nothing online. Kadraj fetches them from the release "speech" of this repository, which has no version of Kadraj in it:
+
+    gh release create speech tr-1.zip en-1.zip docs/licenses/Apache-2.0.txt --prerelease --title "Speech files for Kadraj on Windows"
+
+A pre-release, never the latest one: the links on the website and the search for updates go to that. Not a draft: nobody could
+fetch it. "gh api repos/{owner}/{repo}/releases/latest" has to name the same version before and after. What is there is never
+replaced, because every Kadraj knows the checksum of its files. Another model gets another name (tr-2).
 """
-import hashlib, os, shutil, sys, tarfile, urllib.request, zipfile
+import hashlib, os, re, shutil, sys, tarfile, urllib.request, zipfile
 import numpy as np
 import onnx
 from onnx import helper, numpy_helper
@@ -126,8 +135,12 @@ def make(name, folder):
     with zipfile.ZipFile(pack, 'w') as z:
         for own in sorted([*OWN, 'NOTICE.txt']):
             i = zipfile.ZipInfo(own, (2026, 1, 1, 0, 0, 0)); i.compress_type = zipfile.ZIP_DEFLATED
+            i.create_system = 0         # as on Windows, where those that Kadraj knows were packed
             with open(os.path.join(new, own), 'rb') as f: z.writestr(i, f.read(), compresslevel=9)
     print(name, 'Size =', os.path.getsize(pack), 'Hash =', sha(pack))
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'windows', 'src', 'Speech', 'SpeechModel.cs'), encoding='utf-8') as f:
+        known = re.search(rf'Name = "{name}", Size = (\d+), Hash = "(\w+)"', f.read())
+    print('  the one that Kadraj expects' if known and known.groups() == (str(os.path.getsize(pack)), sha(pack)) else '  NOT the one that Kadraj expects (SpeechModel.cs)')
 
 if __name__ == '__main__':
     os.makedirs(sys.argv[1], exist_ok=True)

@@ -618,8 +618,10 @@ The rules for a text are those of the Mac (see there). It is written down on thi
 
 - `SpeechModel` knows a model for every language that works, at the moment Turkish and English (transducers of NVIDIA NeMo;
   the Turkish one was trained by ufakai). They are 35 and 105 MB, so they are not in the program: the first one who needs one
-  has it fetched from the releases of this repository, where `scripts/speech_model.py` has put it. Size and SHA-256 are in the
-  program; anything else is thrown away. What breaks off goes on where it was. They lie beside the settings (`speech/`).
+  has it fetched from the release `speech` of this repository. `scripts/speech_model.py` makes them, and its head says how they
+  get there. Size and SHA-256 are in the program; anything else is thrown away. What breaks off goes on where it was. They lie
+  beside the settings (`speech/`), with a sum of what was unpacked: if Windows ML does not take them, that tells whether they are
+  damaged and have to be fetched again, or whether this computer cannot run them.
 - `Ear` runs them with Windows ML, which every Windows since version 2004 has. That of 2004 knows ONNX up to opset 11, and
   nothing newer than that is in the models: the script writes them down again in those words. The weights stay as they are.
 - It takes 700 MB of memory and all processors for a while, and Windows ML gives neither back while the program runs. So
@@ -635,9 +637,11 @@ About 6 of 100 words are wrong in clean speech, and it is some 20 times faster t
 `Transcription` belongs to the editor and runs in a `Job`; closing the window asks first, because the text would be lost.
 `SpokenList` shows the text: one row for each sentence, made only when it can be seen. Titles and chapters for YouTube are
 written by whoever the user has connected (`Accounts`); only the text goes there. Kadraj 2 had both done by wiro.ai, with a key
-of the user. That key is deleted when Kadraj starts (`Accounts.ForgetWiro`).
+of the user. That key is deleted when Kadraj starts (`Accounts.ForgetWiro`), unless an older Kadraj that came the other way
+(Store or download) is on this computer as well and may still need it.
 
-`ReadyClip` puts it together for the page "Yapay Zekâ": the best moment, upright, with subtitles in the look that was chosen.
+`ReadyClip` puts it together for the page "Yapay Zekâ": the best moment, upright, with subtitles in the look that was chosen. The
+video can be edited meanwhile, so what is covered in it is looked up at the very end.
 
 ## Setup (App/Setup.cs)
 There is no installer. `Kadraj.exe` started from anywhere but its own folder offers to copy itself to
