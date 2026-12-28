@@ -738,9 +738,10 @@ namespace Kadraj.App
             string all = string.Join(", ", new[] { listens(true, 30, true), listens(true, 30, false), listens(true, 0, true), listens(false, 0, true), listens(false, 0, false) });
             Check(all == "bağırış -, - -, - -, - tuşlar, - -", "bağırınca klip ve tuşlar da en son seçildiği gibi: " + all);
             // What 2.7 wrote knows nothing of several services.
-            Func<bool, bool, string> old = (isLive, isKept) => "{\"live\":" + (isLive ? "true" : "false") + ",\"replay\":" + (isKept ? "true" : "false") + ",\"liveService\":\"kick\"}";
-            Settings past = Settings.Read(old(true, true)), streamed = Settings.Read(old(true, false));
-            Check(!past.Live && past.Replay && past.LiveService == "kick" && streamed.Live && !Settings.Read(old(false, true)).Live, "2.7'de açık kalan yayın, son anlar saklanırken kendiliğinden başlamıyor");
+            Func<bool, bool, bool, string> old = (isLive, isGame, isKept) => "{" + string.Join(",", new[] { "live", "game", "replay" }.Zip(new[] { isLive, isGame, isKept }, (key, on) => "\"" + key + "\":" + (on ? "true" : "false"))) + ",\"liveService\":\"kick\"}";
+            Settings past = Settings.Read(old(true, true, true));
+            Check(!past.Live && past.Game && past.Replay && past.LiveService == "kick" && !Settings.Read(old(false, true, true)).Live, "2.7'de açık kalan yayın, son anlar saklanırken kendiliğinden başlamıyor");
+            Check(Settings.Read(old(true, true, false)).Live && Settings.Read(old(true, false, true)).Live, "2.7'de gerçekten yayınlanan ise açık kalıyor");
             past.Live = true;
             Check(Settings.Read(Json.Write(Json.From(past))).Live, "yeniden açılınca açık kalıyor");
             FillingWindows();
