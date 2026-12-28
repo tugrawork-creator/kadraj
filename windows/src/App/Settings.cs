@@ -158,13 +158,14 @@ namespace Kadraj.App
         /// <summary>
         /// Up to 2.7 nothing was streamed while only the last seconds of a game were kept, even if the stream was still switched on.
         /// Now both go together: whoever left it on back then would suddenly be on air. They switch it on again themselves.
+        /// A display or a window was streamed all the same, whatever had been chosen for games: there the stream stays on.
         /// </summary>
         public static Settings Read(string text)
         {
             object stored = Json.Parse(text);
             Settings s = Json.To<Settings>(stored) ?? new Settings();
             Dictionary<string, object> values = stored as Dictionary<string, object>;
-            if (s.Live && s.Replay && values != null && !values.ContainsKey(Json.Key("LiveAlso"))) s.Live = false;
+            if (s.Live && s.Game && s.Replay && values != null && !values.ContainsKey(Json.Key("LiveAlso"))) s.Live = false;
             return s;
         }
 
