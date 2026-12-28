@@ -504,27 +504,41 @@ footer li a:hover{text-decoration:underline;text-decoration-thickness:1.5px;text
   background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2317141c' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 6.5 3.5 12 9 17.5M15 6.5 20.5 12 15 17.5'/%3E%3C/svg%3E") center/26px no-repeat}
 .js .both:has(input:focus-visible)::after{outline:3px solid var(--rec);outline-offset:3px}
 
-/* what stays in memory: press the key */
-.buffer{padding:clamp(22px,3vw,38px);border-radius:var(--round);background:var(--night);color:#fff}
-.buffer .tape{position:relative;height:92px;margin:0 0 14px;border-radius:11px;overflow:hidden;background:rgba(255,255,255,.07)}
-.buffer .tape::before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,rgba(255,255,255,.2) 0 2px,transparent 2px 26px);opacity:.5;animation:tape 1.3s linear infinite}
-@keyframes tape{to{background-position:-26px 0}}
-.buffer .keep{position:absolute;inset:0 0 0 auto;width:var(--k,46%);border-radius:16px;background:linear-gradient(90deg,rgba(124,77,255,.25),#7c4dff);transition:width .6s var(--ease)}
-.buffer .keep::after{content:"";position:absolute;right:0;top:0;bottom:0;width:4px;background:var(--rec)}
-.buffer.snap .keep{animation:snap .7s var(--ease)}
-@keyframes snap{30%{background:#fff;transform:translateY(-6px)}}
-.buffer .clips{display:flex;gap:8px;min-height:52px;margin-top:18px;flex-wrap:wrap}
-.buffer .clips b{padding:13px 16px;border-radius:14px;background:rgba(255,255,255,.12);font-size:14.5px;font-weight:700;line-height:1.2;animation:pop .5s var(--ease)}
+/* the small game of game.js, played by the visitor: the last seconds stay on the tape, the button makes them a clip */
+.arcade{display:grid;grid-template-columns:minmax(0,1fr) 25%;gap:12px clamp(12px,1.4vw,18px);padding:clamp(12px,1.6vw,20px);border-radius:var(--round);background:var(--night);color:#fff}
+.pitch{position:relative;aspect-ratio:16/9;border-radius:12px;overflow:hidden;background:#12143a url(/assets/land/dusk-1280.webp) center/cover;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.pitch canvas{position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity .4s}
+.ready .pitch canvas{opacity:1}
+.on .pitch{cursor:pointer}
+.score{position:absolute;top:16px;right:18px;display:flex;align-items:center;gap:7px;margin:0;font-size:clamp(18px,2vw,26px);font-weight:800;letter-spacing:-.03em;font-variant-numeric:tabular-nums;text-shadow:0 2px 10px rgba(20,10,50,.6)}
+.score i{width:.62em;height:.62em;border-radius:50%;background:#ff4a35;box-shadow:0 0 0 2px rgba(255,255,255,.85)}
+.score i.gone{background:transparent;opacity:.5}.score b{margin-left:8px;font-weight:800}
+.arcade:not(.on) .score{opacity:0}
+.start{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;width:100%;padding:20px;border:0;border-radius:12px;background:rgba(15,12,48,.42);color:#fff;cursor:pointer}
+.start[hidden]{display:none}
+.start b{display:inline-flex;align-items:center;gap:12px;min-height:62px;padding:0 30px;border-radius:14px;background:#fff;color:var(--ink);font-size:20px;font-weight:800;letter-spacing:-.025em;transition:transform .25s var(--ease)}
+.start b::before{content:"";border:solid transparent;border-width:9px 0 9px 15px;border-left-color:var(--rec)}
+.start:hover b{transform:scale(1.04)}
+.start span{font-size:16px;font-weight:650;text-shadow:0 1px 12px rgba(15,8,40,.8);text-wrap:balance}
+.arcade .tools{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:stretch}
+.arcade .tape{position:relative;min-height:62px;border-radius:12px;overflow:hidden;background:rgba(255,255,255,.08)}
+.arcade .tape canvas{position:absolute;inset:0;width:100%;height:100%}
+.snap .tape{animation:snap .6s var(--ease)}
+@keyframes snap{30%{filter:brightness(1.9);transform:translateY(-4px)}}
+.arcade .btn{min-height:62px;padding:0 12px 0 26px;background:var(--rec);color:#1d0703;font-size:19px}
+.arcade .btn:hover{background:#ff6a55}
+.arcade .btn kbd{padding:.55em .8em;border-radius:10px;background:rgba(29,7,3,.13);color:inherit;font-size:14px;box-shadow:none}
+[data-os=phone] .arcade kbd{display:none!important}
+.arcade .ripe{animation:ripe 1s ease-in-out infinite}
+@keyframes ripe{50%{box-shadow:0 0 0 7px rgba(255,216,107,.55)}}
+.arcade output{grid-column:1/-1;min-height:1.5em;margin:0 4px 2px;font-size:17px;font-weight:650;line-height:1.5}
+.arcade .clips{grid-area:1/2/3/3;display:grid;align-content:start;gap:10px}
+.arcade .clips:empty::before{content:attr(data-empty);display:grid;place-items:center;aspect-ratio:2/1;padding:14px;border:2px dashed rgba(255,255,255,.24);border-radius:12px;text-align:center;font-size:15px;font-weight:650;line-height:1.35;color:rgba(255,255,255,.72)}
+.arcade figure{margin:0;animation:pop .5s var(--ease)}
+.arcade figure canvas{display:block;width:100%;aspect-ratio:2/1;border-radius:12px;background:#241a45}
+.arcade figcaption{margin:5px 4px 0;font-size:14.5px;font-weight:700;color:rgba(255,255,255,.85)}
 @keyframes pop{from{transform:translateY(-14px) scale(.8);opacity:0}}
-.buffer .tools{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
-.buffer .switch{margin:0;background:rgba(255,255,255,.1)}
-.buffer .switch button{min-height:38px;padding:0 16px;font-size:15px;color:rgba(255,255,255,.78)}
-.buffer .switch [aria-pressed=true]{background:#fff;color:var(--ink)}
-.buffer .btn{background:var(--rec);color:#1d0703;min-height:58px;padding:0 14px 0 26px}
-.buffer .btn kbd{padding:.55em .8em;border-radius:12px;background:rgba(29,7,3,.13);color:inherit;font-size:14px;box-shadow:none}
-.buffer p{margin:0;color:rgba(255,255,255,.75);font-size:14.5px}
-.buffer output{display:block;margin:0 0 18px;font-size:17px;font-weight:650;color:#fff}
-html:not(.js) :is(.buffer,.needs-js){display:none}
+html:not(.js) :is(.arcade,.needs-js){display:none}
 
 /* ---------- A page to read ---------- */
 .article{width:min(740px,100% - 48px);margin-inline:auto;padding:132px 0 120px;color:#3d3755;line-height:1.65}
@@ -715,7 +729,7 @@ pre code{padding:0!important;background:none;font-size:1em}
   .press kbd{min-width:25px;height:29px;padding:0 6px;font-size:11.5px;border-radius:8px;box-shadow:inset 0 -3px 0 #cdc4de}
   .ticks{gap:5px 11px;font-size:13.5px}.card .pic+b+span{font-size:12px}
   .wish .told img{width:210%;max-width:none}.show .p3 .top{width:100%}.show .p3{padding:18px}.show .p3>img{width:100%}
-  .buffer .switch{display:flex;width:100%}.buffer .switch button{flex:1;padding:0 4px;font-size:14px;white-space:nowrap}.buffer .tools>.btn{width:100%}
+  .arcade{grid-template-columns:minmax(0,1fr)}.pitch{aspect-ratio:1/1}.arcade .tools{grid-template-columns:1fr}.arcade .tape{min-height:46px}.arcade .btn{justify-content:center;padding:0 26px}.arcade .btn kbd{display:none!important}.arcade output{grid-row:3}.arcade .clips{grid-area:4/1/5/2;grid-template-columns:repeat(3,1fr);gap:8px}.arcade .clips:empty{display:none}.arcade figcaption{font-size:12.5px}
   .wrap{width:calc(100% - 36px)}.article{width:calc(100% - 36px);padding-top:104px}
   .article .wide{width:calc(100vw - 36px)}
   .both b{left:10px;bottom:10px;padding:5px 11px;font-size:12.5px}.both .theirs b{right:10px}
@@ -730,7 +744,7 @@ pre code{padding:0!important;background:none;font-size:1em}
   .art{height:176px}.views{zoom:.6}
   footer{grid-template-columns:1fr 1fr}
 }
-@media (max-width:400px){.said{font-size:18px}.buffer .switch{display:grid;grid-template-columns:1fr 1fr;border-radius:16px}}
+@media (max-width:400px){.said{font-size:18px}}
 @media (max-width:360px){.size{grid-template-columns:1fr}.views{zoom:.5}}
 html:not(.js) .show{display:block}html:not(.js) .show ul{width:auto} /* without site.js all five are open */
 html:not(.js) .show figure{position:relative;inset:auto;width:min(100%,560px);margin-top:14px;transform:none;display:grid;visibility:visible;opacity:1}

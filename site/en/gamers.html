@@ -54,7 +54,7 @@
    "publisher": {
     "@id": "https://kadraj.space/#org"
    },
-   "dateModified": "2026-12-24T09:00:00+03:00"
+   "dateModified": "2026-12-28T09:00:00+03:00"
   },
   {
    "@type": "BreadcrumbList",
@@ -120,6 +120,7 @@
  ]
 }
 </script>
+<script defer src="/assets/game.js"></script>
 </head>
 <body>
 
@@ -172,21 +173,23 @@
 <div class="sheet">
 <section class="wrap" id="clips">
   <h2>Was that good? <em>Press it now.</em></h2>
-  <p class="under">Kadraj holds on to the last seconds and forgets what came before. Not a single file reaches your disk until you press. You can try it here:</p>
-  <div class="buffer" id="buffer" data-keeps="The last {s} are yours. Nothing on the disk yet." data-clip="Clip {n} · {s}" data-saved="Clip {n} is in your library. Kadraj keeps going.">
-    <output aria-live="polite"></output>
-    <div class="tape" aria-hidden="true"><div class="keep"></div></div>
-    <div class="tools">
-      <div class="switch" role="group" aria-label="How much should it keep?">
-        <button type="button" data-s="15" data-w="14%">15 seconds</button>
-        <button type="button" data-s="30" data-w="27%">30 seconds</button>
-        <button type="button" data-s="60" data-w="52%">60 seconds</button>
-        <button type="button" data-s="120" data-w="96%">2 minutes</button>
-      </div>
-      <button class="btn snap-now" type="button">Clip it <kbd class="k-win">Ctrl Alt M</kbd><kbd class="k-mac">⌥⌘M</kbd></button>
+  <p class="under">Kadraj holds on to the last seconds and forgets what came before. Not a single file reaches your disk until you press. Try it here with a game:</p>
+  <div id="play" data-ouch="Ow!" data-go="Carry On" data-how="Press the space bar or tap the picture, and the fox jumps. Press again in the air to jump higher." data-again="Play Again" data-points="{p} points." data-best="Your best: {p}." data-keeps="The last 10 seconds go round on the tape. Press when something good happens." data-now="That was good. Press now!" data-late="Game over, but the last seconds are still yours. Press Clip It." data-clip="Clip {n} · {s} seconds" data-saved="Clip {n} is ready: the last {s} seconds." data-runs="The game never stopped.">
+  <div class="arcade">
+    <div class="pitch">
+      <canvas aria-hidden="true"></canvas>
+      <p class="score" aria-hidden="true"><i></i><i></i><i></i><b>0</b></p>
+      <button class="start" type="button"><b>Play</b><span>Press the space bar or tap the picture, and the fox jumps. Press again in the air to jump higher.</span></button>
     </div>
-    <div class="clips"></div>
+    <div class="tools">
+      <div class="tape" aria-hidden="true"><canvas></canvas></div>
+      <button class="btn snap-now" type="button">Clip It <kbd class="k-win">Ctrl Alt M</kbd><kbd class="k-mac">⌥⌘M</kbd></button>
+    </div>
+    <output aria-live="polite">Collect the stars, mind the rocks. When something good happens, press Clip It.</output>
+    <div class="clips" data-empty="Your clips land here"></div>
   </div>
+  </div>
+  <p class="fine">This game was drawn for this page and runs in your browser. The clips are gone when you close the page; nothing is saved on your computer.</p>
   <ol class="steps after">
     <li class="step"><h3>Pick a length</h3><p>In <b>New Recording</b>, choose <b>Game</b> and, below it, <b>Only the last seconds</b> (on a Mac, <b>Game recording</b> and <b>Keep only the last seconds</b>). There are four lengths, from 15 seconds to 2 minutes.</p></li>
     <li class="step"><h3>Go back to your game</h3><p>What Kadraj holds never takes more than an eighth of your memory, and never more than 1 GB. On a very large screen it may keep a little less to stay within that.</p></li>
@@ -322,7 +325,7 @@
     <details><summary><h3>Can it stream?</h3></summary><p>On Windows, yes. In <b>New Recording</b>, turn on <b>Live Stream</b>, pick Twitch, YouTube or Kick and paste your stream key; YouTube and Kick also need the server address. The stream and the recording run at the same time; if the stream drops, the recording goes on, and you edit it afterwards. It also streams with <b>Only the last seconds</b>; then only your clips are saved to disk. The rest is on <a href="/en/streamers">Kadraj for streamers</a>. On a Mac, Kadraj doesn’t stream.</p></details>
     <details><summary><h3>Does all this work on a Mac?</h3></summary><p>Clips, marks and vertical video do, on Macs with Apple silicon and macOS 26. Characters, Highlights, the copy for Discord, clips when you shout, screenshots and streaming are only on Windows. The details are on <a href="/en/mac">Kadraj for Mac</a>.</p></details>
   </div>
-  <p class="fine">Last updated: <time datetime="2026-12-24">December 24, 2026</time>.</p>
+  <p class="fine">Last updated: <time datetime="2026-12-28">December 28, 2026</time>.</p>
 </section>
 </div>
 </main>

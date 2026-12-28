@@ -48,7 +48,7 @@ Landings and products begin with `<p class="answer">`, too: it goes on the cover
 ## The look
 
 Every page stands in the same land: it begins at sunset and ends in the morning, above the footer. `land/land.py` draws it
-(Pillow, numpy) and writes `site/assets/land`, also the layers that move in the small game on the home page.
+(Pillow, numpy) and writes `site/assets/land`, also the layers that move in the small game.
 
 ```bash
 python site-src/land/land.py          # draws the land again, about 15 seconds
@@ -61,6 +61,8 @@ python scripts/og_pictures.py --all   # the social pictures, in the same land
   and when something good happens the shortcut goes down and the last five seconds become a clip, like in Kadraj. It sends
   nothing, counts nothing and makes no sound; it stands still off the screen, on its pause button and for people who asked for
   less motion. `home/window.py` cuts the pictures of the window out of the screenshots.
+  On `/oyuncular` and `/en/gamers` (`.arcade`) the visitor plays the same game and makes clips of it; it waits for a press on Play
+  and pauses as soon as it is out of sight. Its words are in the `data-` attributes of `#play`.
 - One red button at a time: while one on the page can be seen, the one in the menu is only an outline.
 - `site/index.html` and `site/en/index.html` are written by hand; the script only fills in menu, guides, maker, version and footer.
 
