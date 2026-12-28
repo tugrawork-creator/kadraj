@@ -286,12 +286,16 @@ namespace Kadraj.Editor
             }
         }
 
-        /// <summary>The language of the text that is there, whatever was chosen for another recording since. That choice stays.</summary>
+        /// <summary>
+        /// The language of the text that is there, whatever was chosen for another recording since: that choice stays, and is
+        /// offered where the text is in a language that only Kadraj 2 knew.
+        /// </summary>
         public void OfferLanguage()
         {
             if (!HasText || Model.Speech.Spoken.Transcript.Language.Length == 0) return;
+            string there = Model.Speech.Spoken.Transcript.Language;
             isOffering = true;
-            Choose(Model.Speech.Spoken.Transcript.Language);
+            Choose(SpeechModel.For(there) != null ? there : Settings.Shared.SpeechLanguage);
             isOffering = false;
         }
 
