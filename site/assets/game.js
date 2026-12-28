@@ -1,14 +1,13 @@
-/* kadraj.space: a small game. On the home page it runs by itself in the preview of Kadraj's window: when something good
-   happens in it, the shortcut goes down and the last seconds become a clip, the way Kadraj does it with real games.
-   On the page for gamers (.arcade) the visitor plays and presses the key.
+/* kadraj.space: a small game on the page for gamers. The visitor plays, and when something good happens, the shortcut makes
+   a clip of the last seconds, the way Kadraj does it with real games.
    Nothing is filmed: the last seconds are remembered as numbers, and the clip draws them again. */
 addEventListener('DOMContentLoaded', () => {
-  const hero = document.getElementById('play'), scene = hero?.querySelector('.scene,.arcade'), arcade = scene?.classList.contains('arcade');
-  const canvas = scene?.querySelector('.window canvas,.pitch canvas'), ctx = canvas?.getContext('2d');
-  if (!ctx || !scene.offsetWidth) return; // on a Mac another picture stands there
+  const hero = document.getElementById('play'), scene = hero?.querySelector('.arcade');
+  const canvas = scene?.querySelector('.pitch canvas'), ctx = canvas?.getContext('2d');
+  if (!ctx || !scene.offsetWidth) return;
   const $ = s => scene.querySelector(s), say = hero.dataset;
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches || navigator.connection?.saveData === true;
-  const FPS = 60, KEEP = (arcade ? 10 : 5) * FPS, MEMORY = KEEP + FPS, SPEED = 330 / FPS;
+  const FPS = 60, KEEP = 10 * FPS, MEMORY = KEEP + FPS, SPEED = 330 / FPS;
 
   /* ---------- pictures ---------- */
   const load = name => { const i = new Image(); i.src = `/assets/land/${name}.webp`; return i; };
@@ -42,7 +41,7 @@ addEventListener('DOMContentLoaded', () => {
   const advance = () => {
     step++;
     way += SPEED * pace * (hurt ? .35 : 1); grow(way + 2600);
-    if (!hurt && !visitor) { // it plays by itself, and not perfectly
+    if (!hurt && !visitor) { // before the visitor begins it plays by itself, and not perfectly
       const next = things.find(t => t.rock && !t.done && t.x > way);
       if (next && !air && next.x - way < 78 + 14 * Math.sin(next.x)) jump();
       else if (next && air === 1 && fall < -1 && things.some(t => t.star && !t.taken && t.y > 160 && Math.abs(t.x - way - 60) < 40)) jump();
@@ -97,13 +96,13 @@ addEventListener('DOMContentLoaded', () => {
     c.clearRect(0, 0, w, h); // behind it lies the still picture
     /* the picture is 16:9 and covers the place it has; on a high screen the land keeps to the ground */
     const unit = h / 470, wide = Math.max(w, h * 16 / 9), high = wide * 9 / 16;
-    const base = h * (clip || arcade ? .82 : .74), at = w * .29, shift = m.way; // in the window its button for a screenshot stands below the ground
+    const base = h * .82, at = w * .29, shift = m.way;
     if (sky.complete && sky.naturalWidth) c.drawImage(sky, (w - wide) / 2, (h - high) * .5, wide, high);
     for (const { image, top, pace } of hills) {
       if (!image.complete || !image.naturalWidth) continue;
       const s = high * 2 / 1.0, W = s * 16 / 9, H = W * image.naturalHeight / image.naturalWidth; // a round is two pictures wide
       let x = -((shift * pace * unit) % W);
-      const y0 = (h - high) * .5 + top * high + (clip || arcade ? 0 : -high * .035);
+      const y0 = (h - high) * .5 + top * high;
       for (; x < w; x += W) c.drawImage(image, x, y0, W + 1, H);
     }
     const place = x => at + (x - m.way) * unit, floor = x => base - ground(x) * unit; // from the world to the picture
@@ -156,51 +155,9 @@ addEventListener('DOMContentLoaded', () => {
     const moments = past.slice(-KEEP), first = moments[0].way - 1200, end = moments[moments.length - 1].way + 1200;
     return { moments, things: things.filter(t => t.x > first && t.x < end).map(t => ({ ...t })), words: [...words], at: 0 };
   };
-  if (arcade) { play(); return; }
+  play();
 
-  /* ---------- on the home page ---------- */
-  const small = $('.card canvas'), line = $('.card s'), told = $('output'), pause = $('.hold');
-  let clip = null, last = 0, rest = 0, seen = true, held = still, beat = 0, kept = 0;
-  const frame = now => {
-    beat = 0;
-    const running = !held && seen && !document.hidden;
-    let ran = 0; // steps, not pictures: a screen with 144 of them a second shows the same five seconds
-    if (running) {
-      rest = Math.min(rest + (last ? now - last : 16), 90); last = now;
-      for (; rest >= 1000 / FPS; rest -= 1000 / FPS) { advance(); ran++; if (step === moment + 42 && step - kept > 9 * FPS) keep(); }
-    } else last = 0;
-    const m = past[past.length - 1];
-    if (!running || ran) {
-      paint(canvas, m, null);
-      clip.at = (clip.at + ran) % (clip.moments.length + 40);
-      paint(small, clip.moments[Math.min(clip.at, clip.moments.length - 1)], clip);
-      line.style.transform = `scaleX(${Math.min(1, clip.at / clip.moments.length)})`;
-    }
-    if (running) beat = requestAnimationFrame(frame);
-  };
-  const go = () => { if (!beat) beat = requestAnimationFrame(frame); };
-  const hold = on => { held = on; scene.classList.toggle('held', held); pause.setAttribute('aria-label', held ? pause.dataset.play : pause.dataset.pause); go(); };
-
-  /* ---------- the clip ---------- */
-  const keep = () => { clip = take(); kept = step; scene.classList.remove('snap'); void scene.offsetWidth; scene.classList.add('snap'); };
-  const press = () => { if (held && !still) hold(false); keep(); go(); told.textContent = say.saved.replace('{s}', Math.round(clip.moments.length / FPS)); };
-  $('.press').addEventListener('click', press);
-  addEventListener('keydown', e => { if (e.code === 'KeyM' && e.altKey && (e.ctrlKey || e.metaKey) && !e.repeat && seen) { e.preventDefault(); press(); } }); // the real shortcut works here, too
-  pause.hidden = false;
-  pause.addEventListener('click', () => hold(!held));
-
-  /* ---------- begin ---------- */
-  new IntersectionObserver(es => { seen = es.at(-1).isIntersecting; go(); }, { threshold: .1 }).observe(scene);
-  document.addEventListener('visibilitychange', go);
-  new ResizeObserver(go).observe(canvas);
-  grow(3000);
-  while (!(step === moment + 30) && step < 3000) advance(); // it has been running for a while: the clip shows a good moment
-  clip = take(); kept = step;
-  for (let n = 0; n < 90; n++) advance();
-  hold(still);
-  pictures.then(() => { scene.classList.add('kept'); go(); });
-
-  /* ---------- on the page for gamers: the visitor plays ---------- */
+  /* ---------- the visitor plays ---------- */
   function play() {
     const pitch = $('.pitch'), start = $('.start'), head = start.querySelector('b'), hint = start.querySelector('span'), tape = $('.tape canvas'), score = $('.score b'), hearts = [...scene.querySelectorAll('.score i')];
     const told = $('output'), clips = $('.clips'), press = $('.snap-now'), number = new Intl.NumberFormat(document.documentElement.lang);
