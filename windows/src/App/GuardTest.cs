@@ -210,8 +210,9 @@ namespace Kadraj.App
                 RecordingSession.Spoil = null;
 
                 window.IsStill = true;
-                clip = Clip(s, store, 12);
-                Check(clip.Health == ClipHealth.Still, "görüntü altı saniyedir aynı: " + clip.Health);
+                // A clip begins at a picture that is whole. That may be a second before the six, and more where few pictures are recorded.
+                clip = Clip(s, store, s.Clock.Length / (double)Second + 10);
+                Check(clip.Health == ClipHealth.Still, "görüntü on saniyedir aynı: " + clip.Health);
                 window.IsStill = false;
                 // Saving takes a slow computer longer than the picture has stood still.
                 clip = Clip(s, store, s.Clock.Length / (double)Second + 1.5);
