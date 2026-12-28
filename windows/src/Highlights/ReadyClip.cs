@@ -4,10 +4,12 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using Kadraj.App;
+using Kadraj.Assistant;
 using Kadraj.Claude;
 using Kadraj.Editor;
 using Kadraj.Library;
 using Kadraj.Models;
+using Kadraj.Recorder;
 using Kadraj.Rendering;
 using Kadraj.Speech;
 
@@ -24,8 +26,12 @@ namespace Kadraj.Highlights
         /// <summary>A recording in which nothing stands out is a clip itself if it is not longer than this. / A shorter moment is none (seconds).</summary>
         const double Whole = 60, Least = 2;
 
-        /// <summary>Null: there is no further moment.</summary>
+        /// <summary>Null: there is no moment, or no further one.</summary>
         public Project Clip;
+        /// <summary>If there is no clip: there were moments, but each of them is a clip already.</summary>
+        public bool HasAll;
+        /// <summary>Kadraj is still looking for what is private in the recording: what it finds from now on is not covered in the clip.</summary>
+        public bool IsEarly;
         /// <summary>Why it has no subtitles, for the user; null = it has</summary>
         public string Without;
 
@@ -41,7 +47,10 @@ namespace Kadraj.Highlights
             readonly SpeechModel model;
             /// <summary>Clips that were made of it before</summary>
             readonly List<Project> earlier;
+            /// <summary>What is covered in the open video: the user goes on editing meanwhile. Any thread.</summary>
+            readonly Func<List<Mask>> covers;
 
+            /// <param name="design">Null: the subtitles look like those that are in the video</param>
             public Order(EditorModel editor, SubtitleDesign design)
             {
                 ProjectStore store = ProjectStore.Shared;
@@ -53,6 +62,7 @@ namespace Kadraj.Highlights
                 spoken = editor.Speech.Spoken;
                 this.design = design;
                 model = SpeechModel.For(LanguageOf(editor));
+                covers = () => editor.Project.Masks;
                 earlier = store.Projects.FindAll(p => HighlightClips.IsOfSameFilm(p, recording)).ConvertAll(p => Json.Copy(p));
             }
 
@@ -66,28 +76,44 @@ namespace Kadraj.Highlights
                 double length = recording.Clips.Sum(c => c.OutputDuration);
                 if (moments.Count == 0 && length >= Least && length <= Whole) moments.Add(new Highlight { Until = recording.Duration, Best = recording.Duration / 2 });
                 List<double> made = earlier.ConvertAll(p => HighlightClips.MiddleOf(p, recording, moments)).FindAll(at => at.HasValue).ConvertAll(at => at.Value);
-                Highlight best = moments.Find(h => !made.Exists(at => at >= h.From && at <= h.Until));
-                if (best == null) return new ReadyClip();
-
                 bool isUpright = Arrangement.IsWide(recording);
-                Project clip = HighlightClips.Of(recording, new[] { best }, isUpright ? ClipShape.Upright : ClipShape.Same);
+                Highlight best = null;
+                Project clip = null;
+                string name = null;
+                for (int i = 0; best == null && i < moments.Count; i++)
+                {
+                    Highlight h = moments[i];
+                    if (made.Exists(at => at >= h.From && at <= h.Until)) continue;
+                    clip = HighlightClips.Of(recording, new[] { h }, isUpright ? ClipShape.Upright : ClipShape.Same);
+                    name = HighlightClips.NameOf(recording, i + 1, isUpright);
+                    if (!earlier.Exists(p => IsSame(p, clip, name, isUpright))) best = h;
+                }
+                if (best == null) return new ReadyClip { HasAll = moments.Count > 0 };
+
                 clip.Id = id;
                 clip.CreatedAt = Timestamp.Now;
-                clip.Name = Versions.FreeName(names, HighlightClips.NameOf(recording, moments.IndexOf(best) + 1, isUpright));
+                clip.Name = Versions.FreeName(names, name);
                 ReadyClip ready = new ReadyClip { Clip = clip };
                 Transcript text = Text(clip, ready, cancel, tell);
                 clip.Subtitles.Visible = false;
                 if (ready.Without == null)
                 {
-                    design.ApplyTo(clip.Subtitles);
+                    if (design != null) design.ApplyTo(clip.Subtitles);
                     SubtitlePage.SetVisible(clip, true);
                 }
 
                 tell(Making, 0);
                 cancel.ThrowIfCancellationRequested();
+                // Whoever has covered something meanwhile does not want to find it in the clip.
+                Session.KeepCovered(clip, covers(), recording.Masks);
                 Versions.Make(root, place, folder, clip, null);
                 if (text != null) text.Save(Path.Combine(place, Project.TranscriptFileName));
                 Versions.DrawThumbnail(clip, RecordingEvents.Of(clip, place), place, best.Best);
+                if (cancel.IsCancellationRequested)
+                {
+                    RecordingFolder.RemoveFolder(place);
+                    throw new OperationCanceledException();
+                }
                 return ready;
             }
 
@@ -117,13 +143,25 @@ namespace Kadraj.Highlights
                     }
                 else if (missing.Count > 0 && known == null)
                 {
-                    ready.Without = App.Text.Get("Bu bilgisayar bu dildeki konuşmayı yazıya dökemiyor, o yüzden altyazı koymadım.");
+                    ready.Without = App.Text.Get("Bu bilgisayar bu dildeki konuşmayı yazıya dökemiyor, o yüzden altyazı koymadım. Kayıtta Türkçe ya da İngilizce konuşuluyorsa dili Yazı sekmesinde seç.");
                     return null;
                 }
                 bool isSpoken = (made ?? known).Words.Any(w => parts.Exists(p => w.Middle >= p.Start && w.Middle < p.End));
                 if (!isSpoken) ready.Without = App.Text.Get("Bu anda konuşma yok, o yüzden altyazı koymadım.");
                 return made;
             }
+        }
+
+        /// <summary>
+        /// HighlightClips.MiddleOf knows no clip that has nearly all of a short recording: it may be a copy. What is made here is
+        /// turned as well, or has the name of a moment.
+        /// </summary>
+        /// <param name="earlier">Of the same film</param>
+        /// <param name="name">What the clip would be called</param>
+        internal static bool IsSame(Project earlier, Project clip, string name, bool isUpright)
+        {
+            return Math.Abs(earlier.Clips.Min(c => c.SourceStart) - clip.Clips.Min(c => c.SourceStart)) < 1 && Math.Abs(earlier.Clips.Max(c => c.SourceEnd) - clip.Clips.Max(c => c.SourceEnd)) < 1
+                && (isUpright ? earlier.Style.Aspect == clip.Style.Aspect : earlier.Name.StartsWith(name, StringComparison.Ordinal));
         }
 
         /// <summary>That of the text, or the one that was chosen for others, or that of the user.</summary>

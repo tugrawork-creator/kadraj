@@ -1,8 +1,10 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Net;
 using System.Security.Cryptography;
+using System.Text;
 using System.Threading;
 using Kadraj.App;
 using Kadraj.Assistant;
@@ -11,16 +13,21 @@ namespace Kadraj.Speech
 {
     /// <summary>
     /// What this computer has to have to understand a language. It is fetched once, when somebody wants a recording written
-    /// down for the first time, and stays until the user deletes it. Nothing about the user goes out for it.
+    /// down for the first time, and stays until Kadraj is removed. Nothing about the user goes out for it.
     /// </summary>
     sealed class SpeechModel
     {
-        /// <summary>A place of its own among the downloads of Kadraj: a model stays the same when Kadraj gets a new version.</summary>
+        /// <summary>
+        /// A place of its own among the downloads of Kadraj: a model stays the same when Kadraj gets a new version. How it gets
+        /// there: scripts/speech_model.py.
+        /// </summary>
         const string Source = "https://github.com/tugrawork-creator/kadraj/releases/download/speech/";
         /// <summary>Tests bring a service of their own, on this computer.</summary>
         public const string Variable = "KADRAJ_SPEECH";
         /// <summary>The files of a model; nothing else is taken out of what was fetched.</summary>
         internal static readonly string[] Files = { "encoder.onnx", "decoder.onnx", "joiner.onnx", "tokens.txt" };
+        /// <summary>Who has made it, and under which licence. / The checksums of the files as they were unpacked</summary>
+        const string Notice = "NOTICE.txt", Sums = "sums.txt";
         const int Patience = 30000;
 
         static SpeechModel[] All =
@@ -77,20 +84,29 @@ namespace Kadraj.Speech
 
         public bool IsHere { get { return Array.TrueForAll(Files, f => File.Exists(Path.Combine(Folder, f))); } }
 
-        /// <summary>How much all of them take on the disk (bytes)</summary>
-        public static long Taken
+        /// <summary>Whether its files are still what was unpacked. It reads all of them.</summary>
+        public bool IsWhole
         {
             get
             {
-                long all = 0;
                 try
                 {
-                    if (Directory.Exists(Root)) foreach (string f in Directory.GetFiles(Root, "*", SearchOption.AllDirectories)) all += new FileInfo(f).Length;
+                    string sums = Path.Combine(Folder, Sums);
+                    return File.Exists(sums) && File.ReadAllText(sums) == SumsOf(Folder);
                 }
-                catch (IOException) { }
-                catch (UnauthorizedAccessException) { }
-                return all;
+                // Another program has one of them: that is no damage.
+                catch (IOException) { return true; }
+                catch (UnauthorizedAccessException) { return true; }
             }
+        }
+
+        static string SumsOf(string folder)
+        {
+            StringBuilder all = new StringBuilder();
+            using (SHA256 sha = SHA256.Create())
+                foreach (string name in Files)
+                    using (FileStream s = File.OpenRead(Path.Combine(folder, name))) all.Append(BitConverter.ToString(sha.ComputeHash(s)).Replace("-", "")).Append('\n');
+            return all.ToString();
         }
 
         /// <summary>Whoever needs one again fetches it again. Throws IOException and UnauthorizedAccessException.</summary>
@@ -134,7 +150,12 @@ namespace Kadraj.Speech
                     if (attempt > 0) throw new UserException(Text.Get("Konuşma dosyası eksik ya da bozuk indi. İnternet bağlantını kontrol edip yeniden dene."));
                 }
                 Unpack(part);
-                File.Delete(part);
+                try
+                {
+                    Setup.Patiently(delegate { File.Delete(part); });
+                }
+                catch (IOException) { }                 // what was in it is there already
+                catch (UnauthorizedAccessException) { }
             }
             catch (WebException e)
             {
@@ -182,7 +203,7 @@ namespace Kadraj.Speech
                     long end = file.Length + answer.ContentLength;
                     byte[] some = new byte[81920];
                     int count;
-                    while ((count = data.Read(some, 0, some.Length)) > 0)
+                    while ((count = Read(data, some, cancel)) > 0)
                     {
                         cancel.ThrowIfCancellationRequested();
                         // More than was promised is something else.
@@ -194,6 +215,20 @@ namespace Kadraj.Speech
                     // The connection has ended early, and .NET says nothing about it. What is there stays for the next time.
                     if (file.Length < end && file.Length < Size) throw new WebException("", WebExceptionStatus.ConnectionClosed);
                 }
+            }
+        }
+
+        /// <summary>.NET tells about a connection that has broken as if it were a file.</summary>
+        static int Read(Stream data, byte[] some, CancellationToken cancel)
+        {
+            try
+            {
+                return data.Read(some, 0, some.Length);
+            }
+            catch (IOException)
+            {
+                cancel.ThrowIfCancellationRequested();
+                throw new WebException("", WebExceptionStatus.ConnectionClosed);
             }
         }
 
@@ -231,14 +266,39 @@ namespace Kadraj.Speech
         void Unpack(string packed)
         {
             string fresh = Folder + ".new";
-            foreach (string old in new[] { fresh, Folder }) if (Directory.Exists(old)) Directory.Delete(old, true);
-            Directory.CreateDirectory(fresh);
-            using (FileStream s = File.OpenRead(packed))
-            using (ZipArchive zip = new ZipArchive(s))
-                foreach (string name in Files)
-                    using (Stream from = zip.GetEntry(name).Open())
-                    using (FileStream to = File.Create(Path.Combine(fresh, name))) from.CopyTo(to);
-            Directory.Move(fresh, Folder);
+            foreach (string old in new[] { fresh, Folder }) Remove(old);
+            try
+            {
+                Directory.CreateDirectory(fresh);
+                using (FileStream s = File.OpenRead(packed))
+                using (ZipArchive zip = new ZipArchive(s))
+                    foreach (string name in new List<string>(Files) { Notice })
+                    {
+                        ZipArchiveEntry entry = zip.GetEntry(name);
+                        if (entry == null && name == Notice) continue;      // those of the tests
+                        using (Stream from = entry.Open())
+                        using (FileStream to = File.Create(Path.Combine(fresh, name))) from.CopyTo(to);
+                    }
+                File.WriteAllText(Path.Combine(fresh, Sums), SumsOf(fresh));
+                // A virus scanner looks at new files, and as long as it does the folder cannot get another name.
+                Setup.Patiently(delegate { Directory.Move(fresh, Folder); });
+            }
+            catch (Exception)
+            {
+                // Perhaps the disk is full: then this is what is in the way.
+                try
+                {
+                    Remove(fresh);
+                }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+                throw;
+            }
+        }
+
+        static void Remove(string folder)
+        {
+            Setup.Patiently(delegate { if (Directory.Exists(folder)) Directory.Delete(folder, true); });
         }
     }
 }

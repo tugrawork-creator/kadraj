@@ -78,7 +78,7 @@ namespace Kadraj.Rendering
                 // A file that is broken, or was taken away just now: then there is one font less.
                 catch (Exception e)
                 {
-                    if (!(e is System.IO.IOException) && !(e is UnauthorizedAccessException) && !(e is ArgumentException) && !(e is NotSupportedException) && !(e is System.Runtime.InteropServices.COMException)) throw;
+                    if (!(e is System.IO.IOException) && !(e is FormatException) && !(e is UnauthorizedAccessException) && !(e is ArgumentException) && !(e is NotSupportedException) && !(e is System.Runtime.InteropServices.COMException)) throw;
                 }
             }
             names.Sort(StringComparer.CurrentCultureIgnoreCase);
@@ -98,7 +98,8 @@ namespace Kadraj.Rendering
             bool isBox = style.Look == SubtitleLook.Box, isCapital = style.Capitals ?? false;
             int weight = style.Weight.HasValue ? (int)Maths.Clamp(style.Weight.Value, 100, 900) : isBox ? 600 : 700;
             bool isItalic = style.Italic ?? false;
-            string key = string.Join("|", style.Font, weight, isItalic, isCapital);
+            // Not without the "": .NET Framework joins nothing at all if the first one is null.
+            string key = string.Join("|", style.Font ?? "", weight, isItalic, isCapital);
             lock (known)
             {
                 SubtitleFont font;

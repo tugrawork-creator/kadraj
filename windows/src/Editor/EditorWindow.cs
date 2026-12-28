@@ -432,6 +432,8 @@ namespace Kadraj.Editor
             if (Model.Speech.IsRunning && !Model.IsDeleted && Dialog.Ask(this, Text.Get("Konuşma yazıya dökülüyor"),
                 Text.Get("Pencereyi kapatırsan durur ve metin gelmez."),
                 new[] { Text.Get("Durdur ve Kapat"), Text.Get("Vazgeç") }, 1, 0) != 0) return false;
+            if (Inspector.Assistant.IsClipping && !Model.IsDeleted && Dialog.Ask(this, Text.Get("Klip hazırlanıyor"), Text.Get("Pencereyi kapatırsan durur ve klip gelmez."),
+                new[] { Text.Get("Durdur ve Kapat"), Text.Get("Vazgeç") }, 1, 0) != 0) return false;
             // Also if it has finished behind one of the other questions: it is paid, and the user has not seen it yet.
             if (Inspector.Assistant.IsUnfinished && !Model.IsDeleted)
             {

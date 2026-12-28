@@ -341,7 +341,9 @@
 "Ses dinlenir" = "Listen to the sound";
 "Bu Windows'ta konuşma tanıma parçası yok, o yüzden bu bilgisayar konuşmayı yazıya dökemiyor." = "This Windows lacks the part that speech recognition needs, so this computer cannot transcribe.";
 "Kadraj şimdilik yalnızca Türkçe ve İngilizce yazıya döküyor, bu metnin dili başka. Baştan döktürürsen şimdiki yazı gider." = "For now Kadraj transcribes Turkish and English only, and this text is in another language. If you transcribe again, the text you have now is replaced.";
-"Konuşma tanıma başlayamadı. Yeniden denersen konuşma dosyası baştan iner. Yine olmazsa bu bilgisayarın Windows'u onu çalıştıramıyor demektir." = "Speech recognition could not start. If you try again, the speech file is downloaded afresh. If that does not help, the Windows on this computer cannot run it.";
+"Konuşma tanıma başlayamadı." = "Speech recognition could not start.";
+"Konuşma tanıma başlayamadı. Bellek azsa önce büyük programları kapat, sonra yeniden dene. Yine olmazsa bu bilgisayarın Windows'u onu çalıştıramıyor demektir." = "Speech recognition could not start. If memory is low, close large programs first, then try again. If that does not help, the Windows on this computer cannot run it.";
+"Konuşma dosyası bozulmuş. Yeniden denersen baştan iner." = "The speech file is damaged. If you try again, it is downloaded afresh.";
 "Konuşma tanıma yarıda kaldı. Yeniden dene; bellek azsa önce büyük programları kapat." = "Speech recognition stopped halfway. Try again; if memory is short, close large programs first.";
 "Konuşma dosyası eksik ya da bozuk indi. İnternet bağlantını kontrol edip yeniden dene." = "The speech file arrived incomplete or damaged. Check your internet connection and try again.";
 "Konuşma dosyası kaydedilemedi." = "The speech file could not be saved.";
@@ -1051,6 +1053,13 @@
 "Ne istediğini yazarsın, ChatGPT ya da Claude kurgular: “Kazandığım yere yakınlaş”, “bir dakikaya indir” gibi. Kendi hesabını bağlaman gerekir." = "You say what you want, and ChatGPT or Claude edits: “zoom in where I win”, “make it one minute”. You need to connect your own account.";
 "Hesap Bağla" = "Connect an Account";
 "Ne istediğini aşağıya yaz ya da birini seç. Kaydına bakar, kurguyu senin yerine yapar. Beğenmezsen tek tıkla geri alırsın." = "Say below what you want, or pick one of these. It looks at your recording and edits it for you. If you don't like it, one click takes it back.";
+"Klip yapılacak bir an bulamadım. Kendin seçmek istersen “En İyi Anları Bul”a bas." = "I found no moment for a clip. To choose one yourself, press “Find Highlights”.";
+"Klip arama bitmeden hazır olursa, sonradan bulunan yerler klipte açık kalır." = "If the clip is ready before the search is over, places found after that stay visible in the clip.";
+"Yine de Klip Yap" = "Make the Clip Anyway";
+"Özel bilgiler hâlâ aranıyor: şimdiden sonra bulunan yerler bu klipte açık kalır." = "Still looking for private information: places found from now on stay visible in this clip.";
+"Klip hazırlanıyor" = "A Clip Is Being Made";
+"Pencereyi kapatırsan durur ve klip gelmez." = "If you close the window, it stops and there is no clip.";
+"Altyazıdan vazgeçildi. Yazıya dökme sürüyor, metni bitince Yazı sekmesinde bulursun." = "No subtitles, then. Transcription goes on, and you will find the text in the Text tab.";
 "Klip yapılacak başka bir an bulamadım. Kendin seçmek istersen “En İyi Anları Bul”a bas." = "I found no other moment for a clip. To choose one yourself, press “Find Highlights”.";
 "Altyazılı klibin hazır: %@. Kütüphanende ayrı bir kayıt olarak duruyor." = "Your clip with subtitles is ready: %@. It is a recording of its own in your library.";
 "Klibin hazır: %@. Kütüphanende ayrı bir kayıt olarak duruyor." = "Your clip is ready: %@. It is a recording of its own in your library.";
@@ -1063,7 +1072,7 @@
 "Klip hazırlanıyor…" = "Preparing the clip…";
 "Bu kayıtta mikrofon sesi yok, o yüzden altyazı koymadım." = "This recording has no microphone sound, so I added no subtitles.";
 "Altyazı koyamadım." = "I could not add subtitles.";
-"Bu bilgisayar bu dildeki konuşmayı yazıya dökemiyor, o yüzden altyazı koymadım." = "This computer cannot transcribe this language, so I added no subtitles.";
+"Bu bilgisayar bu dildeki konuşmayı yazıya dökemiyor, o yüzden altyazı koymadım. Kayıtta Türkçe ya da İngilizce konuşuluyorsa dili Yazı sekmesinde seç." = "This computer cannot transcribe this language, so I added no subtitles. If Turkish or English is spoken in the recording, choose the language in the Text tab.";
 "Bu anda konuşma yok, o yüzden altyazı koymadım." = "Nobody speaks in this moment, so I added no subtitles.";
 "Yapay Zekâ" = "AI";
 "Yapay Zekâ ile Düzenle" = "Edit with AI";

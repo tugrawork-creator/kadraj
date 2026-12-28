@@ -92,7 +92,9 @@ namespace Kadraj.App
                 }, null, -1, false);
                 tray = new TrayIcon();
                 UpdateChecker.Shared.Start();
-                Kadraj.Assistant.Accounts.ForgetWiro();
+                // An older Kadraj that came the other way may be on this computer, too, and still need that key.
+                if (StorePackage.IsOurs ? !File.Exists(Setup.InstalledFile) : Setup.IsInstalled && !Setup.IsInStoreToo) Kadraj.Assistant.Accounts.ForgetWiro();
+                ThreadPool.QueueUserWorkItem(delegate { Kadraj.Speech.Recognizer.CleanUp(); });
                 OpenLibrary();
                 code = app.Run();
                 knocking.Unregister(null);

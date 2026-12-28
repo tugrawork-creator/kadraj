@@ -46,6 +46,7 @@ namespace Kadraj.App
         readonly List<Asked> asked = new List<Asked>();
         readonly ManualResetEvent over = new ManualResetEvent(false);
         readonly byte[] packed;
+        volatile TcpClient open;
 
         public Mood Mode;
         /// <summary>What is said in the recording, and when</summary>
@@ -75,6 +76,14 @@ namespace Kadraj.App
         {
             over.Set();
             listener.Stop();
+        }
+
+        /// <summary>The connection that is open breaks off, as if the network had gone.</summary>
+        public void Hang()
+        {
+            TcpClient c = open;
+            c.LingerState = new LingerOption(true, 0);
+            c.Client.Close();
         }
 
         public List<Asked> All { get { lock (asked) return new List<Asked>(asked); } }
@@ -109,6 +118,7 @@ namespace Kadraj.App
             }
             catch (ObjectDisposedException) { return; }
             catch (SocketException) { return; }
+            open = client;
             using (client)
                 try
                 {

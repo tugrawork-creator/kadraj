@@ -52,11 +52,12 @@ namespace Kadraj.Speech
             {
                 float[] power = sound.Listen(cancel, delegate(double done) { progress(Preparing, done); });
                 times = new WordTimes(power, order.Duration);
-                if (times.IsSilent && !order.IsRest) throw new UserException(Text.Get("Bu kayıtta hiç ses duyulmuyor."));
-                Tape all = new Tape(times.IsSilent ? new List<Passage>() : times.Spoken(order.Parts), sound.Steps);
+                bool isSilent = IsSilent(times, power);
+                if (isSilent && !order.IsRest) throw new UserException(Text.Get("Bu kayıtta hiç ses duyulmuyor."));
+                Tape all = new Tape(isSilent ? new List<Passage>() : times.Spoken(order.Parts), sound.Steps);
                 if (all.Length > 0)
                 {
-                    float[] gains = SpeechSound.Even(power, times.Speech, Loudness, MostGain);
+                    float[] gains = SpeechSound.Even(power, times.IsSilent ? Loudest(power) : times.Speech, Loudness, MostGain);
                     double done = 0;
                     progress(Recognizing, 0);
                     using (Listener listener = Instead == null ? new Listener(order.Model.Folder, cancel) : null)
@@ -78,6 +79,29 @@ namespace Kadraj.Speech
             return result;
         }
 
+        /// <summary>
+        /// What WordTimes takes for speech is what is louder than nearly everything else. If hardly anything is said in a long
+        /// recording that is the hiss of the microphone, so what was said counts, too.
+        /// </summary>
+        internal static bool IsSilent(WordTimes times, float[] power)
+        {
+            return times.IsSilent && Loudest(power) < -75;
+        }
+
+        /// <summary>The loudest fifth of a second (dB)</summary>
+        static double Loudest(float[] power)
+        {
+            const int window = 20;
+            double sum = 0, most = 0;
+            for (int i = 0; i < power.Length; i++)
+            {
+                sum += power[i];
+                if (i >= window) sum -= power[i - window];
+                most = Math.Max(most, sum);
+            }
+            return 10 * Math.Log10(most / window + 1e-10);
+        }
+
         static List<EarWord> Hear(Listener listener, Tape tape, float[] samples, SpeechModel model, bool isFirst, CancellationToken cancel)
         {
             try
@@ -87,11 +111,27 @@ namespace Kadraj.Speech
             catch (IOException)
             {
                 cancel.ThrowIfCancellationRequested();
+                if (!isFirst) throw new UserException(Text.Get("Konuşma tanıma yarıda kaldı. Yeniden dene; bellek azsa önce büyük programları kapat."));
                 // It did not even begin: perhaps its files are damaged.
-                if (isFirst) model.Forget();
-                throw new UserException(Text.Get(isFirst ? "Konuşma tanıma başlayamadı. Yeniden denersen konuşma dosyası baştan iner. Yine olmazsa bu bilgisayarın Windows'u onu çalıştıramıyor demektir."
-                    : "Konuşma tanıma yarıda kaldı. Yeniden dene; bellek azsa önce büyük programları kapat."));
+                if (model.IsWhole) throw new UserException(Text.Get("Konuşma tanıma başlayamadı. Bellek azsa önce büyük programları kapat, sonra yeniden dene. Yine olmazsa bu bilgisayarın Windows'u onu çalıştıramıyor demektir."));
+                model.Forget();
+                throw new UserException(Text.Get("Konuşma dosyası bozulmuş. Yeniden denersen baştan iner."));
             }
+        }
+
+        /// <summary>
+        /// Kadraj 2 wrote the sound of the microphone into the temporary folder before it was sent. If it was interrupted then,
+        /// that is still there. Another one may be at work with it just now, so what is new stays.
+        /// </summary>
+        public static void CleanUp()
+        {
+            try
+            {
+                foreach (string f in Directory.GetFiles(Path.GetTempPath(), "Kadraj-" + new string('?', 32) + ".m4a"))
+                    if (File.GetLastWriteTimeUtc(f) < DateTime.UtcNow.AddDays(-1)) File.Delete(f);
+            }
+            catch (IOException) { }                     // Windows clears that folder from time to time
+            catch (UnauthorizedAccessException) { }
         }
 
         /// <summary>A full stop, unless a small letter follows ("3. sırada"), or a long silence.</summary>

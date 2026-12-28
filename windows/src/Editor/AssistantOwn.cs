@@ -26,8 +26,28 @@ namespace Kadraj.Editor
         Job<ReadyClip> clipping;
         /// <summary>What has come of the last one; its clip is null if there was no moment left</summary>
         ReadyClip ready;
-        /// <summary>The recording is written down so that it gets subtitles.</summary>
-        bool isSubtitling;
+        /// <summary>The recording is written down so that it gets subtitles. / That was begun here, and not on the page of the text.</summary>
+        bool isSubtitling, isOwnSpeech;
+        /// <summary>What is said about the last thing (ownWords) is that nothing has come of it.</summary>
+        bool hasFailed;
+        /// <summary>A clip is being written into the library. It is counted in HighlightClips.Making, so Kadraj does not quit now.</summary>
+        bool isWriting;
+
+        /// <summary>A clip is being made. Whoever closes the window now does not get it.</summary>
+        public bool IsClipping { get { return clipping != null; } }
+
+        void SetWriting(bool isNow)
+        {
+            if (isNow == isWriting) return;
+            isWriting = isNow;
+            HighlightClips.Making += isNow ? 1 : -1;
+        }
+
+        void Fail(string words)
+        {
+            ownWords = words;
+            hasFailed = words != null;
+        }
 
         static SubtitleDesign ChosenLook
         {
@@ -116,34 +136,46 @@ namespace Kadraj.Editor
         void MakeReadyClip()
         {
             if (IsAtWork || Model.IsDeleted) return;
+            if (Model.Privacy.IsSearching && Dialog.Ask(Window.GetWindow(this), Text.Get("Özel bilgiler hâlâ aranıyor"), Text.Get("Klip arama bitmeden hazır olursa, sonradan bulunan yerler klipte açık kalır."),
+                new[] { Text.Get("Aramayı Bekle"), Text.Get("Yine de Klip Yap") }, 0) == 0) return;
+            // The question took a while.
+            if (IsAtWork || isStopped || Model.IsDeleted) return;
             Forget();
-            ReadyClip.Order order = new ReadyClip.Order(Model, ChosenLook);
-            HighlightClips.Making++;
+            // The one that is marked as chosen above
+            ReadyClip.Order order = new ReadyClip.Order(Model, Project.Subtitles.Visible ? null : ChosenLook);
             clipping = new Job<ReadyClip>("Ready clip", (cancel, tell) => order.Make(cancel, tell), delegate(ReadyClip made, Exception e)
             {
-                HighlightClips.Making--;
+                SetWriting(false);
                 clipping = null;
                 ProjectStore.Shared.Reload();
-                if (e == null) ready = made;
+                if (e == null)
+                {
+                    made.IsEarly = made.Clip != null && Model.Privacy.IsSearching;
+                    ready = made;
+                }
                 else
                 {
                     if (!(e is UserException)) CrashLog.Write(e);
-                    ownWords = UserException.Describe(e, Text.Get("Klip yapılamadı"));
+                    Fail(UserException.Describe(e, Text.Get("Klip yapılamadı")));
                 }
                 Expire();
                 ScrollToTop();
                 Ui.Announce(this, e != null ? ownWords : Told(made));
             });
-            clipping.Changed += Expire;
+            clipping.Changed += delegate
+            {
+                SetWriting(clipping != null && clipping.Stage == ReadyClip.Making);
+                Expire();
+            };
             Expire();
             ScrollToTop();
         }
 
         /// <param name="isClosing">It returns only when the files of the recording are closed.</param>
-        void StopClipping(bool isClosing)
+        public void StopClipping(bool isClosing)
         {
             if (clipping == null) return;
-            HighlightClips.Making--;
+            SetWriting(false);
             clipping.Cancel();
             if (isClosing) clipping.Wait(10000);
             clipping = null;
@@ -152,11 +184,13 @@ namespace Kadraj.Editor
 
         static string Told(ReadyClip made)
         {
-            if (made.Clip == null) return Text.Get("Klip yapılacak başka bir an bulamadım. Kendin seçmek istersen “En İyi Anları Bul”a bas.");
+            if (made.Clip == null) return Text.Get(made.HasAll ? "Klip yapılacak başka bir an bulamadım. Kendin seçmek istersen “En İyi Anları Bul”a bas."
+                : "Klip yapılacak bir an bulamadım. Kendin seçmek istersen “En İyi Anları Bul”a bas.");
             double length = 0;
             foreach (Clip c in made.Clip.Clips) length += c.OutputDuration;
-            return made.Without == null ? Text.Format("Altyazılı klibin hazır: %@. Kütüphanende ayrı bir kayıt olarak duruyor.", Format.Length(length))
-                : Text.Format("Klibin hazır: %@. Kütüphanende ayrı bir kayıt olarak duruyor.", Format.Length(length)) + " " + made.Without;
+            return (made.Without == null ? Text.Format("Altyazılı klibin hazır: %@. Kütüphanende ayrı bir kayıt olarak duruyor.", Format.Length(length))
+                : Text.Format("Klibin hazır: %@. Kütüphanende ayrı bir kayıt olarak duruyor.", Format.Length(length)) + " " + made.Without)
+                + (made.IsEarly ? " " + Text.Get("Özel bilgiler hâlâ aranıyor: şimdiden sonra bulunan yerler bu klipte açık kalır.") : "");
         }
 
         UIElement ReadyCard()
@@ -175,7 +209,7 @@ namespace Kadraj.Editor
                 Ui.Show(name, ready.Clip != null);
                 Ui.Show(open, ready.Clip != null);
             });
-            return Section(Text.Get("Kadraj yaptı"), name, words, open);
+            return Section(() => ready != null && ready.Clip == null ? Text.Get("Olmadı") : Text.Get("Kadraj yaptı"), name, words, open);
         }
 
         void OpenReady()
@@ -188,7 +222,7 @@ namespace Kadraj.Editor
                 return;
             }
             ready = null;
-            ownWords = Text.Get("Bu klip kütüphanende artık yok. İstersen yeniden yapabilirsin.");
+            Fail(Text.Get("Bu klip kütüphanende artık yok. İstersen yeniden yapabilirsin."));
             Expire();
         }
 
@@ -198,6 +232,8 @@ namespace Kadraj.Editor
         {
             if (IsAtWork) return;
             Forget();
+            // If another program had the text, perhaps it is done with it by now.
+            Model.Speech.Reload();
             if (Model.Speech.Spoken != null)
             {
                 ShowSubtitles();
@@ -205,30 +241,32 @@ namespace Kadraj.Editor
             }
             if (!Project.HasMicAudio)
             {
-                ownWords = Text.Get("Bu kayıtta mikrofon sesi yok, altyazıya dökülecek konuşma da yok.");
+                Fail(Text.Get("Bu kayıtta mikrofon sesi yok, altyazıya dökülecek konuşma da yok."));
                 Expire();
                 return;
             }
             string language = ReadyClip.LanguageOf(Model);
-            if (SpeechModel.For(language) == null)
+            if (Model.Speech.IsBusy || SpeechModel.For(language) == null)
             {
                 // There somebody may choose another language, or finds out what is missing.
                 show(InspectorTab.Text);
                 return;
             }
             isSubtitling = true;
-            if (!Model.Speech.IsRunning) Model.Speech.Start(language, Passage.Of(Project.Clips));
+            isOwnSpeech = !Model.Speech.IsRunning;
+            if (isOwnSpeech) Model.Speech.Start(language, Passage.Of(Project.Clips));
             OnSpeech();
         }
 
         void OnSpeech()
         {
-            if (isSubtitling && !Model.Speech.IsRunning)
+            // While the window asks whether it may close nothing changes: see Hold.
+            if (isSubtitling && !isHeld && !Model.Speech.IsRunning)
             {
                 isSubtitling = false;
                 if (Model.Speech.Spoken != null) ShowSubtitles();
                 // Nothing is wrong if somebody has given it up.
-                else ownWords = Model.Speech.Problem;
+                else Fail(Model.Speech.Problem);
                 if (ownWords != null) Ui.Announce(this, ownWords);
             }
             Expire();
@@ -273,7 +311,8 @@ namespace Kadraj.Editor
                     if (isSubtitling)
                     {
                         isSubtitling = false;
-                        Model.Speech.Cancel();
+                        if (isOwnSpeech) Model.Speech.Cancel();
+                        else ownWords = Text.Get("Altyazıdan vazgeçildi. Yazıya dökme sürüyor, metni bitince Yazı sekmesinde bulursun.");
                     }
                     StopClipping(false);
                     Expire();

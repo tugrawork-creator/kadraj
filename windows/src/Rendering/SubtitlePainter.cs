@@ -108,8 +108,8 @@ namespace Kadraj.Rendering
             capital = Maths.Sane(font.Face.CapsHeight, 0.4, 1, 0.7);
             size *= font.Scale;
             double widest = 0, beside = IsBox ? 0.42 : Math.Max(0.2, EdgeWidth / 2 + ShadowWay + 0.1), above = IsBox ? 0.2 : 0.12;
-            // Other letters than those of Windows may reach further down, and thick edges with them.
-            if (style.Font != null) above = Math.Max(above, 0.12 + 0.5 * EdgeWidth + ShadowWay);
+            // Other letters than those of Windows may reach further down, and thick edges and shadows do.
+            if (style.Font != null || style.Edge.HasValue || style.Shadow.HasValue) above = Math.Max(above, 0.12 + 0.5 * EdgeWidth + ShadowWay);
             if (Spoken == SpokenLook.Box)
             {
                 beside = Math.Max(beside, PlateBeside + 0.05);
@@ -167,8 +167,9 @@ namespace Kadraj.Rendering
         // ------------------------------------------------------------------ What is set
 
         bool IsBox { get { return style.Look == SubtitleLook.Box; } }
-        double EdgeWidth { get { return IsBox && !style.Edge.HasValue ? 0 : Maths.Sane(style.Edge ?? 0.15, 0, 0.4, 0.15); } }
-        double ShadowWay { get { return Maths.Sane(style.Shadow ?? 0, 0, 0.2, 0); } }
+        /// <summary>Letters on a plate have neither. What was chosen for them without one stays in the project.</summary>
+        double EdgeWidth { get { return IsBox ? 0 : Maths.Sane(style.Edge ?? 0.15, 0, 0.4, 0.15); } }
+        double ShadowWay { get { return IsBox ? 0 : Maths.Sane(style.Shadow ?? 0, 0, 0.2, 0); } }
         SpokenLook Spoken { get { return style.Spoken ?? SpokenLook.Colour; } }
 
         public static Color ColorOf(Rgba c)
@@ -246,6 +247,8 @@ namespace Kadraj.Rendering
         public void DrawWords(DrawingContext d, Predicate<int> shown, Predicate<int> lit, bool isOnPlate)
         {
             Rgba plain = style.TextColor;
+            // White on a light plate cannot be read. It stays white in the project: the Mac and Kadraj 2 have no other plate than a dark one.
+            if (IsBox && style.BoxColor.HasValue && style.BoxColor.Value.A > 0.5 && IsLight(style.BoxColor.Value) && IsLight(plain)) plain = Rgba.Hex(0x111116);
             if (isOnPlate && IsLight(style.HighlightColor) == IsLight(plain)) plain = IsLight(style.HighlightColor) ? Rgba.Hex(0x111116) : Rgba.White;
             Brush text = new SolidColorBrush(ColorOf(plain)), other = new SolidColorBrush(ColorOf(style.HighlightColor));
             if (shown != null)
@@ -285,9 +288,9 @@ namespace Kadraj.Rendering
         public void DrawMoment(DrawingContext d, int spoken, double said, SubtitleMovement m)
         {
             bool isLit = style.HighlightsWord, isFilled = Spoken == SpokenLook.Fill && isLit, hasPlate = Spoken == SpokenLook.Box && isLit, isTyped = Spoken == SpokenLook.Typed;
-            bool isApart = Spoken != SpokenLook.Alone && (hasPlate || m.WordGrown != 1 || m.WordUp != 0);
+            bool isAlone = Spoken == SpokenLook.Alone, isApart = !isAlone && (hasPlate || isFilled || m.WordGrown != 1 || m.WordUp != 0);
             d.PushOpacity(m.Opacity);
-            d.PushTransform(new TranslateTransform(m.Aside, 0));
+            d.PushTransform(new TranslateTransform(m.Aside, isAlone ? -m.WordUp : 0));
             d.PushTransform(new ScaleTransform(m.Grown, m.Grown, Width / 2, Height / 2));
             DrawGround(d);
             if (hasPlate)
@@ -298,19 +301,19 @@ namespace Kadraj.Rendering
             if (isFilled) lit = i => i < spoken;
             else if (isLit) lit = i => i == spoken;
             DrawWords(d, i => (!isTyped || i <= spoken) && (!isApart || i != spoken), lit, false);
-            if (isFilled)
-            {
-                Rect cell = Cell(spoken);
-                d.PushClip(new RectangleGeometry(new Rect(cell.X, cell.Y, cell.Width * Maths.Clamp(said, 0, 1), cell.Height)));
-                DrawWords(d, i => i == spoken, i => true, false);
-                d.Pop();
-            }
             if (isApart)
             {
                 Point middle = Middle(spoken);
                 d.PushTransform(new TranslateTransform(0, -m.WordUp));
                 d.PushTransform(new ScaleTransform(m.WordGrown, m.WordGrown, middle.X, middle.Y));
-                DrawWords(d, i => i == spoken, i => isLit && !hasPlate, hasPlate);
+                DrawWords(d, i => i == spoken, i => isLit && !hasPlate && !isFilled, hasPlate);
+                if (isFilled)
+                {
+                    Rect cell = Cell(spoken);
+                    d.PushClip(new RectangleGeometry(new Rect(cell.X, cell.Y, cell.Width * Maths.Clamp(said, 0, 1), cell.Height)));
+                    DrawWords(d, i => i == spoken, i => true, false);
+                    d.Pop();
+                }
                 d.Pop();
                 d.Pop();
             }

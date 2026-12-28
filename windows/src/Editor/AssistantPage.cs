@@ -57,6 +57,7 @@ namespace Kadraj.Editor
         public void Cancel()
         {
             sheet.StopConnecting();
+            sheet.StopClipping(false);
             sheet.Cancel();
         }
 
@@ -64,6 +65,8 @@ namespace Kadraj.Editor
         public bool IsUnfinished { get { return sheet.IsUnfinished; } }
         /// <summary>What has to be paid for that wish so far (US dollars); 0 if nothing extra is</summary>
         public double Spent { get { return sheet.Spent; } }
+        /// <summary>Kadraj makes a clip by itself. That is lost, too.</summary>
+        public bool IsClipping { get { return sheet.IsClipping; } }
 
         /// <summary>
         /// The window asks whether it may close. What is finished behind the question is not applied until Release, so that
@@ -520,7 +523,7 @@ namespace Kadraj.Editor
             isSame = wasSignedOut = false;
             trouble = halt = null;
             lost = 0;
-            ownWords = null;
+            Fail(null);
             ready = null;
             isCutting = false;
             makingProblem = null;
@@ -705,7 +708,7 @@ namespace Kadraj.Editor
             bool wasDue = isDue;
             isDue = isUnseen = false;
             if (wasDue && left != null && IsUntouched) Apply();
-            Expire();
+            OnSpeech();
         }
 
         void Apply()
@@ -765,7 +768,7 @@ namespace Kadraj.Editor
                 cost.Text = finding == null ? "" : paid > 0 ? Text.Format("Bu iş yaklaşık %@ tuttu.", Format.Dollars(paid)) : "";
                 Ui.Show(cost, cost.Text.Length > 0);
             });
-            return Section(() => finding == null ? Text.Get("Kadraj yaptı") : halt != null ? Text.Get("Yarıda Kaldı") : Text.Get("Hazır"), asked, words, help,
+            return Section(() => finding == null ? Text.Get(hasFailed ? "Olmadı" : "Kadraj yaptı") : halt != null ? Text.Get("Yarıda Kaldı") : Text.Get("Hazır"), asked, words, help,
                 ShownWhile(() => isSame, Hint(Text.Get("Kurgu zaten böyle, değişen bir şey yok."), Glyph.Info)),
                 ShownWhile(() => finding != null && finding.IsCutShort && halt == null, Hint(Text.Get("İş çok uzadığı için burada durdurdum. Eksik kalanı yeni bir istekle tamamlatabilirsin."), Glyph.Info)),
                 ShownWhile(() => CanTakeBack, undo),

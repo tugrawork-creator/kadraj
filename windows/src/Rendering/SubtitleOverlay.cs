@@ -78,11 +78,16 @@ namespace Kadraj.Rendering
                 Maths.Round(Subtitles.Top(style.Position, (double)scene.Width / scene.Height, scene.Height, Whole(painter.Height))));
             SubtitleMovement m = SubtitleMovement.At(style, painter.Size, sinceCue, sinceWord);
             corner.X += m.Aside;
+            if (isAlone) corner.Y -= m.WordUp;
             Point middle = new Point(painter.Width / 2, painter.Height / 2);
             Action<Surface, Rect?> stay = (picture, part) => Put(scene, picture, corner, new Rect(0, 0, picture.Width, picture.Height), part, middle, m.Grown, m.Opacity);
 
-            bool isApart = !isAlone && look != SpokenLook.Fill && (motion == SubtitleMotion.Pop || motion == SubtitleMotion.Jump || look == SpokenLook.Box) && (isLit || look != SpokenLook.Box);
-            bool hasPlate = !isAlone && look == SpokenLook.Box && isLit;
+            // The word that is being said: it moves by itself, and with all of it.
+            Point its = painter.Middle(spoken), moved = new Point(corner.X + (middle.X - its.X) * (1 - m.Grown), corner.Y + (middle.Y - its.Y) * (1 - m.Grown) - m.WordUp * m.Grown);
+            Action<Surface, Rect?> stayWithWord = (picture, part) => Put(scene, picture, moved, new Rect(0, 0, picture.Width, picture.Height), part, its, m.WordGrown * m.Grown, m.Opacity);
+
+            bool isTyped = look == SpokenLook.Typed, isFilled = look == SpokenLook.Fill && isLit, hasPlate = look == SpokenLook.Box && isLit;
+            bool isApart = !isAlone && !isFilled && (motion == SubtitleMotion.Pop || motion == SubtitleMotion.Jump || hasPlate);
             if (style.Look == SubtitleLook.Box && (isApart || hasPlate)) stay(ground.Get(gpu, key, painter.Width, painter.Height, d => painter.DrawGround(d)), null);
             if (hasPlate)
             {
@@ -91,7 +96,6 @@ namespace Kadraj.Rendering
                 Put(scene, of, corner, painter.PlateOnItsWay(spoken, m.Glide), null, middle, m.Grown, m.Opacity);
             }
 
-            bool isTyped = look == SpokenLook.Typed, isFilled = look == SpokenLook.Fill && isLit;
             Predicate<int> shown = null, lit = null;
             if (isTyped || isApart || isFilled) shown = i => (!isTyped || i <= spoken) && (!isApart && !isFilled || i != spoken);
             if (isFilled) lit = i => i < spoken;                // said already
@@ -109,13 +113,13 @@ namespace Kadraj.Rendering
                     after = word.Get(gpu, key + "|" + spoken, painter.Width, painter.Height, d => painter.DrawWords(d, i => i == spoken, i => true, false));
                 Rect cell = painter.Cell(spoken);
                 double wide = cell.Width * Math.Min(1, sinceWord / Math.Max(0.06, (now.End - now.Start) / 1000.0)), rest = cell.Width - wide;
-                if (wide > 0) stay(after, new Rect(s.IsFromRight ? cell.Right - wide : cell.X, cell.Y, wide, cell.Height));
-                if (rest > 0) stay(before, new Rect(s.IsFromRight ? cell.X : cell.X + wide, cell.Y, rest, cell.Height));
+                if (wide > 0) stayWithWord(after, new Rect(s.IsFromRight ? cell.Right - wide : cell.X, cell.Y, wide, cell.Height));
+                if (rest > 0) stayWithWord(before, new Rect(s.IsFromRight ? cell.X : cell.X + wide, cell.Y, rest, cell.Height));
                 return;
             }
             if (!isApart) return;
             Surface own = word.Get(gpu, key + "|" + spoken, painter.Width, painter.Height, d => painter.DrawWords(d, i => i == spoken, i => isLit && !hasPlate, hasPlate));
-            Put(scene, own, new Point(corner.X, corner.Y - m.WordUp), new Rect(0, 0, own.Width, own.Height), null, painter.Middle(spoken), m.WordGrown, m.Opacity);
+            stayWithWord(own, null);
         }
 
         static int Whole(double length)

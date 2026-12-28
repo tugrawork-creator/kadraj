@@ -12,6 +12,7 @@ using Kadraj.Export;
 using Kadraj.Interop;
 using Kadraj.Media;
 using Kadraj.Models;
+using Kadraj.Rendering;
 using Kadraj.Speech;
 
 namespace Kadraj.App
@@ -58,6 +59,7 @@ namespace Kadraj.App
                 TestFetching(speech);
                 TestRecognition(r, speech);
             }
+            TestListener();
             TestWriting();
             Console.WriteLine(failures == 0 ? "Hepsi tamam" : failures + " hata");
             return failures == 0 ? 0 : 1;
@@ -74,6 +76,12 @@ namespace Kadraj.App
             Check(Letters.StartsWithCapital("“Łódź") && !Letters.StartsWithCapital("ılık") && !Letters.StartsWithCapital("5. Kapitel".Substring(0, 2)), "büyük harf");
             Check(Letters.Width("日本語") == 6 && !Letters.HasSpaceBetween("日本", "語") && Letters.HasSpaceBetween("日本", "PC"), "Japonca");
             Same("temizleme", Transcript.Clean("  iki \r\n kelime\t") + "|" + Transcript.Clean("cafe\u0301") + "|" + Transcript.Clean("\ud800"), "iki kelime|café|");
+            Same("büyük harf", Letters.Capitals("ışık iyi çığ", "tr") + " " + Letters.Capitals("iyi straße", "en"), "IŞIK İYİ ÇIĞ IYI STRAßE");
+            Same("başka dillerde de", Letters.Capitals("λόγος", "el") + " " + Letters.Capitals("și ța", "ro") + " " + Letters.Capitals("việt ơn", "vi") + " " + Letters.Capitals("µ", "en"), "ΛΌΓΟΣ ȘI ȚA VIỆT ƠN µ");
+            // The font of Windows has no name in a project, and that must not make all of its weights one.
+            Func<int?, bool, SubtitleFont> font = (weight, isItalic) => SubtitleFont.Of(new SubtitleStyle { Look = SubtitleLook.Outline, Weight = weight, Italic = isItalic ? true : (bool?)null });
+            Check(font(null, false).Face.Weight.ToOpenTypeWeight() == 700 && font(400, false).Face.Weight.ToOpenTypeWeight() == 400 && font(800, true).Face.Style == System.Windows.FontStyles.Italic && font(400, false).Face.Style == System.Windows.FontStyles.Normal
+                && SubtitleFont.Of(new SubtitleStyle()).Face.Weight.ToOpenTypeWeight() == 600 && SubtitleFont.Of(new SubtitleStyle { Capitals = true }).Scale != 1 && SubtitleFont.Of(new SubtitleStyle()).Scale == 1, "Windows yazısının kalınlığı ve eğikliği seçildiği gibi");
         }
 
         /// <summary>A transcript that is said evenly: 60 ms for each letter, 40 ms between words, and half a second behind a full stop.</summary>
@@ -534,6 +542,11 @@ namespace Kadraj.App
             invented.Insert(0, new SpokenWord { Text = "Evet", Start = 0.4, End = 0.72 });
             Check(times.Arrange(invented).Count == r.Words.Count, "sessizlikte duyulan kelime atıldı");
             Check(new WordTimes(new float[2000], 10).IsSilent, "sessiz kayıt");
+            // An hour of a game with a very good microphone, and half a minute of talking
+            float[] hour = new float[360000];
+            for (int i = 0; i < hour.Length; i++) hour[i] = i > 200000 && i < 203000 ? 1e-3f : 1e-8f;
+            WordTimes rare = new WordTimes(hour, 3600);
+            Check(rare.IsSilent && !Recognizer.IsSilent(rare, hour) && Recognizer.IsSilent(new WordTimes(new float[2000], 10), new float[2000]), "çok az konuşulan uzun kayıt sessiz sayılmıyor");
         }
 
         // ------------------------------------------------------------------ What has to be fetched
@@ -558,7 +571,7 @@ namespace Kadraj.App
             string root = Path.GetDirectoryName(model.Folder), part = Path.Combine(root, "tr-0.part"), broken = Text.Get("Konuşma dosyası eksik ya da bozuk indi. İnternet bağlantını kontrol edip yeniden dene.");
             Func<string> there = () => Directory.Exists(root) ? string.Join(" ", Directory.GetFileSystemEntries(root).Select(f => Path.GetFileName(f)).OrderBy(f => f, StringComparer.Ordinal)) : "";
             Func<string> froms = () => string.Join(" ", speech.All.Select(a => a.From));
-            Check(!model.IsHere && SpeechModel.For("xx") == null && string.Join(" ", SpeechModel.Languages) == "tr en" && SpeechModel.Taken == 0, "başta yok");
+            Check(!model.IsHere && SpeechModel.For("xx") == null && string.Join(" ", SpeechModel.Languages) == "tr en", "başta yok");
 
             speech.Mode = FakeSpeech.Mood.Gone;
             Check(Fetched(model).Contains("(HTTP 404)") && there() == "tr-0.part", "sunucuda yoksa nedeni söyleniyor");
@@ -584,10 +597,10 @@ namespace Kadraj.App
             List<double> told = new List<double>();
             Check(Fetched(model, told) == "" && model.IsHere && there() == "tr-0", "indi ve açıldı: " + there());
             Check(told.First() > 0.5 && told.Last() == 1 && told.SequenceEqual(told.OrderBy(x => x)), "ilerlemesi söylendi");
-            Check(Directory.GetFiles(model.Folder).Length == 4 && !File.Exists(Path.Combine(root, "disari.txt")), "arşivdeki başka dosyalar açılmadı");
+            Check(Directory.GetFiles(model.Folder).Length == 5 && !File.Exists(Path.Combine(root, "disari.txt")), "arşivdeki başka dosyalar açılmadı");
             before = speech.All.Count;
             Check(Fetched(model) == "" && speech.All.Count == before, "ikinci kez inmiyor");
-            Check(SpeechModel.Taken == 800000, "diskte tuttuğu yer: " + SpeechModel.Taken);
+            Check(model.IsWhole, "dosyaları açıldığı gibi");
             Check(speech.All.All(a => a.Agent == "Kadraj"), "kullanıcı hakkında bir şey gitmiyor");
 
             // Something else is there from before.
@@ -612,7 +625,24 @@ namespace Kadraj.App
             Task.WaitAll(both);
             Check(both.All(b => b.Result == "") && speech.All.Count == before + 1, "iki pencere isteyince bir kez iniyor");
             SpeechModel.DeleteAll();
-            Check(!Directory.Exists(root) && SpeechModel.Taken == 0, "hepsi silindi");
+            Check(!Directory.Exists(root), "hepsi silindi");
+
+            // A virus scanner is looking at a new file: it is let go after a moment.
+            speech.Mode = FakeSpeech.Mood.Slow;
+            Task<string> slow = Task.Run(() => Fetched(model));
+            Check(SpinWait.SpinUntil(() => File.Exists(part) && new FileInfo(part).Length >= 250000, 10000), "iniyor");
+            speech.Hang();
+            Check(slow.Result.StartsWith(Text.Get("Konuşma dosyası indirilemedi. İnternet bağlantını kontrol edip yeniden dene; kaldığı yerden sürer.")), "kopan bağlantı disk hatası sayılmıyor: " + slow.Result);
+            speech.Mode = FakeSpeech.Mood.Good;
+            Directory.CreateDirectory(model.Folder);
+            string held = Path.Combine(model.Folder, "x");
+            FileStream scanner = File.Open(held, FileMode.Create, FileAccess.Write, FileShare.None);
+            Task<string> patient = Task.Run(() => Fetched(model));
+            Thread.Sleep(700);
+            Check(!patient.IsCompleted, "başka bir program dosyaya bakarken bekliyor");
+            scanner.Dispose();
+            Check(patient.Result == "" && model.IsWhole && there() == "tr-0", "o bırakınca yerine geçti: " + patient.Result + " " + there());
+            SpeechModel.DeleteAll();
         }
 
         /// <summary>Whether something that was cancelled ends as it should</summary>
@@ -647,6 +677,37 @@ namespace Kadraj.App
             {
                 return e.Message;
             }
+        }
+
+        /// <summary>The other process, without a model: it has to go by itself, and whoever waits for it hears of that.</summary>
+        static void TestListener()
+        {
+            Console.WriteLine("Dinleyen ayrı işlem");
+            string nothing = Path.Combine(folder, "bos model");
+            Directory.CreateDirectory(nothing);
+            Stopwatch clock = Stopwatch.StartNew();
+            string end = "";
+            try
+            {
+                using (Listener listener = new Listener(nothing, CancellationToken.None)) listener.Listen(new float[Ear.Rate]);
+            }
+            catch (IOException)
+            {
+                end = "gitti";
+            }
+            Check(end == "gitti" && clock.ElapsedMilliseconds < 20000, "dosyaları yoksa kapanıyor, " + clock.ElapsedMilliseconds + " ms");
+            Func<byte[], int> first = bytes => Listener.First(new BinaryReader(new MemoryStream(bytes)));
+            Check(first(new byte[] { 0x80, 0xBB, 0, 0, 9 }) == 48000 && first(new byte[] { 0xEF, 0xBB, 0xBF, 0x80, 0xBB, 0, 0, 9 }) == 48000, "Windows'un UTF-8 ayarında başa konan üç bayt atlanıyor");
+            bool isOver = false;
+            try
+            {
+                first(new byte[] { 0xEF, 0xBB, 0xBF });
+            }
+            catch (EndOfStreamException)
+            {
+                isOver = true;
+            }
+            Check(isOver, "hiçbir şey gelmezse bitiyor");
         }
 
         static void TestRecognition(Recording r, FakeSpeech speech)
@@ -710,8 +771,13 @@ namespace Kadraj.App
             Check(Fails(Order(r)) == Text.Get("Konuşma tanıma yarıda kaldı. Yeniden dene; bellek azsa önce büyük programları kapat.") && model.IsHere, "ortada kapandı");
             speech.Pieces = 0;
             speech.BreaksAt = 0;
-            Check(Fails(Order(r)).StartsWith("Konuşma tanıma başlayamadı.") || !Text.IsTurkish, "hiç başlayamadı");
-            Check(!model.IsHere, "dosyası bozuk olabilir: yeniden inecek");
+            Check(Fails(Order(r)).StartsWith(Text.Get("Konuşma tanıma başlayamadı.")) && model.IsHere, "hiç başlayamadı, ama dosyası sağlam: kalıyor");
+            string tokens = Path.Combine(model.Folder, "tokens.txt");
+            byte[] was = File.ReadAllBytes(tokens);
+            was[1000] ^= 1;
+            File.WriteAllBytes(tokens, was);
+            speech.Pieces = 0;
+            Check(Fails(Order(r)) == Text.Get("Konuşma dosyası bozulmuş. Yeniden denersen baştan iner.") && !model.IsHere, "dosyası bozulmuşsa yeniden inecek");
             speech.BreaksAt = -1;
             using (ManualResetEvent until = new ManualResetEvent(false))
             using (CancellationTokenSource stop = new CancellationTokenSource())

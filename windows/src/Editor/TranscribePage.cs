@@ -248,10 +248,11 @@ namespace Kadraj.Editor
 
         // ------------------------------------------------------------------ Beginning
 
-        /// <summary>Every language under its own name: whoever speaks it can read that. That of the user comes first.</summary>
+        /// <summary>Every language under its own name: whoever speaks it can read that. That of the user comes first, or English.</summary>
         void FillLanguages()
         {
             string own = Text.IsTurkish ? "tr" : Text.Culture.TwoLetterISOLanguageName;
+            if (Array.IndexOf(SpeechModel.Languages, own) < 0) own = "en";
             foreach (string code in SpeechModel.Languages)
             {
                 SpokenLanguage l = new SpokenLanguage { Code = code, Name = NameOf(code) };
@@ -291,6 +292,12 @@ namespace Kadraj.Editor
         /// <summary>Has written down what is wanted.</summary>
         public void Begin()
         {
+            // Nobody has chosen one, or it was one that only Kadraj 2 knew: from now on it is this one, for the page "Yapay Zekâ" as well.
+            if (!IsCompleting && Chosen != null && SpeechModel.For(Settings.Shared.SpeechLanguage) == null)
+            {
+                Settings.Shared.SpeechLanguage = Wish;
+                Settings.Shared.Save();
+            }
             Model.Speech.Start(Wish, Wanted);
         }
     }

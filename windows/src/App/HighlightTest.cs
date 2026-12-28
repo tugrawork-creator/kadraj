@@ -358,6 +358,18 @@ namespace Kadraj.App
             Project several = HighlightClips.Of(p, new[] { At(100, 112), At(150, 162) }, ClipShape.Same);
             several.Id = Guid.NewGuid();
             Highlight[] none = new Highlight[0];
+            // Of a short recording a clip has nearly all: it is known by its shape, or by its name if the recording has that shape already.
+            Project brief = Json.Copy(p), whole = Json.Copy(p), turned = Json.Copy(p), later = Json.Copy(p);
+            foreach (Project x in new[] { brief, whole, turned, later }) x.Clips = new List<Clip> { new Clip { SourceEnd = 14 } };
+            turned.Style.Aspect = AspectRatio.Portrait9x16;
+            turned.Clips[0].SourceStart = 0.4;
+            later.Style.Aspect = AspectRatio.Portrait9x16;
+            later.Clips[0].SourceStart = 3;
+            whole.Name = "An 1 · Maç (2)";
+            Project next = Json.Copy(brief);
+            next.Style.Aspect = AspectRatio.Portrait9x16;
+            Check(ReadyClip.IsSame(turned, next, "?", true) && !ReadyClip.IsSame(brief, next, "?", true) && !ReadyClip.IsSame(later, next, "?", true), "kısa kaydın dikey klibi tanınıyor, kopyası klip sayılmıyor");
+            Check(ReadyClip.IsSame(whole, brief, "An 1 · Maç", false) && !ReadyClip.IsSame(whole, brief, "An 2 · Maç", false) && !ReadyClip.IsSame(p, brief, "An 1 · Maç", false), "dikey kayıtta adından tanınıyor");
             Check(HighlightClips.IsOfSameFilm(clip, p) && !HighlightClips.IsOfSameFilm(p, p) && HighlightClips.MiddleOf(clip, p, none) == 106 && HighlightClips.MiddleOf(several, p, none) == null, "ortası kesik anın klibi de tanınıyor, birleşik klip o anın değil");
             // The user has cut out nearly everything between the moments, so nothing seems to be missing in a video of all of them.
             p.Clips = new List<Clip> { new Clip { SourceStart = 95, SourceEnd = 112 }, new Clip { SourceStart = 200, SourceEnd = 214 }, new Clip { SourceStart = 295, SourceEnd = 314 } };

@@ -88,7 +88,14 @@ namespace Kadraj.Models
         public static string Capitals(string text, string language)
         {
             char[] all = text.ToCharArray();
-            for (int i = 0; i < all.Length; i++) all[i] = Large(all[i], language == "tr" || language == "az");
+            for (int i = 0; i < all.Length; i++)
+            {
+                char c = Large(all[i], language == "tr" || language == "az");
+                // Letters that only stand at the end of a word, or in languages whose sentences Large never begins
+                if (c == 'ς') c = 'Σ';
+                else if (c == all[i] && (c >= 0x180 && c <= 0x24F || c >= 0x1E00 && c <= 0x1EFF)) c = char.ToUpperInvariant(c);
+                all[i] = c;
+            }
             return new string(all);
         }
 

@@ -224,7 +224,7 @@ namespace Kadraj.App
         }
 
         /// <summary>Somebody else may be looking at a file just now, the start menu or a virus scanner, but not for long.</summary>
-        static void Patiently(Action step)
+        internal static void Patiently(Action step)
         {
             for (int i = 0; i < 20; i++)
             {

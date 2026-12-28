@@ -57,9 +57,10 @@ namespace Kadraj.Models
                 {
                     Look = SubtitleLook.Outline, Length = SubtitleLength.OneLine, Font = "Consolas", Weight = 700, Edge = 0.12, Spoken = SpokenLook.Typed, HighlightColor = Rgba.Hex(0x39FF88)
                 });
+                // Dark letters: SubtitlePainter makes them so on a light plate.
                 Add(all, "Manşet", new SubtitleStyle
                 {
-                    Length = SubtitleLength.OneLine, HighlightsWord = false, Font = "Manrope", Weight = 800, Capitals = true, BoxColor = Rgba.Hex(0xFFD60A), TextColor = Rgba.Hex(0x111116),
+                    Length = SubtitleLength.OneLine, HighlightsWord = false, Font = "Manrope", Weight = 800, Capitals = true, BoxColor = Rgba.Hex(0xFFD60A),
                     Motion = SubtitleMotion.Appear
                 });
                 return known = all;

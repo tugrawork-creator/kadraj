@@ -29,10 +29,18 @@ namespace Kadraj.Speech
         /// <param name="folder">That of the model</param>
         public Listener(string folder, CancellationToken cancel)
         {
-            process = Process.Start(new ProcessStartInfo(Assembly.GetExecutingAssembly().Location, Command + " \"" + folder + "\"")
+            try
             {
-                UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true
-            });
+                process = Process.Start(new ProcessStartInfo(Assembly.GetExecutingAssembly().Location, Command + " \"" + folder + "\"")
+                {
+                    UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true
+                });
+            }
+            catch (System.ComponentModel.Win32Exception e)
+            {
+                // Somebody has moved Kadraj.exe, or something on this computer does not let it start a second time.
+                throw new UserException(UserException.Describe(e, Text.Get("Konuşma tanıma başlayamadı.")));
+            }
             to = new BinaryWriter(process.StandardInput.BaseStream);
             from = new BinaryReader(process.StandardOutput.BaseStream, Encoding.UTF8);
             stop = cancel.Register(Kill);
@@ -86,6 +94,22 @@ namespace Kadraj.Speech
         [DllImport("kernel32.dll", ExactSpelling = true)]
         static extern uint SetErrorMode(uint mode);
 
+        /// <summary>
+        /// The first number. .NET Framework puts the sign of UTF-8 before everything that goes to another process where Windows
+        /// is set to that for all programs. No number of samples begins like it.
+        /// </summary>
+        internal static int First(BinaryReader input)
+        {
+            byte[] raw = input.ReadBytes(4);
+            if (raw.Length == 4 && raw[0] == 0xEF && raw[1] == 0xBB && raw[2] == 0xBF)
+            {
+                byte[] rest = input.ReadBytes(3);
+                raw = rest.Length < 3 ? rest : new[] { raw[3], rest[0], rest[1], rest[2] };
+            }
+            if (raw.Length < 4) throw new EndOfStreamException();
+            return BitConverter.ToInt32(raw, 0);
+        }
+
         /// <summary>For an MTA thread. Ends when nobody asks any more.</summary>
         public static int Run(string folder)
         {
@@ -97,12 +121,12 @@ namespace Kadraj.Speech
                 using (BinaryWriter output = new BinaryWriter(new BufferedStream(Console.OpenStandardOutput()), Encoding.UTF8))
                 using (Ear ear = new Ear(folder))
                 {
-                    while (true)
+                    for (bool isFirst = true; ; isFirst = false)
                     {
                         int count;
                         try
                         {
-                            count = input.ReadInt32();
+                            count = isFirst ? First(input) : input.ReadInt32();
                         }
                         catch (EndOfStreamException)
                         {

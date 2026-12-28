@@ -915,9 +915,31 @@ namespace Kadraj.App
             Tile look = All<Tile>(page).First(t => t.IsVisible && System.Windows.Automation.AutomationProperties.GetName(t) == Text.Get("Espor"));
             Press(look);
             Check(Settings.Shared.ClipLook == "Espor" && Json.Same(m.Project, before), "stil seçildi, kayda dokunmadı");
-            Press(All<Button>(page).First(b => b.IsVisible && (TextOf(b) == Text.Get("Bana Hazır Klip Yap") || TextOf(b) == Text.Get("Bir Klip Daha Yap"))));
-            Check(IsDone(w) && Has(page, "Klibi Aç") && clips().Count == count + 1, "klip yapıldı");
+            Func<string, string[], int> robot = Dialog.Robot;
+            using (ManualResetEvent until = new ManualResetEvent(false))
+            {
+                speech.Until = until;
+                Press(All<Button>(page).First(b => b.IsVisible && (TextOf(b) == Text.Get("Bana Hazır Klip Yap") || TextOf(b) == Text.Get("Bir Klip Daha Yap"))));
+                Check(WaitFor(() => Tells(w, Text.Get("Konuşma yazıya dökülüyor…")), 60000) && Kadraj.Highlights.HighlightClips.Making == 0, "dinliyor, Kadraj'ın kapanmasını bekletmiyor");
+                string asked = "";
+                Dialog.Robot = delegate(string title, string[] buttons)
+                {
+                    asked += title;
+                    return 1;
+                };
+                w.Close();
+                Wait(80);
+                Dialog.Robot = robot;
+                Check(asked == Text.Get("Klip hazırlanıyor") && Open<EditorWindow>() == w && Has(page, "Vazgeç"), "klip hazırlanırken sormadan kapanmıyor: " + asked);
+                m.Update("Sınama", p => p.Masks.Add(new Mask { Start = 26, End = 28, X = 0.1, Y = 0.1, Width = 0.2, Height = 0.1 }), false);
+                until.Set();
+                Check(IsDone(w) && Has(page, "Klibi Aç") && clips().Count == count + 1, "klip yapıldı");
+                speech.Until = null;
+            }
             Project clip = clips()[0];
+            Check(clip.Masks.Count == before.Masks.Count + 1 && Json.Same(clip.Masks, m.Project.Masks), "bu sırada kapatılan yer klipte de kapalı");
+            m.Undo();
+            Wait(80);
             bool isBusy;
             Transcript said = Transcript.Load(Path.Combine(ProjectStore.Shared.FolderOf(clip), Project.TranscriptFileName), out isBusy);
             double from = clip.Clips.Min(c => c.SourceStart), to = clip.Clips.Max(c => c.SourceEnd);
@@ -933,7 +955,7 @@ namespace Kadraj.App
                 Press(Button(page, "Bir Klip Daha Yap"));
                 IsDone(w);
             }
-            Check(!Has(page, "Klibi Aç") && Tells(w, Text.Get("Klip yapılacak başka bir an bulamadım. Kendin seçmek istersen “En İyi Anları Bul”a bas.")), "aynı an ikinci kez yapılmıyor: " + (clips().Count - count) + " klip");
+            Check(!Has(page, "Klibi Aç") && Tells(w, Text.Get("Olmadı")) && Tells(w, Text.Get("Klip yapılacak başka bir an bulamadım. Kendin seçmek istersen “En İyi Anları Bul”a bas.")), "aynı an ikinci kez yapılmıyor: " + (clips().Count - count) + " klip");
             ShootAssistant(w, "clip-none");
             foreach (Project p in clips()) ProjectStore.Shared.Delete(p);
 
@@ -950,6 +972,30 @@ namespace Kadraj.App
             m.Undo();
             Wait(80);
             Check(!m.Project.Subtitles.Visible, "geri alındı");
+
+            // The page of the text writes it down already: whoever gives up the subtitles still gets the text.
+            m.Speech.Pretend((SpokenText)null);
+            using (ManualResetEvent until = new ManualResetEvent(false))
+            {
+                speech.Until = until;
+                m.Speech.Start("tr", Passage.Of(m.Project.Clips));
+                Press(Button(page, "Altyazı Ekle"));
+                Check(WaitFor(() => Tells(w, Text.Get("Konuşma yazıya dökülüyor…")), 20000), "yazı sekmesinde başlayan işe katıldı");
+                Press(Button(page, "Vazgeç"));
+                Check(m.Speech.IsRunning && Tells(w, Text.Get("Altyazıdan vazgeçildi. Yazıya dökme sürüyor, metni bitince Yazı sekmesinde bulursun.")), "vazgeçince yazıya dökme sürüyor");
+                until.Set();
+                Check(WaitFor(() => !m.Speech.IsRunning, 30000) && m.Speech.Spoken != null && !m.Project.Subtitles.Visible, "metin geldi, altyazı eklenmedi");
+                speech.Until = null;
+            }
+            // Behind the question whether the window may close nothing is added.
+            m.Speech.Pretend((SpokenText)null);
+            page.Hold();
+            Press(Button(page, "Altyazı Ekle"));
+            Check(WaitFor(() => !m.Speech.IsRunning, 30000) && m.Speech.Spoken != null && !m.Project.Subtitles.Visible, "pencere sorarken altyazı eklenmiyor");
+            page.Release();
+            Check(m.Project.Subtitles.Visible, "pencere kalınca ekleniyor");
+            m.Undo();
+            Wait(80);
             Check(minds.All.Count == 0, "bunlar için kimseye bir şey sorulmadı");
         }
 
