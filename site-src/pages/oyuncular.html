@@ -11,6 +11,7 @@
  "og_title": "Az önce olan klip olsun",
  "og_alt": "Gün batımında dağlar. Solda “Az önce olan klip olsun” yazısı, Kadraj ikonu ve Tuğra Avcı'nın adı, sağda Kadraj'ın kayıt penceresi",
  "date": "2026-12-15", "changed": "2026-12-28",
+ "script": "game.js",
  "card": "Son saniyeler klip olur, bütün denemelerin tek filmde oynar, oyun dikey videoya döner."
 }
 -->
@@ -18,21 +19,23 @@
 
 <section class="wrap" id="klip">
   <h2>Güzel an geçti&nbsp;mi? <em>Şimdi bas.</em></h2>
-  <p class="under">Kadraj son saniyeleri bellekte tutar, eskiyeni unutur. Sen basana kadar diske tek bir dosya bile yazmaz. <span class="needs-js">Burada deneyebilirsin:</span></p>
-  <div class="buffer" id="buffer" data-keeps="Son {s} elinde. Diskte henüz hiçbir şey yok." data-again="Son {s} elinde. Saklama sürüyor." data-clip="Klip {n} · {s}" data-saved="Klip {n} kütüphanende. Saklama sürüyor." data-more="Klip {n}: son {s}. Az mı? Hemen bir daha bas." data-most="Klip {n}: son {s}. Bu klip daha fazla uzamaz.">
-    <output aria-live="polite"></output>
-    <div class="tape" aria-hidden="true"><div class="keep"></div></div>
+  <p class="under">Kadraj son saniyeleri bellekte tutar, eskiyeni unutur. Sen basana kadar diske tek bir dosya bile yazmaz. <span class="needs-js">Burada bir oyunla dene:</span></p>
+  <div id="play" data-ouch="Ah!" data-go="Devam" data-how="Boşluk tuşuna bas ya da ekrana dokun, tilki zıplasın. Havada bir daha basabilirsin." data-again="Bir Daha Oyna" data-points="{p} puan." data-best="En iyin {p}." data-keeps="Son 10 saniye şeritte dönüyor. Güzel bir şey olunca bas." data-now="Bu güzeldi. Şimdi bas!" data-late="Oyun bitti ama son saniyeler hâlâ elinde. Klip al'a bas." data-clip="Klip {n} · {s} saniye" data-saved="Klip {n} hazır: az önceki {s} saniye." data-runs="Oyun hiç durmadı.">
+  <div class="arcade">
+    <div class="pitch">
+      <canvas aria-hidden="true"></canvas>
+      <p class="score" aria-hidden="true"><i></i><i></i><i></i><b>0</b></p>
+      <button class="start" type="button"><b>Oyna</b><span>Boşluk tuşuna bas ya da ekrana dokun, tilki zıplasın. Havada bir daha basabilirsin.</span></button>
+    </div>
     <div class="tools">
-      <div class="switch" role="group" aria-label="Ne kadarı tutulsun?">
-        <button type="button" data-s="15" data-w="14%">15 saniye</button>
-        <button type="button" data-s="30" data-w="27%">30 saniye</button>
-        <button type="button" data-s="60" data-w="52%">1 dakika</button>
-        <button type="button" data-s="120" data-w="96%">2 dakika</button>
-      </div>
+      <div class="tape" aria-hidden="true"><canvas></canvas></div>
       <button class="btn snap-now" type="button">Klip al <kbd class="k-win">Ctrl Alt M</kbd><kbd class="k-mac">⌥⌘M</kbd></button>
     </div>
-    <div class="clips"></div>
+    <output aria-live="polite">Yıldızları topla, taşlara takılma. Güzel bir şey olunca Klip al'a bas.</output>
+    <div class="clips" data-empty="Kliplerin buraya gelir"></div>
   </div>
+  </div>
+  <p class="fine">Bu oyun bu sayfa için çizildi, tarayıcında çalışır. Klipler sayfayı kapatınca gider, bilgisayarına bir şey kaydedilmez.</p>
   <ol class="steps after">
     <li class="step"><h3>Süreyi seç</h3><p><b>Yeni Kayıt</b>'ta önce <b>Oyun</b>'u, altında <b>Yalnızca son saniyeler</b>'i seç (Mac'te <b>Oyun kaydı</b> ve <b>Yalnızca son saniyeleri sakla</b>). 15 saniyeden 2 dakikaya dört süre var.</p></li>
     <li class="step"><h3>Oyununa dön</h3><p>Tutulan bölüm belleğin sekizde birini ve 1 GB'ı aşmaz. Ekranın çok büyükse Kadraj bu sınıra uymak için süreyi kısaltabilir.</p></li>
