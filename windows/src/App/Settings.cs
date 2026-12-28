@@ -155,12 +155,25 @@ namespace Kadraj.App
         {
             try
             {
-                if (File.Exists(FileName)) return Json.To<Settings>(Json.Parse(File.ReadAllText(FileName))) ?? new Settings();
+                if (File.Exists(FileName)) return Read(File.ReadAllText(FileName));
             }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
             catch (FormatException) { }
             return new Settings();
+        }
+
+        /// <summary>
+        /// Up to 2.7 nothing was streamed while only the last seconds of a game were kept, even if the stream was still switched on.
+        /// Now both go together: whoever left it on back then would suddenly be on air. They switch it on again themselves.
+        /// </summary>
+        public static Settings Read(string text)
+        {
+            object stored = Json.Parse(text);
+            Settings s = Json.To<Settings>(stored) ?? new Settings();
+            Dictionary<string, object> values = stored as Dictionary<string, object>;
+            if (s.Live && s.Replay && values != null && !values.ContainsKey(Json.Key("LiveAlso"))) s.Live = false;
+            return s;
         }
 
         public void Save()
