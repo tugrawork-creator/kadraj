@@ -78,18 +78,20 @@ body>nav{position:fixed;inset:14px 0 auto;z-index:50;pointer-events:none}
 .burger span{transform:translateY(-3px)}
 .open .burger span{transform:rotate(45deg)}.open .burger span::before{transform:rotate(-90deg)}
 
-/* ---------- The top of the home page: Kadraj's own window; the small game (game.js) runs in its preview ---------- */
-.front{position:relative;height:min(100svh,860px);min-height:620px;overflow:clip;color:#fff;background:#12143a}
+/* ---------- The top of the home page: what Kadraj does, and the button ---------- */
+.front{position:relative;display:grid;align-items:center;min-height:min(82svh,740px);overflow:clip;color:#fff;background:#12143a;text-align:center}
 .front .back img{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:cover}
-.front::before{content:"";position:absolute;z-index:1;inset:0;background:linear-gradient(100deg,rgba(15,12,48,.84) 0 34%,rgba(15,12,48,.3) 62%,rgba(15,12,48,.12))}
+.front::before{content:"";position:absolute;z-index:1;inset:0;background:radial-gradient(ellipse 62% 74% at 50% 48%,rgba(15,12,48,.74),rgba(15,12,48,.5) 60%,rgba(15,12,48,.22))}
 .front>.wrap{position:relative;z-index:2}
-.front .words{max-width:560px;padding-top:clamp(112px,17vh,168px)}
+.front .words{max-width:860px;margin:auto;padding:clamp(116px,15vh,150px) 0 clamp(64px,10vh,104px)}
 .front h1{margin:0}
 .front h1 small,.show h3{text-wrap:balance}
-.front h1 small{display:block;margin-bottom:14px;font-size:clamp(15px,1.25vw,18px);line-height:1.35;font-weight:650;letter-spacing:-.01em;color:#ffd9bd}
-.front h1 b{display:block;font-size:clamp(40px,4.1vw,60px);line-height:1.04;letter-spacing:-.055em;font-weight:800}
+.front h1 small{display:block;margin-bottom:18px;font-size:clamp(15px,1.3vw,19px);line-height:1.35;font-weight:650;letter-spacing:-.01em;color:#ffd9bd}
+.front h1 b{display:block;font-size:clamp(44px,5.7vw,82px);line-height:1.02;letter-spacing:-.055em;font-weight:800}
 .front h1 span{display:block;white-space:nowrap}
-.front .lead{margin:20px 0 26px;max-width:28em;font-size:clamp(17px,1.35vw,19px);line-height:1.52;font-weight:550;text-wrap:pretty}
+.front .lead{margin:24px auto 30px;max-width:43em;font-size:clamp(17px,1.4vw,20px);line-height:1.55;font-weight:550;text-wrap:balance}
+.front .cta,.front .ticks{justify-content:center}
+@media (min-width:861px){.front .more-words{display:block}}
 .front .lead kbd{background:rgba(255,255,255,.18);color:#fff;box-shadow:inset 0 -2px 0 rgba(0,0,0,.3)}
 .kw,.km{white-space:nowrap}
 .km,.kp,[data-os=mac] .kw,[data-os=phone] .kw{display:none}
@@ -98,47 +100,17 @@ body>nav{position:fixed;inset:14px 0 auto;z-index:50;pointer-events:none}
 .btn svg{flex:none;width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
 .ticks{display:flex;flex-wrap:wrap;gap:6px 20px;margin:20px 0 0;padding:0;list-style:none;font-size:15.5px;font-weight:700;letter-spacing:-.015em}
 .ticks li::before{content:"";display:inline-block;width:12px;height:7px;margin:0 9px 3px 0;border:solid #9ff0cf;border-width:0 0 2.5px 2.5px;transform:rotate(-45deg)}
-.front .needs{margin:14px 0 0;max-width:33em;font-size:14.5px;line-height:1.5;color:#e4dcf5;text-wrap:pretty}
+.front .needs{margin:14px auto 0;max-width:36em;font-size:14.5px;line-height:1.5;color:#e4dcf5;text-wrap:balance}
 .front .needs a{text-decoration:underline;text-underline-offset:3px;text-decoration-color:rgba(255,255,255,.55)}
 .front .needs a:hover{text-decoration-color:#fff}
 .got{width:fit-content;margin:14px 0 0;padding:11px 16px;border-radius:12px;background:#fff;color:var(--ink);font-size:15px;font-weight:600;line-height:1.45;animation:rise .5s var(--ease)}
-.got a{text-decoration:underline;text-underline-offset:3px}.final .got{margin-inline:auto}
+.got a{text-decoration:underline;text-underline-offset:3px}:is(.front,.final) .got{margin-inline:auto}
 @keyframes rise{from{opacity:0;transform:translateY(10px)}}
 /* whose computer is it? Without an answer both buttons are there, Windows first */
 .on-win,.on-mac,.on-phone,[data-os] .on-any{display:none}
 [data-os=win] .on-win,[data-os=mac] .on-mac,[data-os=phone] .on-phone{display:block}
 [data-os=win] :is(.front,.night,.pit) .get.mac,[data-os=mac] :is(.front,.night,.pit) .get.win{display:none}
 html:not([data-os]) :is(.front,.night,.pit) .get.mac{background:rgba(15,12,48,.5);color:#fff;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.4)}
-.scene{container-type:inline-size;position:absolute;z-index:2;left:max(600px,50% - 20px);right:0;top:clamp(104px,14vh,150px)}
-.scene .window{position:relative;aspect-ratio:1120/954;border-radius:18px 0 0 18px;overflow:hidden;background:#12143a url(/assets/land/dusk-1280.webp) 52% 30%/79% auto no-repeat;box-shadow:0 0 0 1px rgba(255,255,255,.14),0 50px 90px -30px rgba(6,3,24,.85)}
-.scene .window img{position:absolute;inset:0;width:100%;height:100%;display:block}
-.scene .window canvas{position:absolute;left:12.3%;top:11.8%;width:76.4%;height:50.7%}
-.press{position:absolute;z-index:3;left:36%;top:53.4%;display:flex;gap:.86cqw;padding:1.07cqw 1.2cqw;border:0;border-radius:2.1cqw;background:#fff;cursor:pointer;box-shadow:0 24px 50px -16px rgba(6,3,24,.8)}
-.press kbd{min-width:5.5cqw;height:5.7cqw;padding:0 1.43cqw;display:grid;place-items:center;border-radius:1.3cqw;background:#ebe6f4;color:var(--ink);font-size:2.03cqw;font-weight:800;box-shadow:inset 0 -4px 0 #cdc4de}
-.snap .press kbd{animation:down .5s var(--ease)}
-.snap .press kbd:nth-child(2){animation-delay:.07s}.snap .press kbd:nth-child(3){animation-delay:.14s}
-@keyframes down{30%{transform:translateY(4px);background:#ffd86b;box-shadow:inset 0 0 0 #cdc4de}}
-.scene.snap .window::after{content:"";position:absolute;left:12.3%;top:11.8%;width:76.4%;height:50.7%;background:#fff;opacity:0;animation:flash .5s .2s ease-out}
-@keyframes flash{0%{opacity:.85}}
-.scene .card{position:absolute;z-index:4;left:57%;width:38.6%;top:min(57%,calc(min(100svh,860px) - clamp(104px,14vh,150px) - 36cqw));padding:1.1cqw 1.1cqw 1.9cqw;border-radius:2.7cqw;background:#fff;color:var(--ink);box-shadow:0 34px 60px -20px rgba(6,3,24,.9);font-size:clamp(13px,1.9cqw,17px);line-height:1.35}
-.scene.snap .card{animation:land .7s .25s var(--ease) backwards}
-@keyframes land{from{transform:translate(-42%,-52%) scale(.55) rotate(-5deg);opacity:0}}
-.card .pic{position:relative;aspect-ratio:16/9;border-radius:1.9cqw;overflow:hidden;background:#12143a}
-.card .pic>img,.card canvas{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:cover}
-.card canvas,.card .who,.card s{opacity:0}
-.kept .card :is(canvas,.who,s){opacity:1}
-.card .who{position:absolute;right:4%;bottom:7%;width:21%;aspect-ratio:1;border-radius:50%;overflow:hidden;background:radial-gradient(#ffd873,#f3a93c)}
-.card .who img{display:block;width:104%;height:auto;margin:6% 0 0 -2%}
-.card s{position:absolute;left:0;right:0;bottom:0;height:4px;background:var(--rec);transform-origin:0 50%;transform:scaleX(0)}
-.card b{display:block;margin:1.7cqw 1.2cqw 0;font-size:clamp(15px,2.7cqw,25px);line-height:1.2;font-weight:800;letter-spacing:-.035em}
-.card .pic+b+span{display:block;margin:.3cqw 1.2cqw 0;color:var(--muted);font-weight:600}
-.scene .hold{position:absolute;z-index:3;right:max(8px,1.6cqw);top:9.4cqw;width:34px;height:34px;padding:0;display:grid;place-items:center;border:0;border-radius:50%;background:rgba(15,12,48,.62);color:#fff;cursor:pointer}
-.scene .hold[hidden]{display:none}
-.scene .hold:hover{background:#0f0c30}
-.scene .hold svg{width:14px;height:14px;fill:currentColor}
-.hold .play,.held .hold .pause{display:none}.held .hold .play{display:block}
-.mac-window{display:none;position:absolute;z-index:2;left:max(600px,50% - 10px);top:clamp(112px,16vh,168px);width:min(1024px,58vw);height:auto;border-radius:16px;box-shadow:0 0 0 1px rgba(255,255,255,.14),0 50px 90px -30px rgba(6,3,24,.9)}
-[data-os=mac] .scene{display:none}[data-os=mac] .mac-window{display:block}
 .quiet .btn.get{background:none;color:#fff;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.42)}
 .quiet .btn.get:hover{background:rgba(255,255,255,.14)}
 
@@ -679,9 +651,9 @@ pre code{padding:0!important;background:none;font-size:1em}
   .faq details>p{padding-right:26px}
   .btn.wide{min-height:60px}
   [data-os=phone] .front .cta{min-height:60px}
-  .front{height:auto;max-height:none;padding-bottom:30px}
-  .front::before{background:linear-gradient(rgba(15,12,48,.74),rgba(15,12,48,.6) 50%,rgba(15,12,48,.2))}
-  .front .words{max-width:none;padding-top:94px}
+  .front{min-height:0}
+  .front::before{background:rgba(15,12,48,.6)}
+  .front .words{padding:104px 0 56px}
   .front h1 small{margin-bottom:10px;font-size:14px}
   .front h1 b{font-size:clamp(33px,9.7vw,56px)}
   .front .lead{margin:14px 0 18px;font-size:16.5px;line-height:1.46}
@@ -689,13 +661,6 @@ pre code{padding:0!important;background:none;font-size:1em}
   .front .needs{font-size:13.8px;margin-top:12px}
   .ticks{gap:5px 15px;margin-top:14px;font-size:14px}
   .front .ticks li::before{width:10px;height:6px;margin-right:6px}
-  .scene{position:relative;left:auto;top:auto;margin:22px 0 0 14px}
-  .scene .window{border-radius:14px 0 0 14px}
-  .scene .card{top:47%;padding:5px 5px 9px;border-radius:13px;left:54%;width:42%}
-  .card .pic{border-radius:9px}.card b{margin:7px 6px 0}.card .pic+b+span{margin:1px 6px 0}
-  .press{left:14%}
-  .scene .hold{right:max(6px,1.6cqw);width:28px;height:28px}
-  .mac-window{position:relative;left:auto;top:auto;width:calc(100% - 24px);margin:26px 0 0 24px}
   .show{display:block;min-height:0}.show ul{width:auto;gap:6px}.show li{padding:16px 18px 18px;background:#181230}
   .show h3{font-size:20px}.show h3 button{display:flex;gap:14px;justify-content:space-between;width:100%}
   .show h3 button::after{content:"";flex:none;width:26px;height:26px;border-radius:9px;background:linear-gradient(#fff 0 0) 50%/12px 2px no-repeat,linear-gradient(#fff 0 0) 50%/2px 12px no-repeat,#2f2756}
@@ -711,9 +676,7 @@ pre code{padding:0!important;background:none;font-size:1em}
   .dawn::before{height:170px}.dawn>section{padding:178px 0 40px;scroll-margin-top:-86px}.dawn .guest{display:none}
 }
 @media (max-width:560px){
-  .press{left:13.5%;top:50.5%;gap:3px;padding:5px;border-radius:11px}
-  .press kbd{min-width:25px;height:29px;padding:0 6px;font-size:11.5px;border-radius:8px;box-shadow:inset 0 -3px 0 #cdc4de}
-  .ticks{gap:5px 11px;font-size:13.5px}.card .pic+b+span{font-size:12px}
+  .ticks{gap:5px 11px;font-size:13.5px}
   .wish .told img{width:210%;max-width:none}.show .p3 .top{width:100%}.show .p3{padding:18px}.show .p3>img{width:100%}
   .arcade{grid-template-columns:minmax(0,1fr)}.pitch{aspect-ratio:1/1}.arcade .tools{grid-template-columns:1fr}.arcade .tape{min-height:46px}.arcade .btn{justify-content:center;padding:0 26px}.arcade .btn kbd{display:none!important}.arcade output{grid-row:3}.arcade .clips{grid-area:4/1/5/2;grid-template-columns:repeat(3,1fr);gap:8px}.arcade .clips:empty{display:none}.arcade figcaption{font-size:12.5px}
   .wrap{width:calc(100% - 36px)}.article{width:calc(100% - 36px);padding-top:104px}
@@ -733,10 +696,9 @@ html:not(.js) .show{display:block}html:not(.js) .show ul{width:auto} /* without 
 html:not(.js) .show figure{position:relative;inset:auto;width:min(100%,560px);margin-top:14px;transform:none;display:grid;visibility:visible;opacity:1}
 html:not(.js) .show .to{position:static;display:inline-block;margin-top:10px}
 html:not(.js) .show h3 button::after,html:not(.js) .finder{display:none}
-@media (min-width:861px) and (max-width:1120px){.front .words{max-width:430px}.scene{left:480px}.mac-window{left:480px;width:640px}}
 @media (prefers-reduced-motion:no-preference){@view-transition{navigation:auto}} /* pages fade into each other */
 @media (prefers-reduced-motion:reduce){
   html{scroll-behavior:auto}
   *,*::before,*::after{animation:none!important;transition:none!important}
 }
-@media print{body>nav,.morning .final,.pit .final,.press,.hold{display:none}}
+@media print{body>nav,.morning .final,.pit .final{display:none}}

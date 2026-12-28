@@ -1,7 +1,4 @@
-"""The window at the top of the home page: Kadraj's own recorder, with a hole where the game is seen.
-
-The small game of the page (site/assets/game.js) runs behind that hole. Both pictures come from the program:
-recorder-game has the last seconds, recorder-live has the fox as the character, and the fox is what runs here.
+"""The pictures of the home page that are cut out of Kadraj's own windows.
 
     python site-src/home/window.py
 """
@@ -10,43 +7,6 @@ from PIL import Image, ImageDraw, ImageFont
 
 ASSETS = Path(__file__).resolve().parents[2] / "site" / "assets"
 WIDTH = 1120                         # further right are the big red button and a line about the cat
-GAME = (138, 113, 993, 595)          # what the recorder shows of the screen
-CHARACTER = (28, 798, 378, 926)
-SMALL = 800
-
-def is_red(r, g, b): return r > 200 and g < 120 and b < 110
-
-for tongue in ("", "-en"):
-    window = Image.open(ASSETS / f"recorder-game{tongue}.webp").convert("RGB")
-    live = Image.open(ASSETS / f"recorder-live{tongue}.webp").convert("RGB")
-    assert window.size == live.size == (1600, 954)
-    window.paste(live.crop(CHARACTER), CHARACTER[:2])
-    hole = Image.new("L", window.size, 255)
-    draw = ImageDraw.Draw(hole)
-    left, top, right, bottom = GAME
-    draw.rectangle((left, top, right - 1, bottom - 1), fill=0)
-    # The red brackets stay: they reach into the picture at its four corners.
-    pixels, mask = window.load(), hole.load()
-    for x0, x1 in ((left, left + 73), (right - 73, right)):
-        for y0, y1 in ((top, top + 73), (bottom - 73, bottom)):
-            for x in range(x0, x1):
-                for y in range(y0, y1):
-                    r, g, b = pixels[x, y]
-                    edge = min(x - left, right - 1 - x), min(y - top, bottom - 1 - y)
-                    if min(edge) < 14 and max(edge) < 73 and is_red(r, g, b): mask[x, y] = 255
-    # The button for a screenshot stays, too.
-    button = Image.new("L", (window.width * 4, window.height * 4), 0)
-    end = {"": 398, "-en": 346}[tongue]
-    ImageDraw.Draw(button).rounded_rectangle((163 * 4, 516 * 4, end * 4, 570 * 4), 27 * 4, fill=255)
-    button = button.resize(window.size, Image.LANCZOS)
-    hole = Image.composite(Image.new("L", window.size, 255), hole, button)
-
-    made = window.convert("RGBA"); made.putalpha(hole)
-    made = made.crop((0, 0, WIDTH, window.height))
-    made.save(ASSETS / f"home-window{tongue}.webp", quality=86, method=6, exact=False)
-    small = made.resize((SMALL, round(window.height * SMALL / WIDTH)), Image.LANCZOS)
-    small.save(ASSETS / f"home-window{tongue}-800.webp", quality=84, method=6)
-    print(tongue or "tr", [(ASSETS / f"home-window{tongue}{s}.webp").stat().st_size // 1024 for s in ("", "-800")], "KB")
 
 # The timeline of the editor, for the line about editing with Claude.
 for tongue in ("", "-en"):
