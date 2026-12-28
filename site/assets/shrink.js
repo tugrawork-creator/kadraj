@@ -469,6 +469,8 @@
       go.hidden = true;
       end.hidden = bar.hidden = false;
       file.disabled = limit.disabled = true;
+      bar.value = 0;
+      status.textContent = fill('working', { percent: '0' });
       try {
         const made = await shrink.make(film, most, a, b, (part, attempt) => { bar.value = part; status.textContent = fill(attempt > 1 ? 'again' : 'working', { percent: show(part * 100) }); }, stop);
         address = URL.createObjectURL(made.blob);

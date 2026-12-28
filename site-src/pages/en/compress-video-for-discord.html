@@ -2,7 +2,6 @@
 {
  "kind": "guide",
  "order": 8,
- "draft": true,
  "twin": "/discord-video-boyutu-kucultme",
  "title": "Compress a video for Discord, free and in your browser",
  "description": "Without Nitro, Discord takes files up to 20 MB. Compress your video to that limit in the browser, without uploading it, and see how long a clip can be.",
@@ -16,13 +15,13 @@
  "related": ["/en/record-gameplay-on-pc", "/en/blog/screen-recording-file-size"]
 }
 -->
-<p class="answer">Without Nitro, Discord lets you send files of up to 20 MB, about 15 seconds of a 1080p game recording. To fit a longer video, first cut what isn’t needed, then lower the bitrate to match its length. The tool below does both in your browser: nothing is uploaded, and there is no sign-up and no watermark.</p>
+<p class="answer">Without Nitro, Discord lets you send files of up to 20 MB, about 15 seconds of a 1080p game recording. To fit a longer video, first cut what isn’t needed, then lower the bitrate to match its length. <a href="#compress">The tool below</a> does both in your browser: nothing is uploaded, and there is no sign-up and no watermark.</p>
 
 <h2 id="compress">Compress your video here</h2>
 <p>Choose your video, take only a part of it if you like, and press <b>Compress</b>. Download the MP4 and drag it into Discord.</p>
 <form class="size shrink" id="shrink" hidden data-say="{&quot;chosen&quot;: &quot;{name}: {size} MB, {length}, {width} × {height}, {fps} fps.&quot;, &quot;silent&quot;: &quot;Its sound isn’t AAC, so the new file will be silent.&quot;, &quot;first&quot;: &quot;It has several audio tracks; the new file gets the first one.&quot;, &quot;fits&quot;: &quot;This video is already smaller than {limit} MB. You can send it as it is.&quot;, &quot;working&quot;: &quot;Compressing: {percent}%&quot;, &quot;again&quot;: &quot;It came out a little too large, trying again: {percent}%&quot;, &quot;done&quot;: &quot;Done: {size} MB, {width} × {height}, {fps} fps.&quot;, &quot;save&quot;: &quot;Download the video&quot;, &quot;piece&quot;: &quot;Choose a start and an end inside the video, for example 0:15 and 0:45.&quot;, &quot;long&quot;: &quot;A video this long can’t fit into this limit and still be watchable. Choose a part of at most {seconds}.&quot;, &quot;stopped&quot;: &quot;Stopped.&quot;, &quot;format&quot;: &quot;This file is not an MP4 or MOV. OBS can turn MKV recordings into MP4 from its File menu.&quot;, &quot;pieces&quot;: &quot;This MP4 was written in fragments; for now the tool only opens files in one piece.&quot;, &quot;broken&quot;: &quot;This file could not be read. The recording may have been cut off.&quot;, &quot;codec&quot;: &quot;Your browser can’t open this kind of video ({codec}). Try a current version of Chrome or Edge.&quot;, &quot;encoder&quot;: &quot;Your browser couldn’t compress this video. Try a current version of Chrome or Edge.&quot;, &quot;browser&quot;: &quot;Your browser can’t compress videos. Try a current version of Chrome or Edge.&quot;, &quot;other&quot;: &quot;Something went wrong. Try a shorter part or another browser.&quot;}">
 <label class="line">Video (MP4 or MOV)<input name="file" type="file" accept="video/mp4,video/quicktime,.mp4,.mov,.m4v"></label>
-<label class="line">Limit<select name="limit"><option value="20" selected>Discord without Nitro: 20 MB</option><option value="50">Discord Nitro Basic: 50 MB</option><option value="100">WhatsApp, as a video: 100 MB</option><option value="25">Gmail attachment: 25 MB</option><option value="10">10 MB</option></select></label>
+<label class="line">Limit<select name="limit"><option value="20" selected>Discord without Nitro: 20 MB</option><option value="50">Discord Nitro Basic: 50 MB</option><option value="64">WhatsApp, as a video: 64 MB</option><option value="25">Gmail attachment: 25 MB</option><option value="10">10 MB</option></select></label>
 <label>Start<input name="from" type="text" value="0:00" autocomplete="off"></label>
 <label>End<input name="until" type="text" value="" autocomplete="off"></label>
 <button class="btn line" name="go" type="submit" disabled>Compress</button>
@@ -32,7 +31,7 @@
 <div class="result" hidden></div>
 </form>
 <noscript><p>The tool needs JavaScript.</p></noscript>
-<p>The sound is copied as it is and loses nothing. The picture is compressed by the browser’s own encoder: a 40-second 1080p test video of 124 MB came down to 19.5 MB in 9 to 12 seconds, in Chrome on a computer with an RTX 4060. It doesn’t open MKV files or fragmented MP4s.</p>
+<p>The sound is copied as it is and loses nothing. The picture is compressed by the browser’s own encoder: a 40-second 1080p test video of 124 MB came down to 19.5 MB in 7 to 12 seconds, in Chrome on a computer with an RTX 4060. It doesn’t open MKV files or fragmented MP4s.</p>
 
 <h2 id="limit">What is Discord’s file size limit?</h2>
 <p>Discord’s limit per file is <a href="https://support.discord.com/hc/en-us/articles/25444343291031-File-Attachments-FAQ">20 MB without Nitro, 50 MB with Nitro Basic and up to 1 GB with Nitro</a>. Many guides still name older limits of 8, 10 or 25 MB. If your file is refused anyway, try 10 MB in the tool’s list.</p>
@@ -57,12 +56,15 @@
 <ul>
   <li><b>Send only the moment.</b> 5 seconds before it and 3 after it are enough for most clips.</li>
   <li><b>Compress the original recording.</b> Compressing a video that was compressed before makes it a little worse each time.</li>
+  <li><b>Skip this page for clips from Kadraj.</b> On Windows, <b>Copy for Discord</b> fits the clip into 20 MB and puts it on the clipboard, ready to paste into the chat. <a href="/en/gamers">Kadraj for gamers</a></li>
   <li><b>Send long videos as a link.</b> Upload it to YouTube as <a href="https://support.google.com/youtube/answer/157177?hl=en">Unlisted</a>, and Discord plays it in the chat without the 20 MB limit.</li>
 </ul>
 
 <h2 id="sources">Sources</h2>
 <ul class="sources">
   <li><a href="https://support.discord.com/hc/en-us/articles/25444343291031-File-Attachments-FAQ">Discord: File Attachments FAQ</a>, read on December 14, 2026</li>
-  <li><a href="https://support.google.com/youtube/answer/157177?hl=en">YouTube Help: Change video privacy settings</a>, read on December 14, 2026</li>
+  <li><a href="https://faq.whatsapp.com/823886715479103/">WhatsApp Help Center: Can’t send longer videos</a>, read on December 28, 2026 (100 MB on a fast connection)</li>
+  <li><a href="https://support.google.com/mail/answer/6584?hl=en">Gmail Help: Send attachments with your Gmail message</a>, read on December 28, 2026</li>
+  <li><a href="https://support.google.com/youtube/answer/157177?hl=en">YouTube Help: Change video privacy settings</a>, read on December 28, 2026</li>
   <li><a href="https://github.com/tugrawork-creator/kadraj/blob/main/site/assets/shrink.js">Source code of the tool</a></li>
 </ul>
