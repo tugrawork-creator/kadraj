@@ -7,12 +7,28 @@
   <updated>2026-12-28T09:00:00+03:00</updated>
   <author><name>Tuğra Avcı</name><uri>https://www.linkedin.com/in/tugravci/</uri></author>
   <entry>
+    <title>How do you stream without a face cam?</title>
+    <link href="https://kadraj.space/en/stream-without-face-cam"/>
+    <id>https://kadraj.space/en/stream-without-face-cam</id>
+    <published>2026-12-23T09:00:00+03:00</published>
+    <updated>2026-12-28T09:00:00+03:00</updated>
+    <summary>How to stream or make videos without showing your face: a character whose mouth moves with your microphone. Four free programs, your own drawing, and OBS.</summary>
+  </entry>
+  <entry>
     <title>How to make a screen recording for YouTube, and which settings to use</title>
     <link href="https://kadraj.space/en/screen-recording-for-youtube"/>
     <id>https://kadraj.space/en/screen-recording-for-youtube</id>
     <published>2026-12-14T09:00:00+03:00</published>
     <updated>2026-12-28T09:00:00+03:00</updated>
     <summary>Record your screen at 1080p and upload an H.264 MP4: YouTube recommends 8 Mbps at 30 fps and 12 at 60. Plus sound, readable text, camera and vertical Shorts.</summary>
+  </entry>
+  <entry>
+    <title>How to record gameplay on a Windows PC</title>
+    <link href="https://kadraj.space/en/record-gameplay-on-pc"/>
+    <id>https://kadraj.space/en/record-gameplay-on-pc</id>
+    <published>2026-12-15T09:00:00+03:00</published>
+    <updated>2026-12-28T09:00:00+03:00</updated>
+    <summary>Press Win + Alt + R inside the game and Windows starts recording. Display mode, frame rate, sound, how to measure the FPS you lose, and how many GB it takes.</summary>
   </entry>
   <entry>
     <title>Open-source screen recorders that zoom in by themselves</title>
@@ -39,12 +55,28 @@
     <summary>Bandicam’s free version stops at 5 minutes and marks edited videos. Kadraj records without limit or watermark. Prices, auto zoom and features, December 2026.</summary>
   </entry>
   <entry>
+    <title>How to clip on PC</title>
+    <link href="https://kadraj.space/en/how-to-clip-on-pc"/>
+    <id>https://kadraj.space/en/how-to-clip-on-pc</id>
+    <published>2026-12-15T09:00:00+03:00</published>
+    <updated>2026-12-28T09:00:00+03:00</updated>
+    <summary>Win + Alt + G saves what just happened in your game, once background recording is on. Game Bar, the NVIDIA and AMD apps, Steam and Kadraj side by side.</summary>
+  </entry>
+  <entry>
     <title>How do you make a horizontal video vertical?</title>
     <link href="https://kadraj.space/en/horizontal-video-to-vertical"/>
     <id>https://kadraj.space/en/horizontal-video-to-vertical</id>
     <published>2026-12-15T09:00:00+03:00</published>
     <updated>2026-12-28T09:00:00+03:00</updated>
     <summary>Two ways to turn a 16:9 video into 9:16: crop the middle, or keep everything and fill the space with a blurred copy. When to use which, on Windows and Mac.</summary>
+  </entry>
+  <entry>
+    <title>Free screen recorders for Windows, compared</title>
+    <link href="https://kadraj.space/en/free-screen-recorders-for-windows"/>
+    <id>https://kadraj.space/en/free-screen-recorders-for-windows</id>
+    <published>2026-12-21T09:00:00+03:00</published>
+    <updated>2026-12-28T09:00:00+03:00</updated>
+    <summary>Snipping Tool, Xbox Game Bar, Clipchamp, OBS Studio, ShareX, Bandicam and Kadraj: time limits, watermarks, camera, editing and streaming, checked December 2026.</summary>
   </entry>
   <entry>
     <title>How do you get a video small enough for Discord?</title>
@@ -55,6 +87,14 @@
     <summary>Without Nitro, Discord takes files up to 20 MB. Compress your video to that limit in the browser, without uploading it, and see how long a clip can be.</summary>
   </entry>
   <entry>
+    <title>How to verify a download with SHA-256 on Windows and Mac</title>
+    <link href="https://kadraj.space/en/blog/verify-download-sha-256"/>
+    <id>https://kadraj.space/en/blog/verify-download-sha-256</id>
+    <published>2026-12-14T09:00:00+03:00</published>
+    <updated>2026-12-28T09:00:00+03:00</updated>
+    <summary>Get-FileHash or certutil on Windows and shasum on a Mac calculate a file’s SHA-256 checksum. If it matches the one on the page, you have the published file.</summary>
+  </entry>
+  <entry>
     <title>How much space does a screen recording take?</title>
     <link href="https://kadraj.space/en/blog/screen-recording-file-size"/>
     <id>https://kadraj.space/en/blog/screen-recording-file-size</id>
@@ -63,28 +103,12 @@
     <summary>A 1-hour screen recording takes about 3.6 GB at 1080p and 30 fps, 5.4 GB at 60 fps. Calculator for any length, a table up to 4K, and ways to shrink the file.</summary>
   </entry>
   <entry>
-    <title>How to verify a download with SHA-256 on Windows and Mac</title>
-    <link href="https://kadraj.space/en/blog/verify-download-sha-256"/>
-    <id>https://kadraj.space/en/blog/verify-download-sha-256</id>
+    <title>How does automatic zoom in a screen recording work?</title>
+    <link href="https://kadraj.space/en/blog/automatic-zoom-screen-recording"/>
+    <id>https://kadraj.space/en/blog/automatic-zoom-screen-recording</id>
     <published>2026-12-14T09:00:00+03:00</published>
-    <updated>2026-12-25T09:00:00+03:00</updated>
-    <summary>Get-FileHash or certutil on Windows and shasum on a Mac calculate a file’s SHA-256 checksum. If it matches the one on the page, you have the published file.</summary>
-  </entry>
-  <entry>
-    <title>How do you stream without a face cam?</title>
-    <link href="https://kadraj.space/en/stream-without-face-cam"/>
-    <id>https://kadraj.space/en/stream-without-face-cam</id>
-    <published>2026-12-23T09:00:00+03:00</published>
-    <updated>2026-12-24T09:00:00+03:00</updated>
-    <summary>How to stream or make videos without showing your face: a character whose mouth moves with your microphone. Four free programs, your own drawing, and OBS.</summary>
-  </entry>
-  <entry>
-    <title>How to record gameplay on a Windows PC</title>
-    <link href="https://kadraj.space/en/record-gameplay-on-pc"/>
-    <id>https://kadraj.space/en/record-gameplay-on-pc</id>
-    <published>2026-12-15T09:00:00+03:00</published>
-    <updated>2026-12-24T09:00:00+03:00</updated>
-    <summary>Press Win + Alt + R inside the game and Windows starts recording. Display mode, frame rate, sound, how to measure the FPS you lose, and how many GB it takes.</summary>
+    <updated>2026-12-28T09:00:00+03:00</updated>
+    <summary>In Kadraj, a zoom starts 0.6 seconds before the first click and ends 1.8 seconds after the last. All the rules, when the picture blurs, and zooming by hand.</summary>
   </entry>
   <entry>
     <title>How to record your Mac’s screen with the computer’s own sound</title>
@@ -93,29 +117,5 @@
     <published>2026-12-14T09:00:00+03:00</published>
     <updated>2026-12-24T09:00:00+03:00</updated>
     <summary>On macOS 27, Include System Audio records your Mac’s own sound. On macOS 26 and earlier you need an extra program. Steps, microphone, permissions, fixes.</summary>
-  </entry>
-  <entry>
-    <title>How to clip on PC</title>
-    <link href="https://kadraj.space/en/how-to-clip-on-pc"/>
-    <id>https://kadraj.space/en/how-to-clip-on-pc</id>
-    <published>2026-12-15T09:00:00+03:00</published>
-    <updated>2026-12-24T09:00:00+03:00</updated>
-    <summary>Win + Alt + G saves what just happened in your game, once background recording is on. Game Bar, the NVIDIA and AMD apps, Steam and Kadraj side by side.</summary>
-  </entry>
-  <entry>
-    <title>Free screen recorders for Windows, compared</title>
-    <link href="https://kadraj.space/en/free-screen-recorders-for-windows"/>
-    <id>https://kadraj.space/en/free-screen-recorders-for-windows</id>
-    <published>2026-12-21T09:00:00+03:00</published>
-    <updated>2026-12-24T09:00:00+03:00</updated>
-    <summary>Snipping Tool, Xbox Game Bar, Clipchamp, OBS Studio, ShareX, Bandicam and Kadraj: time limits, watermarks, camera, editing and streaming, checked December 2026.</summary>
-  </entry>
-  <entry>
-    <title>How does automatic zoom in a screen recording work?</title>
-    <link href="https://kadraj.space/en/blog/automatic-zoom-screen-recording"/>
-    <id>https://kadraj.space/en/blog/automatic-zoom-screen-recording</id>
-    <published>2026-12-14T09:00:00+03:00</published>
-    <updated>2026-12-24T09:00:00+03:00</updated>
-    <summary>In Kadraj, a zoom starts 0.6 seconds before the first click and ends 1.8 seconds after the last. All the rules, when the picture blurs, and zooming by hand.</summary>
   </entry>
 </feed>

@@ -23,6 +23,30 @@
     <summary>Yatay videoyu 9:16 yapmanın iki yolu var: ortasını kırpmak ya da boşluğu bulanık görüntüyle doldurmak. Hangisi ne zaman, Windows ve Mac&#x27;te adım adım.</summary>
   </entry>
   <entry>
+    <title>Windows için ücretsiz ekran kaydı programları</title>
+    <link href="https://kadraj.space/ucretsiz-ekran-kaydi-programlari"/>
+    <id>https://kadraj.space/ucretsiz-ekran-kaydi-programlari</id>
+    <published>2026-12-21T09:00:00+03:00</published>
+    <updated>2026-12-28T09:00:00+03:00</updated>
+    <summary>Ekran Alıntısı Aracı, Xbox Game Bar, Clipchamp, OBS Studio, ShareX, Bandicam ve Kadraj: süre sınırı, filigran, kamera, kurgu ve canlı yayın, Aralık 2026.</summary>
+  </entry>
+  <entry>
+    <title>Oyun oynarken ekran kaydı nasıl alınır?</title>
+    <link href="https://kadraj.space/oyun-oynarken-ekran-kaydi"/>
+    <id>https://kadraj.space/oyun-oynarken-ekran-kaydi</id>
+    <published>2026-12-15T09:00:00+03:00</published>
+    <updated>2026-12-28T09:00:00+03:00</updated>
+    <summary>Oyunun içindeyken Win + Alt + R&#x27;ye bas, Windows kaydı başlatır. Ekran modu, kare hızı, ses, FPS düşüşünü ölçme ve kaydın kaç GB tutacağı bu rehberde.</summary>
+  </entry>
+  <entry>
+    <title>Kamera açmadan yayın nasıl yapılır?</title>
+    <link href="https://kadraj.space/kamerasiz-yayin"/>
+    <id>https://kadraj.space/kamerasiz-yayin</id>
+    <published>2026-12-23T09:00:00+03:00</published>
+    <updated>2026-12-28T09:00:00+03:00</updated>
+    <summary>Yüzünü göstermeden yayın yapmanın ya da video çekmenin yolu: mikrofonunla ağzı oynayan bir karakter. Dört ücretsiz program, kendi çizimini kullanma ve ayarlar.</summary>
+  </entry>
+  <entry>
     <title>Kadraj ile OBS Studio karşılaştırması</title>
     <link href="https://kadraj.space/kadraj-vs-obs"/>
     <id>https://kadraj.space/kadraj-vs-obs</id>
@@ -63,36 +87,28 @@
     <summary>Windows, oyunda az önce olanı Win + Alt + G ile klip olarak kaydeder. Önce Game Bar&#x27;da arka plan kaydını açman gerekir. Adımlar, süre ayarı ve klibin yeri.</summary>
   </entry>
   <entry>
+    <title>İndirdiğin dosyayı SHA-256 ile nasıl doğrularsın?</title>
+    <link href="https://kadraj.space/blog/sha-256-dogrulama"/>
+    <id>https://kadraj.space/blog/sha-256-dogrulama</id>
+    <published>2026-12-14T09:00:00+03:00</published>
+    <updated>2026-12-28T09:00:00+03:00</updated>
+    <summary>Dosyanın SHA-256 özetini Windows&#x27;ta Get-FileHash ya da certutil, Mac&#x27;te shasum hesaplar. Sayfada yazan özetle aynıysa inen dosya, yayımlanan dosyadır.</summary>
+  </entry>
+  <entry>
+    <title>Ekran kaydında otomatik zoom nasıl çalışır?</title>
+    <link href="https://kadraj.space/blog/otomatik-zoom"/>
+    <id>https://kadraj.space/blog/otomatik-zoom</id>
+    <published>2026-12-14T09:00:00+03:00</published>
+    <updated>2026-12-28T09:00:00+03:00</updated>
+    <summary>Kadraj&#x27;da otomatik zoom ilk tıklamadan 0,6 saniye önce başlar, sonuncudan 1,8 saniye sonra biter. Bütün kurallar, keskinlik hesabı ve elle zoom adımları.</summary>
+  </entry>
+  <entry>
     <title>Ekran kaydı kaç GB yer tutar?</title>
     <link href="https://kadraj.space/blog/ekran-kaydi-boyutu"/>
     <id>https://kadraj.space/blog/ekran-kaydi-boyutu</id>
     <published>2026-12-14T09:00:00+03:00</published>
     <updated>2026-12-28T09:00:00+03:00</updated>
     <summary>1 saatlik ekran kaydı 1080p ve 30 karede 3,6 GB, 60 karede 5,4 GB yer tutar. Her süre için hesaplayıcı, 4K&#x27;ya kadar tablo ve dosyayı küçültmenin yolları.</summary>
-  </entry>
-  <entry>
-    <title>İndirdiğin dosyayı SHA-256 ile nasıl doğrularsın?</title>
-    <link href="https://kadraj.space/blog/sha-256-dogrulama"/>
-    <id>https://kadraj.space/blog/sha-256-dogrulama</id>
-    <published>2026-12-14T09:00:00+03:00</published>
-    <updated>2026-12-25T09:00:00+03:00</updated>
-    <summary>Dosyanın SHA-256 özetini Windows&#x27;ta Get-FileHash ya da certutil, Mac&#x27;te shasum hesaplar. Sayfada yazan özetle aynıysa inen dosya, yayımlanan dosyadır.</summary>
-  </entry>
-  <entry>
-    <title>Windows için ücretsiz ekran kaydı programları</title>
-    <link href="https://kadraj.space/ucretsiz-ekran-kaydi-programlari"/>
-    <id>https://kadraj.space/ucretsiz-ekran-kaydi-programlari</id>
-    <published>2026-12-21T09:00:00+03:00</published>
-    <updated>2026-12-24T09:00:00+03:00</updated>
-    <summary>Ekran Alıntısı Aracı, Xbox Game Bar, Clipchamp, OBS Studio, ShareX, Bandicam ve Kadraj: süre sınırı, filigran, kamera, kurgu ve canlı yayın, Aralık 2026.</summary>
-  </entry>
-  <entry>
-    <title>Oyun oynarken ekran kaydı nasıl alınır?</title>
-    <link href="https://kadraj.space/oyun-oynarken-ekran-kaydi"/>
-    <id>https://kadraj.space/oyun-oynarken-ekran-kaydi</id>
-    <published>2026-12-15T09:00:00+03:00</published>
-    <updated>2026-12-24T09:00:00+03:00</updated>
-    <summary>Oyunun içindeyken Win + Alt + R&#x27;ye bas, Windows kaydı başlatır. Ekran modu, kare hızı, ses, FPS düşüşünü ölçme ve kaydın kaç GB tutacağı bu rehberde.</summary>
   </entry>
   <entry>
     <title>Mac&#x27;te bilgisayarın sesiyle ekran kaydı nasıl alınır?</title>
@@ -103,27 +119,11 @@
     <summary>macOS 27&#x27;de Sistem Sesini Dahil Et seçeneği bilgisayarın sesini de kaydeder. macOS 26 ve öncesinde ek bir program gerekir. Adımlar, mikrofon ve izinler.</summary>
   </entry>
   <entry>
-    <title>Kamera açmadan yayın nasıl yapılır?</title>
-    <link href="https://kadraj.space/kamerasiz-yayin"/>
-    <id>https://kadraj.space/kamerasiz-yayin</id>
-    <published>2026-12-23T09:00:00+03:00</published>
-    <updated>2026-12-24T09:00:00+03:00</updated>
-    <summary>Yüzünü göstermeden yayın yapmanın ya da video çekmenin yolu: mikrofonunla ağzı oynayan bir karakter. Dört ücretsiz program, kendi çizimini kullanma ve ayarlar.</summary>
-  </entry>
-  <entry>
     <title>Xbox Game Bar kayıt almıyorsa ne yapmalı?</title>
     <link href="https://kadraj.space/blog/xbox-game-bar-kayit-almiyor"/>
     <id>https://kadraj.space/blog/xbox-game-bar-kayit-almiyor</id>
     <published>2026-12-14T09:00:00+03:00</published>
     <updated>2026-12-24T09:00:00+03:00</updated>
     <summary>Xbox Game Bar kaydetmiyorsa oyun çoğu zaman tam ekrandadır ya da Game Bar onu oyun olarak tanımamıştır. Microsoft&#x27;un çözümleri, belirtiye göre sıralı.</summary>
-  </entry>
-  <entry>
-    <title>Ekran kaydında otomatik zoom nasıl çalışır?</title>
-    <link href="https://kadraj.space/blog/otomatik-zoom"/>
-    <id>https://kadraj.space/blog/otomatik-zoom</id>
-    <published>2026-12-14T09:00:00+03:00</published>
-    <updated>2026-12-24T09:00:00+03:00</updated>
-    <summary>Kadraj&#x27;da otomatik zoom ilk tıklamadan 0,6 saniye önce başlar, sonuncudan 1,8 saniye sonra biter. Bütün kurallar, keskinlik hesabı ve elle zoom adımları.</summary>
   </entry>
 </feed>
