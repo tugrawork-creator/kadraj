@@ -12,6 +12,8 @@ namespace Kadraj.Models
         public string Name;
         /// <summary>The same in all languages</summary>
         public string Key;
+        /// <summary>What Claude and ChatGPT call it (EditPlan)</summary>
+        public string Id;
         public SubtitleStyle Style;
 
         static List<SubtitleDesign> known;
@@ -23,42 +25,42 @@ namespace Kadraj.Models
                 if (known != null) return known;
                 List<SubtitleDesign> all = new List<SubtitleDesign>();
                 // The four of before 3.0 need nothing that an older Kadraj does not know.
-                Add(all, "Klasik", new SubtitleStyle { HighlightsWord = false });
-                Add(all, "Sade", new SubtitleStyle { Look = SubtitleLook.Outline, HighlightsWord = false });
-                Add(all, "Vurgulu", new SubtitleStyle { Length = SubtitleLength.OneLine });
-                Add(all, "Canlı", new SubtitleStyle { Look = SubtitleLook.Outline, Length = SubtitleLength.FewWords });
-                Add(all, "Patlayan", new SubtitleStyle
+                Add(all, "Klasik", "classic", new SubtitleStyle { HighlightsWord = false });
+                Add(all, "Sade", "plain", new SubtitleStyle { Look = SubtitleLook.Outline, HighlightsWord = false });
+                Add(all, "Vurgulu", "highlighted", new SubtitleStyle { Length = SubtitleLength.OneLine });
+                Add(all, "Canlı", "lively", new SubtitleStyle { Look = SubtitleLook.Outline, Length = SubtitleLength.FewWords });
+                Add(all, "Patlayan", "pop", new SubtitleStyle
                 {
                     Look = SubtitleLook.Outline, Length = SubtitleLength.FewWords, Font = "Manrope", Weight = 800, Capitals = true, Edge = 0.2, Motion = SubtitleMotion.Pop
                 });
-                Add(all, "Karaoke", new SubtitleStyle
+                Add(all, "Karaoke", "karaoke", new SubtitleStyle
                 {
                     Look = SubtitleLook.Outline, Length = SubtitleLength.OneLine, Font = "Manrope", Weight = 800, Edge = 0.18, Spoken = SpokenLook.Fill, HighlightColor = Rgba.Hex(0x39FF88)
                 });
-                Add(all, "Kutulu", new SubtitleStyle
+                Add(all, "Kutulu", "boxed", new SubtitleStyle
                 {
                     Look = SubtitleLook.Outline, Length = SubtitleLength.FewWords, Font = "Manrope", Weight = 800, Edge = 0.14, Spoken = SpokenLook.Box, HighlightColor = Rgba.Hex(0x7C4DFF)
                 });
-                Add(all, "Tek Söz", new SubtitleStyle
+                Add(all, "Tek Söz", "one word", new SubtitleStyle
                 {
                     Look = SubtitleLook.Outline, Length = SubtitleLength.FewWords, HighlightsWord = false, Font = "Impact", Weight = 400, Capitals = true, Edge = 0.16,
                     Spoken = SpokenLook.Alone, Motion = SubtitleMotion.Pop
                 });
-                Add(all, "Espor", new SubtitleStyle
+                Add(all, "Espor", "esports", new SubtitleStyle
                 {
                     Look = SubtitleLook.Outline, Length = SubtitleLength.FewWords, Font = "Bahnschrift", Weight = 700, Italic = true, Capitals = true, Edge = 0.12,
                     Shadow = 0.08, ShadowColor = Rgba.Hex(0xE0243C), Motion = SubtitleMotion.Slide, HighlightColor = Rgba.Hex(0x29E6FF)
                 });
-                Add(all, "Çizgi Roman", new SubtitleStyle
+                Add(all, "Çizgi Roman", "comic", new SubtitleStyle
                 {
                     Look = SubtitleLook.Outline, Length = SubtitleLength.FewWords, Font = "Comic Sans MS", Weight = 700, Edge = 0.24, Motion = SubtitleMotion.Jump
                 });
-                Add(all, "Daktilo", new SubtitleStyle
+                Add(all, "Daktilo", "typewriter", new SubtitleStyle
                 {
                     Look = SubtitleLook.Outline, Length = SubtitleLength.OneLine, Font = "Consolas", Weight = 700, Edge = 0.12, Spoken = SpokenLook.Typed, HighlightColor = Rgba.Hex(0x39FF88)
                 });
                 // Dark letters: SubtitlePainter makes them so on a light plate.
-                Add(all, "Manşet", new SubtitleStyle
+                Add(all, "Manşet", "headline", new SubtitleStyle
                 {
                     Length = SubtitleLength.OneLine, HighlightsWord = false, Font = "Manrope", Weight = 800, Capitals = true, BoxColor = Rgba.Hex(0xFFD60A),
                     Motion = SubtitleMotion.Appear
@@ -67,9 +69,9 @@ namespace Kadraj.Models
             }
         }
 
-        static void Add(List<SubtitleDesign> all, string name, SubtitleStyle style)
+        static void Add(List<SubtitleDesign> all, string name, string id, SubtitleStyle style)
         {
-            all.Add(new SubtitleDesign { Name = Text.Get(name), Key = name, Style = style });
+            all.Add(new SubtitleDesign { Name = Text.Get(name), Key = name, Id = id, Style = style });
         }
 
         public void ApplyTo(SubtitleStyle s)

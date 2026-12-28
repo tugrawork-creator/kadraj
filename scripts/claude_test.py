@@ -387,6 +387,12 @@ def test_editing():
     check("makes a version", text.startswith("Made a new version") and p["name"].endswith(" (Claude)") and "as it was" in text, text)
     check("with everything that was asked for", [c["speed"] for c in p["clips"]] == [1, 2] and p["cameraStyle"]["corner"] == "topRight" and len(p["layouts"]) == 1 and p["zooms"][0]["scale"] == 1.5
           and p["subtitles"]["visible"], p)
+    if not IS_MAC:
+        said, styled, _ = edit(number, keep=[{"from": 0, "to": 5}], subtitles={"style": "karaoke", "position": "top"})
+        s = project_of("versions", styled)["subtitles"]
+        check("subtitles in a finished look", s["visible"] and s["position"] == "top" and s.get("spoken") == "fill" and "subtitles: style karaoke" in k.use("read_recording", recording=styled)[0], (s, said))
+        said, _, _ = edit(number, keep=[{"from": 0, "to": 5}], subtitles={"style": "neon"})
+        check("names the looks there are", "karaoke" in said and "one word" in said, said)
     check("says what is where in the video", "9.6-12 at speed 2 -> in the video 5-6.2" in text, text)
     text, cut, _ = edit(number, keep=[{"from": 0.35, "to": 6}])
     check("cuts beside a word, not in it", 'inside of the word "Merhaba,"' in text and 'inside of the word "ekranı"' in text and 0 < project_of("versions", cut)["clips"][0]["sourceStart"] < 0.2, text)

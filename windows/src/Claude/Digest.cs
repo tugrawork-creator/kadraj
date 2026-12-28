@@ -288,6 +288,12 @@ namespace Kadraj.Claude
 
         static readonly string[] Views = { "corner", "beside", "full", "hidden" };
 
+        static string StyleOf(SubtitleStyle s)
+        {
+            SubtitleDesign design = SubtitleDesign.All.Find(d => d.Matches(s));
+            return design == null ? "" : "style " + design.Id + ", ";
+        }
+
         static string NameOf(object value)
         {
             StringBuilder b = new StringBuilder();
@@ -367,7 +373,7 @@ namespace Kadraj.Claude
             if (seen < 0.6 * width * height)
                 b.Append("  " + (main.Kind == LayoutKind.Split ? "Recording and camera fill" : "The recording fills") + " only " + Say(seen / (width * (double)height) * 100, 0) + " % of the picture.\n");
             if (p.Screen.HasPointer) b.Append("pointer: " + (p.CursorStyle.Visible ? "visible, size " + Say(p.CursorStyle.Size) : "not visible") + "\n");
-            if (events.Spoken != null) b.Append("subtitles: " + (p.Subtitles.Visible ? NameOf(p.Subtitles.Look) + ", " + NameOf(p.Subtitles.Length) + ", " + NameOf(p.Subtitles.Position) : "off") + "\n");
+            if (events.Spoken != null) b.Append("subtitles: " + (p.Subtitles.Visible ? StyleOf(p.Subtitles) + NameOf(p.Subtitles.Look) + ", " + NameOf(p.Subtitles.Length) + ", " + NameOf(p.Subtitles.Position) : "off") + "\n");
             List<Mask> found = p.Masks.FindAll(m => m.Origin != null);
             if (found.Count > 0)
                 b.Append("hidden: " + found.Count + (found.Count == 1 ? " place" : " places") + " between " + Say(found.Min(m => m.Start)) + " and " + Say(found.Max(m => m.End)) + ", covered by Kadraj because "

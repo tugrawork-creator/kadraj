@@ -400,6 +400,9 @@ namespace Kadraj.Claude
             if (subtitles == null) return;
             SubtitleStyle style = project.Subtitles;
             bool? visible = subtitles.Flag("visible");
+            // One of the looks that Kadraj brings along. What is said beside it counts more than what the look has.
+            int design = subtitles.Choice("style", SubtitleDesign.All.Select(d => d.Id).ToArray());
+            if (design >= 0) SubtitleDesign.All[design].ApplyTo(style);
             int look = subtitles.Choice("look", "box", "outline"), length = subtitles.Choice("length", "two lines", "one line", "few words"),
                 position = subtitles.Choice("position", "bottom", "middle", "top");
             style.Visible = visible ?? true;

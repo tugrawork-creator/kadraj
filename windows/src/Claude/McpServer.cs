@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Threading;
 using Kadraj.App;
@@ -73,6 +74,7 @@ namespace Kadraj.Claude
                             + EditPlan.DescribeCharacters() + ". own, own 2 ... are those that the user has drawn, list_recordings tells which ones there are. none: the camera again, or nobody. "
                             + "camera says where it is seen, as with a real one. Only if the user wants one." }
                     };
+                    ((Dictionary<string, object>)((Dictionary<string, object>)properties["subtitles"])["properties"])["style"] = StylesOfSubtitles();
                     properties["character_card"] = new Dictionary<string, object>
                     {
                         { "type", "boolean" },
@@ -81,6 +83,18 @@ namespace Kadraj.Claude
                     };
                 }
             return tools;
+        }
+
+        static object StylesOfSubtitles()
+        {
+            return new Dictionary<string, object>
+            {
+                { "type", "string" }, { "enum", new List<object>(SubtitleDesign.All.Select(d => d.Id)) },
+                { "description", "A finished look: letters, edge, colours, movement, and how much is shown at once. classic, plain: two calm lines. highlighted, lively: the spoken word in another colour. "
+                    + "pop: large capitals, each word jumps out as it is said. karaoke: the words fill with colour. boxed: the spoken word in a coloured box. one word: one at a time, large. "
+                    + "esports: slanted with a hard shadow. comic: comic letters with a thick edge, words hop. typewriter: words come as they are said. headline: dark capitals on a yellow plate. "
+                    + "For short vertical clips lively, pop, boxed or one word; for lessons classic or highlighted. look and length change that of the style." }
+            };
         }
 
         /// <summary>The sign that a process only answers questions here. It may go on for days, also when Kadraj was renewed meanwhile.</summary>
