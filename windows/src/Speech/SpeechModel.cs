@@ -26,7 +26,7 @@ namespace Kadraj.Speech
         static SpeechModel[] All =
         {
             new SpeechModel { Language = "tr", Name = "tr-1", Size = 34553833, Hash = "9b90f6ce1419bb083a87824f41c7d4b30e309107a693706330fa5b13d19f9fa7" },
-            new SpeechModel { Language = "en", Name = "en-1", Size = 104600000, Hash = "" },
+            new SpeechModel { Language = "en", Name = "en-1", Size = 104588024, Hash = "daf9ff56875eb12d9fec204b340653baa9c0875149d4504320584b96dae382dc" },
         };
 
         /// <summary>One window fetches it, the others wait for that.</summary>

@@ -27,7 +27,11 @@ MODELS = {
                  notice='ufakzeka-kulak, https://huggingface.co/ufakai/ufakzeka-kulak, Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0). Changed for Kadraj: written down in ONNX opset 11.'),
     # English. Parakeet TDT 110M by NVIDIA: CC BY 4.0. Packed for ONNX by the makers of sherpa-onnx.
     'en-1': dict(archive=SHERPA + 'sherpa-onnx-nemo-parakeet_tdt_transducer_110m-en-36000-int8.tar.bz2',
-                 sha={},
+                 sha={'archive': 'f628312e9fdf8686374cb01a69425c41732529d540860311f16f37cbc32cfe9b',
+                      'encoder.int8.onnx': '0f35509ddeb9b39002fb077d979a9fe74f06eb0bc4dd5c34f512f82e5111d657',
+                      'decoder.int8.onnx': 'f7c331c5504c2e593c76ed22b728e3f554af6c4a383dde862e719ced08b1da19',
+                      'joiner.int8.onnx': 'bf7dff69e9f2cdbe9943d70da358f38b361c115ba0105bae7e908e0d6ec782f6',
+                      'tokens.txt': '450e56bd2f036fe5b6aa821865838cc5aa9d8b0106134ce9a9ba0664abe6cd10'},
                  notice='Parakeet TDT-CTC 110M by NVIDIA, https://huggingface.co/nvidia/parakeet-tdt_ctc-110m, Creative Commons Attribution 4.0 (https://creativecommons.org/licenses/by/4.0/). Written down as ONNX by the sherpa-onnx project (https://github.com/k2-fsa/sherpa-onnx). Changed for Kadraj: written down in ONNX opset 11.'),
 }
 
