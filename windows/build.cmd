@@ -9,7 +9,7 @@ set DEBUG=/debug:pdbonly
 if "%~1"=="release" set DEBUG=/debug-
 if not exist build mkdir build
 rem WPF finds fonts inside a program only under this name, and in the form that ResourceWriter makes.
-powershell -NoProfile -NonInteractive -Command "$ErrorActionPreference = 'Stop'; $w = New-Object System.Resources.ResourceWriter (Join-Path (Get-Location) 'build\Kadraj.g.resources'); foreach ($f in Get-ChildItem res\fonts\*.ttf) { $w.AddResource('fonts/' + $f.Name, [IO.Stream][IO.File]::OpenRead($f.FullName)) }; $w.Close()"
+powershell -NoProfile -NonInteractive -Command "$ErrorActionPreference = 'Stop'; $w = New-Object System.Resources.ResourceWriter (Join-Path (Get-Location) 'build\Kadraj.g.resources'); foreach ($f in Get-ChildItem res\fonts\*.ttf, res\letters\*.ttf) { $w.AddResource($f.Directory.Name + '/' + $f.Name, [IO.Stream][IO.File]::OpenRead($f.FullName)) }; $w.Close()"
 if errorlevel 1 exit /b 1
 "%FW%\csc.exe" /nologo /noconfig /utf8output /codepage:65001 /target:winexe /platform:x64 /optimize+ /unsafe %DEBUG% ^
  /warn:4 /nowarn:0649 /out:build\Kadraj.exe /win32manifest:res\app.manifest /win32icon:res\kadraj.ico ^
@@ -27,6 +27,7 @@ if errorlevel 1 exit /b 1
  /res:..\Resources\en.lproj\Localizable.stringsdict,en.stringsdict ^
  /res:res\en.strings,en.windows.strings ^
  /res:res\kadraj.ico,kadraj.ico ^
+ /res:res\licenses.txt,licenses.txt ^
  /res:..\Resources\claude\tools.json,claude.tools.json ^
  /res:..\Resources\claude\instructions.txt,claude.instructions.txt ^
  /res:..\Resources\claude\panel.txt,claude.panel.txt ^

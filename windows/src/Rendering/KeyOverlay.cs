@@ -92,7 +92,8 @@ namespace Kadraj.Rendering
             if (hasSubtitles)
             {
                 // As high as the longest ones: the shortcut does not depend on what is being said.
-                double strip = (style.Length == SubtitleLength.TwoLines ? 2.9 : 1.65) * Subtitles.FontSize(style) * unit;
+                bool hasTwo = style.Length == SubtitleLength.TwoLines;
+                double size = Subtitles.FontSize(style) * unit, strip = Math.Max((hasTwo ? 2.9 : 1.65) * size, SubtitlePainter.HeightOf(style, hasTwo ? 2 : 1, size * (style.Spoken == SpokenLook.Alone ? SubtitleOverlay.AloneScale : 1)));
                 double y = Subtitles.Top(style.Position, (double)scene.Width / scene.Height, scene.Height, strip);
                 said = new Area(0, y, scene.Width, y + strip);
                 if (said.Top - 48 * unit - height >= 0) places.Add(said.Top - 24 * unit - height);

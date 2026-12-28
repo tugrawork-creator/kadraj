@@ -227,10 +227,11 @@ namespace Kadraj.Editor
             string thick = Text.Get("Kenar kalınlığı");
             return Section(Text.Get("Yazı Tipi"),
                 FontList(),
-                Named(Text.Get("Harf kalınlığı"), Choice(Text.Get("Harf kalınlığı"), new[] { Text.Get("Normal"), Text.Get("Kalın harf"), Text.Get("En kalın") },
-                    delegate(Project p) { int w = p.Subtitles.Weight ?? (p.Subtitles.Look == SubtitleLook.Box ? 600 : 700); return w < 550 ? 0 : w < 750 ? 1 : 2; }, (p, i) => p.Subtitles.Weight = i == 0 ? 400 : i == 1 ? 700 : 800)),
-                Switch(Text.Get("Büyük harf"), Text.Get("Büyük harf"), p => p.Subtitles.Capitals ?? false, (p, v) => p.Subtitles.Capitals = v ? true : (bool?)null),
-                Switch(Text.Get("Eğik"), Text.Get("Eğik"), p => p.Subtitles.Italic ?? false, (p, v) => p.Subtitles.Italic = v ? true : (bool?)null),
+                // A font of ours may have but one of these.
+                ShownWhile(() => SubtitleFont.HasWeights(Project.Subtitles.Font), Named(Text.Get("Harf kalınlığı"), Choice(Text.Get("Harf kalınlığı"), new[] { Text.Get("Normal"), Text.Get("Kalın harf"), Text.Get("En kalın") },
+                    delegate(Project p) { int w = p.Subtitles.Weight ?? (p.Subtitles.Look == SubtitleLook.Box ? 600 : 700); return w < 550 ? 0 : w < 750 ? 1 : 2; }, (p, i) => p.Subtitles.Weight = i == 0 ? 400 : i == 1 ? 700 : 800))),
+                ShownWhile(() => SubtitleFont.HasSmallLetters(Project.Subtitles.Font), Switch(Text.Get("Büyük harf"), Text.Get("Büyük harf"), p => p.Subtitles.Capitals ?? false, (p, v) => p.Subtitles.Capitals = v ? true : (bool?)null)),
+                ShownWhile(() => SubtitleFont.StandsUpright(Project.Subtitles.Font), Switch(Text.Get("Eğik"), Text.Get("Eğik"), p => p.Subtitles.Italic ?? false, (p, v) => p.Subtitles.Italic = v ? true : (bool?)null)),
                 Divider(),
                 Listed(Text.Get("Söylenen söz"), Text.Get("Söylenen sözün görünüşü"), new[] { Text.Get("Renk değiştirir"), Text.Get("Kutu içinde"), Text.Get("Renk dolar"), Text.Get("Tek başına"), Text.Get("Yazıldıkça gelir") },
                     p => (int)(p.Subtitles.Spoken ?? SpokenLook.Colour), delegate(Project p, int i)

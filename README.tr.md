@@ -302,4 +302,6 @@ için ONNX'in daha eski bir sürümüne çevrildi (`scripts/speech_model.py`), a
 - İngilizce: NVIDIA'nın [Parakeet TDT-CTC 110M](https://huggingface.co/nvidia/parakeet-tdt_ctc-110m) modeli,
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx)'in paketlediği hâliyle
 
-Uygulamadaki yazı tipi [Manrope](https://github.com/sharanda/manrope), lisansı [SIL Open Font License](windows/res/fonts/OFL.txt).
+Uygulamadaki yazı tipi [Manrope](https://github.com/sharanda/manrope). Altyazılar için Windows'ta Kadraj'la şunlar da gelir: Anton, Bangers, Barlow
+Condensed, Bebas Neue, Kanit, Montserrat, Pixelify Sans, Poppins, Russo One (hepsi Manrope gibi [SIL Open Font License](windows/res/fonts/OFL.txt) ile) ve
+Luckiest Guy (Apache License 2.0). Kime ait oldukları [licenses.txt](windows/res/licenses.txt) dosyasında yazar; uygulama bunu Kadraj Hakkında > Lisanslar'da gösterir.

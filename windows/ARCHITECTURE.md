@@ -640,6 +640,13 @@ written by whoever the user has connected (`Accounts`); only the text goes there
 of the user. That key is deleted when Kadraj starts (`Accounts.ForgetWiro`), unless an older Kadraj that came the other way
 (Store or download) is on this computer as well and may still need it.
 
+`SubtitlePainter` draws the lines, `SubtitleDesign` has the twelve looks. Their fonts are in `res/letters`, unchanged as their makers
+published them, and apart from the font of the program: Windows opens all files of a folder as soon as it needs one. `SubtitleFont`
+knows which weights each of them has, because Windows fattens a font without a bold one, and which have only capital letters: those
+would show "ılık" and "ilik" alike, so their text is made of Turkish capitals first. It also keeps "fi" from becoming one sign without
+a dot. Another font needs a line there and one in `res/licenses.txt`, which is what "Kadraj Hakkında" shows; `--speech-test` looks for
+its letters, its licence and whether it fits.
+
 `ReadyClip` puts it together for the page "Yapay Zekâ": the best moment, upright, with subtitles in the look that was chosen. The
 video can be edited meanwhile, so what is covered in it is looked up at the very end.
 

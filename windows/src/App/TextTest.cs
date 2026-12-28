@@ -413,6 +413,21 @@ namespace Kadraj.App
             SeekToSubtitle(m);
             ShootText(w, "subtitles-designs");
 
+            Func<string, bool> isOffered = title => All<TextBlock>(page).Any(t => t.IsVisible && t.Text == Text.Get(title));
+            Check(!isOffered("Harf kalınlığı") && isOffered("Büyük harf") && isOffered("Eğik"), "tek kalınlığı olan yazıda kalınlık sorulmuyor");
+            m.Update("a", x => x.Subtitles.Font = "Bangers", false);
+            Wait(50);
+            Check(!isOffered("Büyük harf") && isOffered("Eğik"), "küçük harfi olmayan yazıda büyük harf sorulmuyor");
+            m.Undo();
+            m.Update("a", x => x.Subtitles.Font = "Kanit", false);
+            Wait(50);
+            Check(isOffered("Büyük harf") && !isOffered("Eğik"), "kendiliğinden eğik olan yazıda eğiklik sorulmuyor");
+            m.Undo();
+            m.Update("a", x => x.Subtitles.Font = "Manrope", false);
+            Wait(50);
+            Check(isOffered("Harf kalınlığı") && isOffered("Büyük harf") && isOffered("Eğik"), "Manrope'ta hepsi soruluyor");
+            m.Undo();
+            Wait(50);
             Picker fonts = All<Picker>(page).First(p => AutomationProperties.GetName(p) == Text.Get("Altyazı yazı tipi"));
             fonts.BringIntoView();
             Wait(100);
@@ -421,14 +436,14 @@ namespace Kadraj.App
             ShootText(w, "subtitles-letters");
             fonts.IsDropDownOpen = true;
             Check(WaitFor(() => fonts.Items.Count > 15, 20000), "bilgisayardaki yazı tipleri geldi: " + fonts.Items.Count);
-            Check(now().Font == "Manrope", "liste dolarken yazı tipi değişmedi");
+            Check(now().Font == "Poppins", "liste dolarken yazı tipi değişmedi");
             fonts.SelectedIndex = fonts.Items.Count - 1;
             fonts.IsDropDownOpen = false;
             Wait(300);
-            Check(now().Font != null && now().Font != "Manrope", "yazı tipi seçildi");
+            Check(now().Font != null && now().Font != "Poppins", "yazı tipi seçildi");
             Shoot(w, "editor-subtitles-font");
             m.Undo();
-            Check(now().Font == "Manrope", "geri alındı");
+            Check(now().Font == "Poppins", "geri alındı");
             Press(Button(page, "Canlı"));
             ((ScrollViewer)All<ScrollViewer>(page).First(v => v.IsVisible)).ScrollToTop();
         }

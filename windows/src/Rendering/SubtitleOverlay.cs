@@ -160,7 +160,7 @@ namespace Kadraj.Rendering
         }
 
         /// <summary>A single word may be larger than those that have to share a line.</summary>
-        const double AloneScale = 1.5;
+        public const double AloneScale = 1.5;
 
         /// <param name="corner">Where the drawing of the whole lines is in the video</param>
         /// <param name="place">Where this picture is in that drawing</param>

@@ -29,31 +29,32 @@ namespace Kadraj.Models
                 Add(all, "Sade", "plain", new SubtitleStyle { Look = SubtitleLook.Outline, HighlightsWord = false });
                 Add(all, "Vurgulu", "highlighted", new SubtitleStyle { Length = SubtitleLength.OneLine });
                 Add(all, "Canlı", "lively", new SubtitleStyle { Look = SubtitleLook.Outline, Length = SubtitleLength.FewWords });
+                // A weight that a font of ours does not have is that of the next font the user chooses for this look.
                 Add(all, "Patlayan", "pop", new SubtitleStyle
                 {
-                    Look = SubtitleLook.Outline, Length = SubtitleLength.FewWords, Font = "Manrope", Weight = 800, Capitals = true, Edge = 0.2, Motion = SubtitleMotion.Pop
+                    Look = SubtitleLook.Outline, Length = SubtitleLength.FewWords, Font = "Anton", Weight = 800, Capitals = true, Edge = 0.2, Motion = SubtitleMotion.Pop
                 });
                 Add(all, "Karaoke", "karaoke", new SubtitleStyle
                 {
-                    Look = SubtitleLook.Outline, Length = SubtitleLength.OneLine, Font = "Manrope", Weight = 800, Edge = 0.18, Spoken = SpokenLook.Fill, HighlightColor = Rgba.Hex(0x39FF88)
+                    Look = SubtitleLook.Outline, Length = SubtitleLength.OneLine, Font = "Barlow Condensed", Weight = 800, Edge = 0.18, Spoken = SpokenLook.Fill, HighlightColor = Rgba.Hex(0x39FF88)
                 });
                 Add(all, "Kutulu", "boxed", new SubtitleStyle
                 {
-                    Look = SubtitleLook.Outline, Length = SubtitleLength.FewWords, Font = "Manrope", Weight = 800, Edge = 0.14, Spoken = SpokenLook.Box, HighlightColor = Rgba.Hex(0x7C4DFF)
+                    Look = SubtitleLook.Outline, Length = SubtitleLength.FewWords, Font = "Poppins", Weight = 700, Edge = 0.14, Spoken = SpokenLook.Box, HighlightColor = Rgba.Hex(0x7C4DFF)
                 });
                 Add(all, "Tek Söz", "one word", new SubtitleStyle
                 {
-                    Look = SubtitleLook.Outline, Length = SubtitleLength.FewWords, HighlightsWord = false, Font = "Impact", Weight = 400, Capitals = true, Edge = 0.16,
+                    Look = SubtitleLook.Outline, Length = SubtitleLength.FewWords, HighlightsWord = false, Font = "Bebas Neue", Weight = 800, Capitals = true, Edge = 0.16,
                     Spoken = SpokenLook.Alone, Motion = SubtitleMotion.Pop
                 });
                 Add(all, "Espor", "esports", new SubtitleStyle
                 {
-                    Look = SubtitleLook.Outline, Length = SubtitleLength.FewWords, Font = "Bahnschrift", Weight = 700, Italic = true, Capitals = true, Edge = 0.12,
+                    Look = SubtitleLook.Outline, Length = SubtitleLength.FewWords, Font = "Kanit", Weight = 900, Italic = true, Capitals = true, Edge = 0.12,
                     Shadow = 0.08, ShadowColor = Rgba.Hex(0xE0243C), Motion = SubtitleMotion.Slide, HighlightColor = Rgba.Hex(0x29E6FF)
                 });
                 Add(all, "Çizgi Roman", "comic", new SubtitleStyle
                 {
-                    Look = SubtitleLook.Outline, Length = SubtitleLength.FewWords, Font = "Comic Sans MS", Weight = 700, Edge = 0.24, Motion = SubtitleMotion.Jump
+                    Look = SubtitleLook.Outline, Length = SubtitleLength.FewWords, Font = "Luckiest Guy", Weight = 800, Capitals = true, Edge = 0.24, Motion = SubtitleMotion.Jump
                 });
                 Add(all, "Daktilo", "typewriter", new SubtitleStyle
                 {
@@ -62,7 +63,7 @@ namespace Kadraj.Models
                 // Dark letters: SubtitlePainter makes them so on a light plate.
                 Add(all, "Manşet", "headline", new SubtitleStyle
                 {
-                    Length = SubtitleLength.OneLine, HighlightsWord = false, Font = "Manrope", Weight = 800, Capitals = true, BoxColor = Rgba.Hex(0xFFD60A),
+                    Length = SubtitleLength.OneLine, HighlightsWord = false, Font = "Montserrat", Weight = 800, Capitals = true, BoxColor = Rgba.Hex(0xFFD60A),
                     Motion = SubtitleMotion.Appear
                 });
                 return known = all;

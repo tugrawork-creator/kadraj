@@ -6,6 +6,9 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using Kadraj.Assistant;
 using Kadraj.Editor;
 using Kadraj.Export;
@@ -82,6 +85,117 @@ namespace Kadraj.App
             Func<int?, bool, SubtitleFont> font = (weight, isItalic) => SubtitleFont.Of(new SubtitleStyle { Look = SubtitleLook.Outline, Weight = weight, Italic = isItalic ? true : (bool?)null });
             Check(font(null, false).Face.Weight.ToOpenTypeWeight() == 700 && font(400, false).Face.Weight.ToOpenTypeWeight() == 400 && font(800, true).Face.Style == System.Windows.FontStyles.Italic && font(400, false).Face.Style == System.Windows.FontStyles.Normal
                 && SubtitleFont.Of(new SubtitleStyle()).Face.Weight.ToOpenTypeWeight() == 600 && SubtitleFont.Of(new SubtitleStyle { Capitals = true }).Scale != 1 && SubtitleFont.Of(new SubtitleStyle()).Scale == 1, "Windows yazısının kalınlığı ve eğikliği seçildiği gibi");
+            TestFonts();
+        }
+
+        /// <summary>The fonts that Kadraj brings along: found, whole, and nothing of theirs is cut off.</summary>
+        static void TestFonts()
+        {
+            const string needed = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789ĞğİıŞşÇçÖöÜü.,:;?!'\"()-…’“”%&";
+            string licenses = Rendering.Resources.Text("licenses.txt");
+            List<string> wrong = new List<string>();
+            foreach (string name in SubtitleFont.Names)
+            {
+                foreach (int weight in new[] { 400, 700, 800 })
+                {
+                    SubtitleFont font = SubtitleFont.Of(new SubtitleStyle { Look = SubtitleLook.Outline, Font = name, Weight = weight });
+                    GlyphTypeface face;
+                    // Fattened by Windows, or that of another font: then ours is not as it was drawn.
+                    if (!font.Face.TryGetGlyphTypeface(out face) || !face.FamilyNames.Values.Contains(name) && !face.Win32FamilyNames.Values.Any(n => n.StartsWith(name)) || face.StyleSimulations != StyleSimulations.None)
+                    {
+                        wrong.Add(name + " " + weight);
+                        continue;
+                    }
+                    if (needed.Any(c => !face.CharacterToGlyphMap.ContainsKey(c))) wrong.Add(name + ": harf eksik");
+                    // In a font without small letters "ı" and "i" are the same.
+                    Func<char, Rect> shape = c => face.GetGlyphOutline(face.CharacterToGlyphMap[c], 100, 100).Bounds;
+                    if ((shape('ı') == shape('i')) == SubtitleFont.HasSmallLetters(name) || font.IsCapital == SubtitleFont.HasSmallLetters(name)) wrong.Add(name + ": küçük harf");
+                    string owner = face.Copyrights.Values.First();
+                    if (!licenses.Contains("\n" + name + ": " + owner.Substring(0, Math.Min(70, owner.Length)))) wrong.Add(name + ": lisansı yok");
+                }
+            }
+            Check(wrong.Count == 0 && SubtitleFont.Names.Count == 11, "yanında gelen 11 yazı tipi tam" + (wrong.Count == 0 ? "" : ": " + string.Join(", ", wrong)));
+            wrong.Clear();
+            List<SubtitleStyle> styles = SubtitleDesign.All.ConvertAll(d => d.Style);
+            foreach (string name in SubtitleFont.Names)
+                foreach (bool isCapital in new[] { false, true })
+                    foreach (bool isItalic in new[] { false, true })
+                    {
+                        styles.Add(new SubtitleStyle { Look = SubtitleLook.Outline, Font = name, Weight = 800, Capitals = isCapital, Italic = isItalic, Edge = 0.2, Shadow = 0.08 });
+                        styles.Add(new SubtitleStyle { Look = SubtitleLook.Outline, Font = name, Weight = 800, Capitals = isCapital, Italic = isItalic, Edge = 0.4 });
+                    }
+            const int size = 40;
+            foreach (SubtitleStyle style in styles)
+            {
+                string title = (style.Font ?? "Windows") + (style.Capitals ?? false ? " büyük" : "") + (style.Italic ?? false ? " eğik" : "") + string.Format(CultureInfo.InvariantCulture, " {0} {1}", style.Edge, style.Shadow);
+                foreach (string[] texts in new[] { new[] { "jĞİ gjpqy Gördü", "Çığ ŞÇ gitti!" }, new[] { "Âbç köfte KEKİ", "fikir ÖÇ TOF" }, new[] { "Söz verdiK", "ĞÜ gelsin mİ" } })
+                {
+                    SubtitlePainter painter = Lined(style, size, texts);
+                    int width, height;
+                    // See SubtitlePainter.IsAsBefore: of those only the letters and the black edge
+                    byte[] pixels = Drawn(painter, false, out width, out height);
+                    int least = style.Edge.HasValue ? 12 : 72;
+                    if (HasInk(pixels, width, 0, 0, RoomAround, height, least) || HasInk(pixels, width, width - RoomAround, 0, width, height, least)) wrong.Add(title + " yanda: " + string.Join("/", texts));
+                    if (HasInk(pixels, width, 0, 0, width, RoomAround, least) || HasInk(pixels, width, 0, height - RoomAround, width, height, least)) wrong.Add(title + " üstte, altta: " + string.Join("/", texts));
+                    if (Math.Abs(SubtitlePainter.HeightOf(style, 2, size) - painter.Height) > 0.01) wrong.Add(title + ": yükseklik");
+                }
+                if (style.Font == null) continue;
+                // Between two lines nothing may reach over the middle: a full stop is all there is on the other side.
+                for (int n = 0; n < 2; n++)
+                {
+                    SubtitlePainter painter = Lined(style, size, n == 0 ? new[] { "ŞÇgjpqyç", "." } : new[] { ".", "ĞİÖÜÂb" });
+                    int width, height, middle = RoomAround + (int)Math.Round(painter.Height / 2), far = (int)(0.12 * painter.Size);
+                    byte[] pixels = Drawn(painter, true, out width, out height);
+                    if (HasInk(pixels, width, 0, n == 0 ? middle + 1 : middle - far, width, n == 0 ? middle + far : middle - 1, 72)) wrong.Add(title + (n == 0 ? " alt satıra" : " üst satıra") + " giriyor");
+                }
+            }
+            Check(wrong.Count == 0, "hiçbir harfin ucu kesilmiyor, satırlar birbirine girmiyor" + (wrong.Count == 0 ? "" : ": " + wrong.Count + ": " + string.Join(", ", wrong.Take(12))));
+            wrong.Clear();
+            // The dot of the "i" after an "f": as many dots as without the "f" before it
+            foreach (string name in SubtitleFont.Names)
+            {
+                if (!SubtitleFont.HasSmallLetters(name)) continue;
+                Func<string, int> parts = text => SubtitleFont.Of(new SubtitleStyle { Font = name }).Lay(text, false, 100).BuildGeometry(new Point(0, 0)).GetFlattenedPathGeometry().Figures.Count;
+                foreach (string pair in new[] { "fi", "fl", "ffi", "fj" }) if (parts(pair) != pair.Sum(c => parts(c.ToString()))) wrong.Add(name + " " + pair);
+            }
+            Check(wrong.Count == 0, "\"film\" sözünde i'nin noktası duruyor" + (wrong.Count == 0 ? "" : ": " + string.Join(", ", wrong)));
+            // Heavy letters stay heavy in an alphabet that the font does not have.
+            SubtitleStyle pop = SubtitleDesign.All.Find(d => d.Key == "Patlayan").Style;
+            Func<string, int, double> wide = (text, weight) => new System.Windows.Media.FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, new Typeface(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeight.FromOpenTypeWeight(weight), FontStretches.Normal), 100, Brushes.Black, 1).Width;
+            double russian = SubtitleFont.Of(pop).Lay("ПРИВЕТ", false, 100).Width;
+            Check(Math.Abs(russian - wide("ПРИВЕТ", 800)) < Math.Abs(russian - wide("ПРИВЕТ", 400)), "yazı tipinde olmayan harfler de kalın");
+        }
+
+        /// <summary>Pixels around a drawing, where nothing of it may be: it would be cut off in the video.</summary>
+        const int RoomAround = 24;
+
+        static SubtitlePainter Lined(SubtitleStyle style, double size, string[] texts)
+        {
+            return new SubtitlePainter(style, texts.ToList(), texts.Select(t => new[] { 0, t.Length }).ToList(), "tr", false, size, 1e6);
+        }
+
+        static byte[] Drawn(SubtitlePainter painter, bool isOnlyLetters, out int width, out int height)
+        {
+            DrawingVisual drawing = new DrawingVisual();
+            using (DrawingContext d = drawing.RenderOpen())
+            {
+                d.PushTransform(new TranslateTransform(RoomAround, RoomAround));
+                painter.DrawWords(d, null, null, isOnlyLetters);
+            }
+            width = (int)Math.Ceiling(painter.Width) + 2 * RoomAround;
+            height = (int)Math.Ceiling(painter.Height) + 2 * RoomAround;
+            RenderTargetBitmap picture = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+            picture.Render(drawing);
+            byte[] pixels = new byte[width * height * 4];
+            picture.CopyPixels(pixels, width * 4, 0);
+            return pixels;
+        }
+
+        static bool HasInk(byte[] pixels, int width, int left, int top, int right, int bottom, int least)
+        {
+            for (int y = top; y < bottom; y++)
+                for (int x = left; x < right; x++) if (pixels[(y * width + x) * 4 + 3] >= least) return true;
+            return false;
         }
 
         /// <summary>A transcript that is said evenly: 60 ms for each letter, 40 ms between words, and half a second behind a full stop.</summary>

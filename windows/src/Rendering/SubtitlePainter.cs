@@ -74,7 +74,7 @@ namespace Kadraj.Rendering
     /// </summary>
     sealed class SubtitlePainter
     {
-        /// <summary>From one line to the next, for each pixel that the letters are high.</summary>
+        /// <summary>Of the first line and the last one, for each pixel that the letters are high. From one to the next it may be more: SubtitleFont.LineHeight.</summary>
         const double LineHeight = 1.25;
         /// <summary>How far the plate of a word reaches beyond its letters, and above and below a capital one.</summary>
         const double PlateBeside = 0.17, PlateAbove = 0.21;
@@ -99,6 +99,18 @@ namespace Kadraj.Rendering
         public readonly double Size;
         public readonly double Width, Height;
 
+        SubtitlePainter(SubtitleStyle style)
+        {
+            this.style = style;
+        }
+
+        /// <summary>How high so many lines are, if none of them is too long. Nothing is laid out for it.</summary>
+        public static double HeightOf(SubtitleStyle style, int lines, double size)
+        {
+            SubtitleFont font = SubtitleFont.Of(style);
+            return (LineHeight + (lines - 1) * font.LineHeight + 2 * new SubtitlePainter(style).Above) * size * font.Scale;
+        }
+
         /// <param name="texts">The lines, and where each of their words begins (Subtitles.Line)</param>
         /// <param name="room">A line that is longer than this makes the letters smaller.</param>
         public SubtitlePainter(SubtitleStyle style, List<string> texts, List<int[]> places, string language, bool isFromRight, double size, double room)
@@ -107,35 +119,44 @@ namespace Kadraj.Rendering
             SubtitleFont font = SubtitleFont.Of(style);
             capital = Maths.Sane(font.Face.CapsHeight, 0.4, 1, 0.7);
             size *= font.Scale;
-            double widest = 0, beside = IsBox ? 0.42 : Math.Max(0.2, EdgeWidth / 2 + ShadowWay + 0.1), above = IsBox ? 0.2 : 0.12;
-            // Other letters than those of Windows may reach further down, and thick edges and shadows do.
-            if (style.Font != null || style.Edge.HasValue || style.Shadow.HasValue) above = Math.Max(above, 0.12 + 0.5 * EdgeWidth + ShadowWay);
-            if (Spoken == SpokenLook.Box)
-            {
-                beside = Math.Max(beside, PlateBeside + 0.05);
-                above = Math.Max(above, 0.16);
-            }
-            // Slanted letters lean out of their place.
-            if (style.Italic ?? false) beside += 0.12;
+            double widest = 0, beside = IsBox ? 0.42 : Math.Max(0.2, Rim + 0.1), above = Above;
+            if (Spoken == SpokenLook.Box) beside = Math.Max(beside, PlateBeside + 0.05);
+            if (font.Face.Style != FontStyles.Normal) beside += 0.12;
             foreach (string text in texts)
             {
-                string shown = style.Capitals ?? false ? Letters.Capitals(text, language) : text;
-                FormattedText line = new FormattedText(shown, CultureInfo.InvariantCulture, isFromRight ? FlowDirection.RightToLeft : FlowDirection.LeftToRight, font.Face, size, Brushes.White, 1);
+                string shown = font.IsCapital ? Letters.Capitals(text, language) : text;
+                FormattedText line = font.Lay(shown, isFromRight, size);
                 lines.Add(new Line { Text = line });
                 widest = Math.Max(widest, line.Width);
+                if (IsAsBefore) continue;
+                // Letters may lean out of their place, those of some fonts without being told to.
+                Rect ink = line.BuildGeometry(new Point(isFromRight ? line.Width : 0, 0)).Bounds;
+                if (!ink.IsEmpty) beside = Math.Max(beside, Rim + 0.03 + Math.Max(-ink.Left, ink.Right - line.Width) / size);
             }
             double smaller = Math.Min(1, room / (widest + 2 * beside * size));
             Size = size *= smaller;
             foreach (Line line in lines) line.Text.SetFontSize(size);
             widest *= smaller;
             Width = widest + 2 * beside * size;
-            Height = lines.Count * LineHeight * size + 2 * above * size;
+            Height = (LineHeight + (lines.Count - 1) * font.LineHeight + 2 * above) * size;
             for (int n = 0; n < lines.Count; n++)
             {
                 FormattedText text = lines[n].Text;
                 // Lines that are read from the right are placed by their right end.
-                lines[n].At = new Point((Width + (isFromRight ? text.Width : -text.Width)) / 2, above * size + (n + 0.5) * LineHeight * size - text.Height / 2);
+                lines[n].At = new Point((Width + (isFromRight ? text.Width : -text.Width)) / 2, (above + LineHeight / 2 + n * font.LineHeight) * size - text.Height / 2);
                 Measure(n, texts[n], places[n]);
+            }
+        }
+
+        /// <summary>How much there is above and below the lines, for each pixel that the letters are high.</summary>
+        double Above
+        {
+            get
+            {
+                double above = IsBox ? 0.2 : 0.12;
+                // Other letters than those of Windows may reach further down, and thick edges and shadows do.
+                if (!IsAsBefore) above = Math.Max(above, 0.12 + Rim);
+                return Spoken == SpokenLook.Box ? Math.Max(above, 0.16) : above;
             }
         }
 
@@ -169,6 +190,12 @@ namespace Kadraj.Rendering
         bool IsBox { get { return style.Look == SubtitleLook.Box; } }
         /// <summary>Letters on a plate have neither. What was chosen for them without one stays in the project.</summary>
         double EdgeWidth { get { return IsBox ? 0 : Maths.Sane(style.Edge ?? 0.15, 0, 0.4, 0.15); } }
+        /// <summary>The faint one around it, if there is no hard shadow</summary>
+        double SoftWidth { get { return Math.Max(0.3, 1.6 * EdgeWidth); } }
+        /// <summary>How far edge and shadow reach beyond a letter.</summary>
+        double Rim { get { return ShadowWay > 0 || EdgeWidth == 0 || IsAsBefore ? EdgeWidth / 2 + ShadowWay : SoftWidth / 2; } }
+        /// <summary>The looks of before 3.0 keep their place in the video, even if the end of the faint edge is missing below a "g".</summary>
+        bool IsAsBefore { get { return style.Font == null && !style.Edge.HasValue && !style.Shadow.HasValue; } }
         double ShadowWay { get { return IsBox ? 0 : Maths.Sane(style.Shadow ?? 0, 0, 0.2, 0); } }
         SpokenLook Spoken { get { return style.Spoken ?? SpokenLook.Colour; } }
 
@@ -269,7 +296,7 @@ namespace Kadraj.Rendering
                 {
                     Geometry letters = line.Text.BuildGeometry(line.At);
                     Color edge = style.EdgeColor.HasValue ? ColorOf(style.EdgeColor.Value) : Color.FromArgb(0xF0, 10, 10, 14);
-                    if (ShadowWay == 0) d.DrawGeometry(null, Edge(Color.FromArgb((byte)(edge.A * 0x40 / 0xF0), edge.R, edge.G, edge.B), Math.Max(0.3, 1.6 * EdgeWidth) * Size), letters);
+                    if (ShadowWay == 0) d.DrawGeometry(null, Edge(Color.FromArgb((byte)(edge.A * 0x40 / 0xF0), edge.R, edge.G, edge.B), SoftWidth * Size), letters);
                     d.DrawGeometry(null, Edge(edge, EdgeWidth * Size), letters);
                 }
             foreach (Line line in lines) line.Text.SetForegroundBrush(text);

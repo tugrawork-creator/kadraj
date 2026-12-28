@@ -50,6 +50,7 @@
 "Dosyaları başka bir program kullanıyor olabilir." = "Another program may be using its files.";
 "Kayıtların Klasörünü Aç" = "Open the Recordings Folder";
 "Kadraj Hakkında" = "About Kadraj";
+"Lisanslar" = "Licenses";
 "Bu kaydın videosu yarım kalmış ve açılamıyor. İstersen Geri Dönüşüm Kutusu'na taşıyabilirsin." = "The video of this recording is incomplete and can't be opened. You can move it to the Recycle Bin.";
 
 /* Library: videos that Kadraj has not recorded */

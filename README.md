@@ -307,4 +307,6 @@ converted to an older version of ONNX (`scripts/speech_model.py`); the weights a
 - English: [Parakeet TDT-CTC 110M](https://huggingface.co/nvidia/parakeet-tdt_ctc-110m) by NVIDIA,
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), as packed by [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx)
 
-The font in the app, [Manrope](https://github.com/sharanda/manrope), has the [SIL Open Font License](windows/res/fonts/OFL.txt).
+The font in the app is [Manrope](https://github.com/sharanda/manrope). For subtitles Kadraj on Windows also carries Anton, Bangers, Barlow Condensed, Bebas
+Neue, Kanit, Montserrat, Pixelify Sans, Poppins, Russo One (all of them under the [SIL Open Font License](windows/res/fonts/OFL.txt), like Manrope) and Luckiest
+Guy (Apache License 2.0). Whose they are is written in [licenses.txt](windows/res/licenses.txt), which the app shows under About Kadraj > Licenses.

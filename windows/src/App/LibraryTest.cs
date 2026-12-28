@@ -36,6 +36,18 @@ namespace Kadraj.App
             Sized(library, 800, 520);
             Shoot(library, "library-empty-small");
             Sized(library, 1080, 720);
+            ShootDialog("dialog-about", delegate { KadrajApp.ShowAbout(library); });
+            ShootDialog("dialog-licenses", delegate { KadrajApp.ShowLicenses(library); });
+            string asked = "";
+            Func<string, string[], int> robot = Dialog.Robot;
+            Dialog.Robot = delegate(string title, string[] buttons)
+            {
+                asked += title + "|";
+                return Math.Max(0, Array.IndexOf(buttons, Text.Get("Lisanslar")));
+            };
+            KadrajApp.ShowAbout(library);
+            Dialog.Robot = robot;
+            Check(asked.EndsWith("|" + Text.Get("Lisanslar") + "|"), "Hakkında'dan lisanslara gidiliyor");
 
             List<BitmapSource> screens = PaintedSources.Displays().Select(s => PaintedSources.Paint(s, 1280)).ToList();
             List<BitmapSource> windows = PaintedSources.Windows(8).Select(s => PaintedSources.Paint(s, 1280)).ToList();

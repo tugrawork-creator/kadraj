@@ -520,8 +520,24 @@ namespace Kadraj.App
         public static void ShowAbout(Window owner)
         {
             int answer = Dialog.Ask(owner, "Kadraj " + UpdateChecker.CurrentVersion, Text.Get("Ekran kaydı ve düzenleme. Ücretsiz, açık kaynak; sen istemedikçe hiçbir kaydın bilgisayarından çıkmaz."),
-                new[] { Text.Get("Tamam"), "kadraj.space" }, 0);
+                new[] { Text.Get("Tamam"), "kadraj.space", Text.Get("Lisanslar") }, 0);
             if (answer == 1) UpdateChecker.OpenDownloadPage();
+            else if (answer == 2) ShowLicenses(owner);
+        }
+
+        /// <summary>Whose fonts and models these are. Their licences ask for being shown, and they are only valid as they were written.</summary>
+        public static void ShowLicenses(Window owner)
+        {
+            Dialog.Present(owner, Text.Get("Lisanslar"), delegate
+            {
+                TextBlock text = Ui.Note(Rendering.Resources.Text("licenses.txt"), 12);
+                text.Width = 520;
+                text.HorizontalAlignment = HorizontalAlignment.Left;
+                // With the keyboard, too: there is nothing else in it that could be reached.
+                ScrollViewer all = new ScrollViewer { Content = text, Height = 380, Width = 536, Focusable = true };
+                System.Windows.Automation.AutomationProperties.SetName(all, Text.Get("Lisanslar"));
+                return Ui.Column(14, Ui.Text(Text.Get("Lisanslar"), 20, FontWeights.ExtraBold), all);
+            }, new[] { Text.Get("Tamam") });
         }
 
         public static void Quit()
