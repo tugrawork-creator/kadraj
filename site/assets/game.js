@@ -1,12 +1,13 @@
-/* kadraj.space, home page: a small game whose last seconds can be kept, the way Kadraj does it with real ones.
-   Nothing is filmed: the last twelve seconds are remembered as numbers, and a clip draws them again. */
+/* kadraj.space, home page: a small game that runs by itself in the preview of Kadraj's window. When something good happens
+   in it, the shortcut goes down and the last seconds become a clip, the way Kadraj does it with real games.
+   Nothing is filmed: the last seconds are remembered as numbers, and the clip draws them again. */
 addEventListener('DOMContentLoaded', () => {
-  const hero = document.getElementById('play');
-  const canvas = hero?.querySelector('canvas'), ctx = canvas?.getContext('2d');
-  if (!ctx) return;
-  const $ = s => hero.querySelector(s), say = hero.dataset;
+  const hero = document.getElementById('play'), scene = hero?.querySelector('.scene');
+  const canvas = scene?.querySelector('.window canvas'), ctx = canvas?.getContext('2d');
+  if (!ctx || !scene.offsetWidth) return; // on a Mac another picture stands there
+  const $ = s => scene.querySelector(s), say = hero.dataset;
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches || navigator.connection?.saveData === true;
-  const FPS = 60, KEEP = 5 * FPS, MEMORY = 12 * FPS, SPEED = 330 / FPS;
+  const FPS = 60, KEEP = 5 * FPS, MEMORY = 6 * FPS, SPEED = 330 / FPS;
 
   /* ---------- pictures ---------- */
   const load = name => { const i = new Image(); i.src = `/assets/land/${name}.webp`; return i; };
@@ -32,15 +33,14 @@ addEventListener('DOMContentLoaded', () => {
 
   /* ---------- one step ---------- */
   const past = []; // what was on the screen in each of the last steps
-  let step = 0, way = 0, y = 0, fall = 0, air = 0, hurt = 0, score = 0, face = 'calm', faceUntil = 0, moment = -1e9, played = false, rows = {};
+  let step = 0, way = 0, y = 0, fall = 0, air = 0, hurt = 0, moment = -1e9, rows = {};
   const words = []; // what is written into the picture: when, where, what
   const write = (text, x, high, big) => words.push({ from: step, text, x, high, big });
-  const look = (name, steps) => { face = name; faceUntil = step + steps; };
   const jump = () => { if (air < 2 && !hurt) { fall = air ? 9.6 : 12.4; air++; } };
   const advance = () => {
     step++;
     way += SPEED * (hurt ? .35 : 1); grow(way + 2600);
-    if (!played && !hurt) { // without a visitor it plays by itself, and not perfectly
+    if (!hurt) { // it plays by itself, and not perfectly
       const next = things.find(t => t.rock && !t.done && t.x > way);
       if (next && !air && next.x - way < 78 + 14 * Math.sin(next.x)) jump();
       else if (next && air === 1 && fall < -1 && things.some(t => t.star && !t.taken && t.y > 160 && Math.abs(t.x - way - 60) < 40)) jump();
@@ -50,16 +50,14 @@ addEventListener('DOMContentLoaded', () => {
     for (const t of things) {
       const d = t.x - way;
       if (d > 80 || d < -80) continue;
-      if (t.rock && !t.done && Math.abs(d) < t.w / 2 + 12 && y < t.h - 8) { t.done = true; hurt = 40; fall = 5; air = 2; look('oh', 60); write(say.ouch, t.x, 120); }
+      if (t.rock && !t.done && Math.abs(d) < t.w / 2 + 12 && y < t.h - 8) { t.done = true; hurt = 40; fall = 5; air = 2; write(say.ouch, t.x, 120); }
       if (t.star && !t.taken && Math.hypot(d, t.y - y - 26) < 46) {
-        t.taken = step; score += 10; rows[t.row] = (rows[t.row] || 0) + 1;
+        t.taken = step; rows[t.row] = (rows[t.row] || 0) + 1;
         write('+10', t.x, t.y + 24);
-        if (rows[t.row] === t.all) { score += 250; moment = step; write('+250', t.x + 40, 260, true); look('oh', 110); hero.classList.add('now'); }
-        else look('talk', 24);
+        if (rows[t.row] === t.all) { moment = step; write('+250', t.x + 40, 240, true); }
       }
     }
-    if (step - moment > 5 * FPS) hero.classList.remove('now');
-    past.push({ step, way, y, air, hurt, score });
+    past.push({ step, way, y, air, hurt });
     if (past.length > MEMORY) past.shift();
     if (step % 120 === 0) while (things[0] && things[0].x < way - 5000) things.shift();
     if (words.length > 40) words.splice(0, 10);
@@ -96,8 +94,8 @@ addEventListener('DOMContentLoaded', () => {
     const { things: near, words: said } = clip || { things, words };
     c.clearRect(0, 0, w, h); // behind it lies the still picture
     /* the picture is 16:9 and covers the place it has; on a high screen the land keeps to the ground */
-    const phone = w < 700 && !clip, unit = clip ? h / 560 : Math.max(.62, Math.min(1.25, h / 820)), wide = Math.max(w, h * 16 / 9), high = wide * 9 / 16;
-    const base = h * (clip ? .82 : w > 860 && h < 800 ? .735 : .775), at = w * (clip ? .30 : phone ? .24 : w < 861 ? .30 : .46), shift = m.way;
+    const unit = h / 470, wide = Math.max(w, h * 16 / 9), high = wide * 9 / 16;
+    const base = h * (clip ? .82 : .74), at = w * .29, shift = m.way; // in the window its button for a screenshot stands below the ground
     if (sky.complete && sky.naturalWidth) c.drawImage(sky, (w - wide) / 2, (h - high) * .5, wide, high);
     for (const { image, top, pace } of hills) {
       if (!image.complete || !image.naturalWidth) continue;
@@ -136,86 +134,64 @@ addEventListener('DOMContentLoaded', () => {
         c.strokeStyle = `rgba(255,216,107,${1 - p})`; c.lineWidth = 3 * unit; c.beginPath(); c.arc(X, base - t.y * unit, (12 + 34 * p) * unit, 0, 7); c.stroke();
       }
     }
-    c.save(); c.translate(at, floor(m.way)); c.scale(unit * (clip ? 1.25 : 1.12), unit * (clip ? 1.25 : 1.12));
+    c.save(); c.translate(at, floor(m.way)); c.scale(unit * 1.2, unit * 1.2);
     c.fillStyle = 'rgba(8,5,24,.34)'; c.beginPath(); c.ellipse(0, 2, 30 - Math.min(m.y / 9, 14), 4, 0, 0, 7); c.fill();
     fox(c, m); c.restore();
     c.textAlign = 'center';
     for (const t of said) {
       const age = m.step - t.from; if (age < 0 || age > (t.big ? 80 : 45)) continue;
-      const p = age / (t.big ? 80 : 45), size = (t.big ? 46 : 24) * unit * (clip ? 1.3 : 1) * Math.min(1, .6 + age / 12);
+      const p = age / (t.big ? 80 : 45), size = (t.big ? 52 : 26) * unit * Math.min(1, .6 + age / 12);
       c.globalAlpha = p > .7 ? (1 - p) / .3 : 1; c.font = `800 ${size}px Manrope,sans-serif`; c.lineWidth = size / 5; c.lineJoin = 'round'; c.strokeStyle = 'rgba(30,16,60,.7)'; c.fillStyle = '#ffd86b';
-      const X = place(t.x), Y = base - (t.high + 44 * p) * unit; c.strokeText(t.text, X, Y); c.fillText(t.text, X, Y); c.globalAlpha = 1;
+      const X = place(t.x), Y = Math.max(size, base - (t.high + 44 * p) * unit); c.strokeText(t.text, X, Y); c.fillText(t.text, X, Y); c.globalAlpha = 1;
     }
   };
 
   /* ---------- on the screen ---------- */
   const fit = (c, box) => { const k = Math.min(devicePixelRatio || 1, 1.75), W = box.clientWidth, H = box.clientHeight, w = Math.round(W * k), h = Math.round(H * k); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } return [W, H, k]; };
-  const paint = (c, box, m, clip) => { const [w, h, k] = fit(c, box); if (!w) return; const x = c.getContext('2d'); x.setTransform(k, 0, 0, k, 0, 0); draw(x, w, h, m, clip); };
-  const faces = [...hero.querySelectorAll('.fox img')], tape = $('.tape i'), clock = $('.clock'), list = $('.clips'), told = $('output'), pause = $('.hold');
-  const clips = [];
-  let shown = '', last = 0, rest = 0, seen = true, held = still, beat = 0;
+  const paint = (c, m, clip) => { const [w, h, k] = fit(c, c); if (!w) return; const x = c.getContext('2d'); x.setTransform(k, 0, 0, k, 0, 0); draw(x, w, h, m, clip); };
+  const small = $('.card canvas'), line = $('.card s'), told = $('output'), pause = $('.hold');
+  let clip = null, last = 0, rest = 0, seen = true, held = still, beat = 0, kept = 0;
   const frame = now => {
     beat = 0;
     const running = !held && seen && !document.hidden;
     let ran = 0; // steps, not pictures: a screen with 144 of them a second shows the same five seconds
     if (running) {
       rest = Math.min(rest + (last ? now - last : 16), 90); last = now;
-      for (; rest >= 1000 / FPS; rest -= 1000 / FPS) { advance(); ran++; }
+      for (; rest >= 1000 / FPS; rest -= 1000 / FPS) { advance(); ran++; if (step === moment + 42 && step - kept > 9 * FPS) keep(); }
     } else last = 0;
-    const m = past[past.length - 1]; if (!m) return;
-    if (running && !ran) { beat = requestAnimationFrame(frame); return; } // nothing has changed
-    paint(canvas, canvas, m, null);
-    const want = step < faceUntil ? face : step % 260 > 252 ? 'blink' : 'calm';
-    if (want !== shown) { shown = want; faces.forEach(f => f.classList.toggle('on', f.dataset.face === want)); }
-    { const s = Math.floor(step / FPS), text = `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; if (clock.textContent !== text) clock.textContent = text; tape.style.transform = `scaleX(${Math.min(1, past.length / KEEP)})`; }
-    for (const k of clips) if (!k.canvas.hidden) { k.at = (k.at + ran) % (k.moments.length + 24); paint(k.canvas, k.canvas, k.moments[Math.min(k.at, k.moments.length - 1)], k); k.line.style.transform = `scaleX(${Math.min(1, k.at / k.moments.length)})`; }
+    const m = past[past.length - 1];
+    if (!running || ran) {
+      paint(canvas, m, null);
+      clip.at = (clip.at + ran) % (clip.moments.length + 40);
+      paint(small, clip.moments[Math.min(clip.at, clip.moments.length - 1)], clip);
+      line.style.transform = `scaleX(${Math.min(1, clip.at / clip.moments.length)})`;
+    }
     if (running) beat = requestAnimationFrame(frame);
   };
   const go = () => { if (!beat) beat = requestAnimationFrame(frame); };
-  const hold = on => { held = on; hero.classList.toggle('held', held); pause.setAttribute('aria-label', held ? pause.dataset.play : pause.dataset.pause); go(); };
-
-  /* ---------- the visitor plays ---------- */
-  const start = () => { if (played) return; played = true; hero.classList.add('played'); score = 0; };
-  const press = () => { if (held) hold(false); start(); jump(); };
-  const field = $('.field');
-  let pressed = false; // a finger that goes down may only want to scroll: until somebody plays, only a tap counts
-  field.addEventListener('pointerdown', e => { pressed = e.button === 0 && !held && (played || e.pointerType === 'mouse'); if (pressed) press(); });
-  field.addEventListener('click', () => { if (!pressed) press(); pressed = false; });
-  field.addEventListener('keyup', e => { if (e.code === 'Space') e.preventDefault(); }); // or some browsers click as well
-  field.addEventListener('keydown', e => { if (e.code === 'Enter') { e.preventDefault(); if (!e.repeat) press(); } });
-  addEventListener('keydown', e => {
-    if (e.code === 'KeyM' && e.altKey && (e.ctrlKey || e.metaKey) && !e.repeat && seen) { e.preventDefault(); keep(); return; } // the real shortcut works here, too
-    if (e.ctrlKey || e.altKey || e.metaKey) return;
-    const on = document.activeElement, free = !on || on === document.body || on === field, here = seen && scrollY < innerHeight * .25;
-    if ((e.code === 'Space' || e.code === 'ArrowUp') && here && free && (played || on === field)) { e.preventDefault(); if (!e.repeat) press(); }
-    if (e.code === 'Escape' && played) { played = false; hero.classList.remove('played'); field.blur(); }
-  });
-  const back = e => { if (e.detail && played) field.focus({ preventScroll: true }); }; // clicked with the mouse: the keys belong to the game again
-  pause.addEventListener('click', e => { hold(!held); back(e); });
+  const hold = on => { held = on; scene.classList.toggle('held', held); pause.setAttribute('aria-label', held ? pause.dataset.play : pause.dataset.pause); go(); };
 
   /* ---------- the clip ---------- */
-  let count = 0;
-  const keep = () => {
-    if (!past.length) return;
-    const moments = past.slice(-KEEP), seconds = Math.max(1, Math.round(moments.length / FPS)), li = document.createElement('li');
-    li.innerHTML = '<canvas aria-hidden="true"></canvas><s aria-hidden="true"></s><b></b><span></span>';
-    li.querySelector('b').textContent = say.clip.replace('{n}', ++count);
-    li.querySelector('span').textContent = say.length.replace('{s}', seconds);
-    const first = moments[0].way - 1200, end = moments[moments.length - 1].way + 1200;
-    clips.unshift({ moments, things: things.filter(t => t.x > first && t.x < end), words: [...words], at: 0, canvas: li.firstChild, line: li.children[1], li });
-    list.prepend(li);
-    while (clips.length > 3) clips.pop().li.remove();
-    told.textContent = say.saved.replace('{n}', count).replace('{s}', seconds);
-    hero.classList.remove('snap', 'now'); void hero.offsetWidth; hero.classList.add('snap', 'kept');
-    go();
+  const take = () => {
+    const moments = past.slice(-KEEP), first = moments[0].way - 1200, end = moments[moments.length - 1].way + 1200;
+    clip = { moments, things: things.filter(t => t.x > first && t.x < end).map(t => ({ ...t })), words: [...words], at: 0 };
+    kept = step;
   };
-  $('.keep').addEventListener('click', e => { keep(); back(e); });
+  const keep = () => { take(); scene.classList.remove('snap'); void scene.offsetWidth; scene.classList.add('snap'); };
+  const press = () => { if (held && !still) hold(false); keep(); go(); told.textContent = say.saved.replace('{s}', Math.round(clip.moments.length / FPS)); };
+  $('.press').addEventListener('click', press);
+  addEventListener('keydown', e => { if (e.code === 'KeyM' && e.altKey && (e.ctrlKey || e.metaKey) && !e.repeat && seen) { e.preventDefault(); press(); } }); // the real shortcut works here, too
+  pause.hidden = false;
+  pause.addEventListener('click', () => hold(!held));
 
   /* ---------- begin ---------- */
-  new IntersectionObserver(es => { seen = es.at(-1).isIntersecting; go(); }, { threshold: .12 }).observe(hero);
+  new IntersectionObserver(es => { seen = es.at(-1).isIntersecting; go(); }, { threshold: .1 }).observe(scene);
   document.addEventListener('visibilitychange', go);
   new ResizeObserver(go).observe(canvas);
-  grow(3000); for (let n = 0; n < 150; n++) advance(); // it has been running for a moment already
+  grow(3000);
+  while (!(step === moment + 30) && step < 3000) advance(); // it has been running for a while: the clip shows a good moment
+  take();
+  for (let n = 0; n < 90; n++) advance();
   hold(still);
-  Promise.all([sky, ...hills.map(l => l.image)].map(i => i.decode().catch(() => {}))).then(() => { hero.classList.add('ready'); go(); });
+  Promise.all([sky, ...hills.map(l => l.image)].map(i => i.decode().catch(() => {}))).then(() => { scene.classList.add('kept'); go(); });
 });
