@@ -21,8 +21,8 @@ SIZE = WIDTH, HEIGHT = 1200, 630
 FONT = r"C:\Windows\Fonts\SegUIVar.ttf"
 SIDE = 72
 HOME = {
-    "tr": ("og-tr.jpg", "Sen oyna, Kadraj çeksin.", "Windows ve Mac için ücretsiz ekran kaydı programı", "Kadraj'ın geliştiricisi"),
-    "en": ("og-us.jpg", "You play. Kadraj films it.", "Free, open-source screen recorder for Windows and Mac", "Developer of Kadraj"),
+    "tr": ("og-kadraj-tr.jpg", "Oyununu kaydet. Güzel anları klip yap.", "Windows ve Mac için ücretsiz ekran kaydı programı", "Kadraj'ın geliştiricisi"),
+    "en": ("og-kadraj-en.jpg", "Record your game. Clip the best parts.", "Free, open-source screen recorder for Windows and Mac", "Developer of Kadraj"),
 }
 # From left to right. White words stand on the left, so every row starts dark.
 COLORS = {
@@ -187,17 +187,6 @@ def evening(left, across):
     return canvas
 
 
-def frame(canvas, box, long, wide):
-    """The corners of Kadraj's viewfinder."""
-    big = Image.new("L", (WIDTH * 3, HEIGHT * 3))
-    draw = ImageDraw.Draw(big)
-    left, top, right, bottom = (3 * at for at in box)
-    draw.rounded_rectangle((left, top, right, bottom), 42, outline=235, width=wide * 3)
-    draw.rectangle((left + long * 3, top - 9, right - long * 3, bottom + 9), fill=0)
-    draw.rectangle((left - 9, top + long * 3, right + 9, bottom - long * 3), fill=0)
-    canvas.paste("white", mask=big.resize(SIZE, Image.LANCZOS))
-
-
 def signed(canvas, color, role, left=SIDE):
     draw = ImageDraw.Draw(canvas)
     bubble(canvas, 68, left + 4, HEIGHT - 124, 4)
@@ -224,19 +213,24 @@ def headline(canvas, text, left, top, width, height, sizes, color, rows=5):
     return y - round(size * .74)
 
 
-def of_window(page):
-    """One of Kadraj's windows runs out of the picture on the right."""
-    canvas = evening(60, 1500)
-    own = OUT / "assets" / f"{page.window}-en.webp"
-    window = Image.open(own if page.lang == "en" and own.exists() else OUT / "assets" / f"{page.window}.webp").convert("RGB")
-    window = window.resize((820, round(window.height * 820 / window.width)), Image.LANCZOS)
-    left, top = 640, (HEIGHT - window.height) // 2
+def beside(canvas, window, left, width):
+    """A window on the right, its corners round and a shadow below it."""
+    window = window.resize((width, round(window.height * width / window.width)), Image.LANCZOS)
+    top = (HEIGHT - window.height) // 2
     shape = Image.new("L", (window.width * 3, window.height * 3))
     ImageDraw.Draw(shape).rounded_rectangle((0, 0, shape.width - 1, shape.height - 1), 48, fill=255)
     shadow = Image.new("L", SIZE)
     ImageDraw.Draw(shadow).rounded_rectangle((left - 6, top + 26, WIDTH + 60, top + window.height + 34), 30, fill=190)
     canvas.paste((8, 4, 28), mask=shadow.filter(ImageFilter.GaussianBlur(26)))
     canvas.paste(window, (left, top), shape.resize(window.size, Image.LANCZOS))
+
+
+def of_window(page):
+    """One of Kadraj's windows runs out of the picture on the right."""
+    canvas = evening(60, 1500)
+    own = OUT / "assets" / f"{page.window}-en.webp"
+    window = Image.open(own if page.lang == "en" and own.exists() else OUT / "assets" / f"{page.window}.webp").convert("RGB")
+    beside(canvas, window, 640, 820)
     logo(canvas, "white")
     headline(canvas, page.og_title, SIDE, 150, 510, 310, range(80, 42, -2), "white")
     signed(canvas, "white", HOME[page.lang][3])
@@ -245,14 +239,15 @@ def of_window(page):
 
 def of_home(lang):
     file, text, line, role = HOME[lang]
-    canvas = evening(150, 1500)
-    fox = Image.open(OUT / "assets" / "land" / "fox-talk.webp").convert("RGBA")
-    fox = fox.resize((round(fox.width * 440 / fox.height), 440), Image.LANCZOS)
-    canvas.paste(fox, (WIDTH - fox.width - 74, HEIGHT - fox.height), fox)
-    frame(canvas, (28, 28, WIDTH - 28, HEIGHT - 28), 54, 5)
+    canvas = evening(60, 1500)
+    beside(canvas, Image.open(OUT.parent / "site-src" / "home" / f"scene-{lang}.webp").convert("RGB"), 604, 596)  # the first screen of the page, photographed
     logo(canvas, "white")
-    above = headline(canvas, text, SIDE, 150, 760, 300, range(112, 60, -2), "white", 2)
-    Manrope(24, 700, -.015).write(ImageDraw.Draw(canvas), SIDE, above - 20, line, "#ffd9bd")
+    parts = [part.strip() + "." for part in text.split(".") if part.strip()]
+    size = next(size for size in range(60, 30, -1) if all(Manrope(size).getlength(part) <= 494 for part in parts))
+    for number, part in enumerate(parts):
+        Manrope(size).write(ImageDraw.Draw(canvas), SIDE, 300 + number * round(size * 1.08), part, "white")
+    for number, row in enumerate(lines(line, Manrope(25, 700, -.015), 440)):
+        Manrope(25, 700, -.015).write(ImageDraw.Draw(canvas), SIDE, 410 + number * 34, row, "#ffd9bd")
     signed(canvas, "white", role)
     return OUT / "assets" / file, canvas
 

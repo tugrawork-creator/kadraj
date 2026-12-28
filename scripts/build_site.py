@@ -24,14 +24,15 @@ OUT = ROOT / "site"
 SITE = "https://kadraj.space"
 REPO = "https://github.com/tugrawork-creator/kadraj"
 DOWNLOAD = REPO + "/releases/latest/download/"
-STORE = "https://apps.microsoft.com/detail/9PM8FCLDHMRZ"  # where the buttons for Windows lead; the zip is a link beside them
+STORE = "https://apps.microsoft.com/detail/9PM8FCLDHMRZ"  # Kadraj's page there
+INSTALLER = "https://get.microsoft.com/installer/download/9PM8FCLDHMRZ"  # the buttons for Windows: Microsoft's small program that installs Kadraj from the Store, and opens its page there if it can't
 NAME = "Tuğra Avcı"
 LINKEDIN = "https://www.linkedin.com/in/tugravci/"
 X = "https://x.com/growthtugra"
 OWN = "https://tugravci.com"
 CLOCK = "T09:00:00+03:00"  # pages carry a day, search engines want a time
 RELEASED = "2026-12-25"  # the day on which the pages got the version in Info.plist: the home and product pages
-HOMES = "2026-12-25"  # the day on which the two home pages, written by hand, changed last
+HOMES = "2026-12-28"  # the day on which the two home pages, written by hand, changed last
 
 MONTHS = {
     "tr": "Ocak Şubat Mart Nisan Mayıs Haziran Temmuz Ağustos Eylül Ekim Kasım Aralık".split(),
@@ -44,10 +45,10 @@ T = {
         "features": "/ozellikler", "claude": "/claude-ile-video-duzenleme", "gamers": "/oyuncular", "install": "kurulum",
         "menu": "Ana menü", "open": "Menüyü aç, kapat", "product": "Ürün", "by_claude": "Claude ile kurgu", "for_gamers": "Oyuncular", "resources": "Rehberler",
         "panel": (("/ozellikler#kayit", "kayit", "Kayıt", "Ekran, kamera, mikrofon, sistem sesi"), ("/claude-ile-video-duzenleme", "claude", "Claude ile kurgu", "Yaz, kendi Claude'un kurgulasın"),
-                  ("/oyuncular", "oyun", "Oyun klipleri", "Az önce olan, tek tuşla klip"), ("/ozellikler#dikey", "dikey", "Dikey video", "Shorts, Reels ve TikTok için"),
+                  ("/oyuncular", "oyun", "Oyun klipleri", "Kısayola bas, son saniyeler klip olsun"), ("/ozellikler#dikey", "dikey", "Dikey video", "Shorts, Reels ve TikTok için"),
                   ("/windows", "window", "Windows için Kadraj", "Windows 10 ve 11, Microsoft Store'dan"), ("/mac", "laptop", "Mac için Kadraj", "Apple çipli Mac'ler, 3,7 MB")),
         "all_features": "Bütün özellikler", "compare": "Karşılaştır", "play": "Canlandırmayı oynat", "pause": "Canlandırmayı duraklat",
-        "end": "Kaydet. Düzenle. Paylaş.",
+        "end": "Kaydet. Düzenle. Paylaş.", "home_end": "Sen oyna, Kadraj&nbsp;çeksin.", "free_win": "Windows için ücretsiz indir", "free_mac": "Mac için ücretsiz indir",
         "other": ("English", "en"), "download": "İndir", "locale": "tr_TR",
         "what": "Kadraj (kadraj.space), Mac ve Windows için ücretsiz ve açık kaynaklı bir ekran kaydı programıdır.",
         "made": 'Kadraj\'ı <a href="/tugra-avci">Tuğra Avcı</a> geliştiriyor ({links}).',
@@ -69,10 +70,10 @@ T = {
         "features": "/en/features", "claude": "/en/edit-videos-with-claude", "gamers": "/en/gamers", "install": "install",
         "menu": "Main menu", "open": "Open or close the menu", "product": "Product", "by_claude": "Edit with Claude", "for_gamers": "For gamers", "resources": "Guides",
         "panel": (("/en/features#record", "kayit", "Record", "Screen, camera, microphone, system sound"), ("/en/edit-videos-with-claude", "claude", "Edit with Claude", "Say what you want, your Claude edits"),
-                  ("/en/gamers", "oyun", "Game clips", "Keep what just happened with one key"), ("/en/features#vertical", "dikey", "Vertical video", "For Shorts, Reels and TikTok"),
+                  ("/en/gamers", "oyun", "Game clips", "Press a shortcut, keep the last seconds"), ("/en/features#vertical", "dikey", "Vertical video", "For Shorts, Reels and TikTok"),
                   ("/en/windows", "window", "Kadraj for Windows", "Windows 10 and 11, from the Microsoft Store"), ("/en/mac", "laptop", "Kadraj for Mac", "Apple silicon Macs, 3.7 MB")),
         "all_features": "All features", "compare": "Compare", "play": "Play the animation", "pause": "Pause the animation",
-        "end": "Record. Edit. Share.",
+        "end": "Record. Edit. Share.", "home_end": "You play. Kadraj&nbsp;films&nbsp;it.", "free_win": "Free download for Windows", "free_mac": "Free download for Mac",
         "other": ("Türkçe", "tr"), "download": "Download", "locale": "en_US",
         "what": "Kadraj (kadraj.space) is a free, open-source screen recorder with a built-in editor for Mac and Windows.",
         "made": 'Made by <a href="/en/tugra-avci">Tuğra Avcı</a> ({links}).',
@@ -131,7 +132,7 @@ class Page:
     def picture(self):
         """The social picture: scripts/og_pictures.py makes one for every guide and post."""
         own = f"/assets/og/{self.path.strip('/').replace('/', '-')}.jpg"
-        return own if (OUT / own[1:]).exists() else "/assets/og-tr.jpg" if self.lang == "tr" else "/assets/og-us.jpg"
+        return own if (OUT / own[1:]).exists() else f"/assets/og-kadraj-{self.lang}.jpg"
 
 
 def load():
@@ -213,8 +214,8 @@ def maker(lang, size):
 def buttons(lang):
     t = T[lang]
     return f'''<div class="cta">
+      <a class="btn get win" href="{INSTALLER}">{t["get_win"]}</a>
       <a class="btn get mac" href="{DOWNLOAD}Kadraj-macos-arm64.zip" download>{t["get_mac"]}</a>
-      <a class="btn get win" href="{STORE}">{t["get_win"]}</a>
     </div>'''
 
 
@@ -268,9 +269,24 @@ def footer(lang, path, other, pages):
 </footer>'''
 
 
+ARROW_DOWN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M6.8 10.4 12 15.6l5.2-5.2M5 20h14"/></svg>'
+
+
 def end(lang, path, other, pages, final=True):
-    """The footer in the morning land; before it, on pages without a download at their end, the two buttons."""
+    """The footer in the morning land; before it, on pages without a download at their end, the two buttons.
+    On the home pages the morning comes earlier, with the download."""
     t = T[lang]
+    if path == t["home"]:
+        return f'''<div class="pit">
+  <div class="final wrap">
+    <p class="say">{t["home_end"]}</p>
+    <div class="cta">
+      <a class="btn get win wide" href="{INSTALLER}">{ARROW_DOWN}{t["free_win"]}</a>
+      <a class="btn get mac wide" href="{DOWNLOAD}Kadraj-macos-arm64.zip" download>{ARROW_DOWN}{t["free_mac"]}</a>
+    </div>
+  </div>
+{footer(lang, path, other, pages)}
+</div>'''
     last = f'''  <div class="final wrap">
     <p class="say">{t["end"]}</p>
     {buttons(lang)}
@@ -316,7 +332,7 @@ def get(lang):
 def download(page):
     """The button of a page about one system."""
     t, mac = T[page.lang], page.system == "mac"
-    button = f'href="{DOWNLOAD}Kadraj-macos-arm64.zip" download>{t["get_mac"]}' if mac else f'href="{STORE}">{t["get_win"]}'
+    button = f'href="{DOWNLOAD}Kadraj-macos-arm64.zip" download>{t["get_mac"]}' if mac else f'href="{INSTALLER}">{t["get_win"]}'
     needs = t["mac_needs"] if mac else f'{t["win_needs"]} · {as_file(page.lang)}'
     return f'''<div class="cta"><a class="btn get" {button}</a><a class="btn soft" href="{REPO}">{t["code"]}</a></div>
       <p class="meta">Kadraj {version()} · {needs} · <a href="{t["windows" if mac else "mac"]}">{t["for_others"][page.system]}</a></p>'''
@@ -429,7 +445,7 @@ def shared_head(lang):
 <script src="/assets/site.js"></script>
 <!-- Vercel Web Analytics: counts page views, sets no cookies -->
 <script>window.va=window.va||function(){{(window.vaq=window.vaq||[]).push(arguments)}};</script>
-<script defer src="/_vercel/insights/script.js"></script>'''
+<script async src="/_vercel/insights/script.js"></script>'''
 
 
 # ---------- The pages ----------
@@ -592,12 +608,12 @@ def home(lang, pages):
     t = T[lang]
     file = OUT / ("index.html" if lang == "tr" else "en/index.html")
     text = file.read_text(encoding="utf-8")
-    guides = "".join(f'    {card(p, " t2")}\n' for p in pages if p.lang == lang and p.kind == "guide" and getattr(p, "order", 99) <= 3)
+    guides = "".join(f'    <li><a href="{p.path}">{p.crumb}</a></li>\n' for p in pages if p.lang == lang and p.kind == "guide" and getattr(p, "order", 99) <= 3)
     other = T[t["other"][1]]["home"]
     for pattern, new in (
         (r'<nav aria-label=.*?</nav>', menu(lang, t["home"], other, pages)),
         (r'(?<=class="wrap">\n  )<div class="maker">.*?</div>(?=\n</section>)', maker(lang, 230)),
-        (r'<div class="bento guides">\n.*?  </div>', f'<div class="bento guides">\n{guides}  </div>'),
+        (r'<ul class="reads">\n.*?  </ul>', f'<ul class="reads">\n{guides}  </ul>'),
         (r'<div class="(?:pit|morning)">.*?</div>(?=\n\n</body>)', end(lang, t["home"], other, pages)),
         (r'"softwareVersion": "[^"]*"', f'"softwareVersion": "{version()}"'),
     ):
