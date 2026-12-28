@@ -4,8 +4,16 @@
   <link href="https://kadraj.space/blog"/>
   <link rel="self" href="https://kadraj.space/feed.xml"/>
   <id>https://kadraj.space/blog</id>
-  <updated>2026-12-25T09:00:00+03:00</updated>
+  <updated>2026-12-28T09:00:00+03:00</updated>
   <author><name>Tuğra Avcı</name><uri>https://www.linkedin.com/in/tugravci/</uri></author>
+  <entry>
+    <title>Bir video Discord&#x27;a nasıl sığdırılır?</title>
+    <link href="https://kadraj.space/discord-video-boyutu-kucultme"/>
+    <id>https://kadraj.space/discord-video-boyutu-kucultme</id>
+    <published>2026-12-28T09:00:00+03:00</published>
+    <updated>2026-12-28T09:00:00+03:00</updated>
+    <summary>Discord&#x27;da Nitro&#x27;suz sınır 20 MB. Videonu tarayıcıda, hiçbir yere yüklemeden bu sınıra küçült; hangi sürede hangi görüntünün sığdığını tabloda gör.</summary>
+  </entry>
   <entry>
     <title>Ekran kaydı nasıl alınır? Windows 11, Windows 10 ve Mac</title>
     <link href="https://kadraj.space/ekran-kaydi-alma"/>
