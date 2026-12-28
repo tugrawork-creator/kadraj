@@ -126,6 +126,15 @@ namespace Kadraj.App
             Wait(50);
             ShootText(w, "missing");
             List<Correction> corrections = m.Project.Corrections;
+            // In a language that this Kadraj does not write down nothing can be added: it says so, and offers to begin again.
+            m.Speech.Spoken.Transcript.Language = "de";
+            Press(Button(page, "Eksikleri Yazıya Dök"));
+            Wait(50);
+            Check(!m.Speech.IsRunning && Shows(page, Text.Get("Kadraj şimdilik yalnızca Türkçe ve İngilizce yazıya döküyor, bu metnin dili başka. Baştan döktürürsen şimdiki yazı gider."))
+                && All<ComboBox>(page).Single(b => b.IsVisible).IsEnabled && Button(page, "Yazıya Dök").IsEnabled, "başka dildeki metin tamamlanamıyor, baştan döktürülebiliyor");
+            ShootText(w, "missing-foreign");
+            Press(Button(page, "Metne Dön"));
+            Wait(50);
             // A text of Kadraj 2 may not say its language. Then the user does, and the rest is written down in that one.
             m.Speech.Spoken.Transcript.Language = "";
             Press(Button(page, "Eksikleri Yazıya Dök"));
@@ -168,9 +177,16 @@ namespace Kadraj.App
             Wait(50);
             language.IsDropDownOpen = false;
             Check(WaitFor(() => Settings.Shared.SpeechLanguage == (language.SelectedItem.ToString() == "Türkçe" ? "tr" : "en"), 2000), "listede zaten duran dil de seçilebiliyor: " + Settings.Shared.SpeechLanguage);
-            Settings.Shared.SpeechLanguage = "en";
             speak("tr");
             Check(!Shows(page, foreign) && language.SelectedItem.ToString() == "Türkçe", "kendi diliyle yine uyarısız");
+            Settings.Shared.SpeechLanguage = "";
+            bool isClosed = false;
+            language.DropDownClosed += delegate { isClosed = true; };
+            language.IsDropDownOpen = true;
+            Wait(50);
+            language.IsDropDownOpen = false;
+            Check(WaitFor(() => isClosed, 2000) && Settings.Shared.SpeechLanguage == "", "metnin kendi dili öbür kayıtlar için seçilmiş sayılmıyor");
+            Settings.Shared.SpeechLanguage = "en";
             Press(Button(page, "Yazıya Dök"));
             Check(WaitFor(() => m.Speech.Stage == Recognizer.Recognizing, 20000), "dinliyor");
             questions.Clear();

@@ -107,7 +107,7 @@ namespace Kadraj.Editor
         }
 
         /// <summary>The text is in a language that only Kadraj 2 could write down: once it is replaced, nothing brings it back.</summary>
-        bool IsForeign
+        public bool IsForeign
         {
             get { return HasText && Model.Speech.Spoken.Transcript.Language.Length > 0 && SpeechModel.For(Model.Speech.Spoken.Transcript.Language) == null; }
         }
@@ -309,10 +309,13 @@ namespace Kadraj.Editor
             Model.Speech.Start(Wish, Wanted);
         }
 
-        /// <summary>Nobody has chosen one yet, or it was one that only Kadraj 2 knew: from now on it is this one, for the page "Yapay Zekâ" as well.</summary>
+        /// <summary>
+        /// Nobody has chosen one yet, or it was one that only Kadraj 2 knew: from now on it is this one, for the page "Yapay Zekâ" as well.
+        /// That of the text that is there says nothing about other recordings (OfferLanguage).
+        /// </summary>
         void KeepLanguage()
         {
-            if (Chosen == null || SpeechModel.For(Settings.Shared.SpeechLanguage) != null) return;
+            if (Chosen == null || SpeechModel.For(Settings.Shared.SpeechLanguage) != null || HasText && Model.Speech.Spoken.Transcript.Language == Wish) return;
             Settings.Shared.SpeechLanguage = Wish;
             Settings.Shared.Save();
         }

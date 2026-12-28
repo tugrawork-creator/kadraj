@@ -119,6 +119,12 @@ namespace Kadraj.Editor
         /// <summary>In the language of the text that is there: two languages would not become one text. If it does not say which one that is, the user is asked first.</summary>
         void Complete()
         {
+            // Nobody can write down the rest any more. Where the whole text can be replaced it also says what that costs.
+            if (start.IsForeign)
+            {
+                BeginAgain();
+                return;
+            }
             isAgain = start.IsCompleting = true;
             if (!start.AsksLanguage) start.Begin();
             Show();

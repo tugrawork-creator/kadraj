@@ -958,6 +958,16 @@ namespace Kadraj.App
             Check(!Has(page, "Klibi Aç") && Tells(w, Text.Get("Olmadı")) && Tells(w, Text.Get("Klip yapılacak başka bir an bulamadım. Kendin seçmek istersen “En İyi Anları Bul”a bas.")), "aynı an ikinci kez yapılmıyor: " + (clips().Count - count) + " klip");
             ShootAssistant(w, "clip-none");
             foreach (Project p in clips()) ProjectStore.Shared.Delete(p);
+            // A text of Kadraj 2 in another language, and nobody has listened to this moment.
+            string words = Path.Combine(m.Folder, Project.TranscriptFileName);
+            new Transcript { Language = "de", Covered = { new Passage { Start = 0, End = 2 } }, Sentences = { new SpokenSentence { Words = { new SpokenWord { Text = "Hallo", Start = 0.5, End = 1 } } } } }.Save(words);
+            m.Events.LoadText(m.Project, m.Folder);
+            Press(All<Button>(page).First(b => b.IsVisible && (TextOf(b) == Text.Get("Bana Hazır Klip Yap") || TextOf(b) == Text.Get("Bir Klip Daha Yap"))));
+            Check(IsDone(w) && Has(page, "Klibi Aç") && !clips()[0].Subtitles.Visible && All<TextBlock>(page).Any(t => t.IsVisible && t.Text.Contains(Text.Get("Bu bilgisayar bu dildeki konuşmayı yazıya dökemiyor, o yüzden altyazı koymadım. Kayıtta Türkçe ya da İngilizce konuşuluyorsa dili Yazı sekmesinde seç."))),
+                "dinlenmemiş yer için konuşma yok demiyor");
+            File.Delete(words);
+            m.Speech.Pretend((SpokenText)null);
+            foreach (Project p in clips()) ProjectStore.Shared.Delete(p);
 
             Console.WriteLine("Panel: altyazı");
             Press(Button(page, "Altyazı Ekle"));

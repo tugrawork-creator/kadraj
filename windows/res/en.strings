@@ -1074,6 +1074,7 @@
 "Bu kayıtta mikrofon sesi yok, o yüzden altyazı koymadım." = "This recording has no microphone sound, so I added no subtitles.";
 "Altyazı koyamadım." = "I could not add subtitles.";
 "Bu bilgisayar bu dildeki konuşmayı yazıya dökemiyor, o yüzden altyazı koymadım. Kayıtta Türkçe ya da İngilizce konuşuluyorsa dili Yazı sekmesinde seç." = "This computer cannot transcribe this language, so I added no subtitles. If Turkish or English is spoken in the recording, choose the language in the Text tab.";
+"Bu Windows'ta konuşma tanıma parçası yok, o yüzden altyazı koymadım." = "This Windows lacks the part that speech recognition needs, so I added no subtitles.";
 "Bu anda konuşma yok, o yüzden altyazı koymadım." = "Nobody speaks in this moment, so I added no subtitles.";
 "Yapay Zekâ" = "AI";
 "Yapay Zekâ ile Düzenle" = "Edit with AI";

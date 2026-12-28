@@ -143,12 +143,22 @@ namespace Kadraj.Highlights
                     }
                 else if (missing.Count > 0 && known == null)
                 {
-                    ready.Without = App.Text.Get("Bu bilgisayar bu dildeki konuşmayı yazıya dökemiyor, o yüzden altyazı koymadım. Kayıtta Türkçe ya da İngilizce konuşuluyorsa dili Yazı sekmesinde seç.");
+                    ready.Without = Unknown;
                     return null;
                 }
                 bool isSpoken = (made ?? known).Words.Any(w => parts.Exists(p => w.Middle >= p.Start && w.Middle < p.End));
-                if (!isSpoken) ready.Without = App.Text.Get("Bu anda konuşma yok, o yüzden altyazı koymadım.");
+                // Where nobody has listened, somebody may speak all the same.
+                if (!isSpoken) ready.Without = made == null && missing.Count > 0 ? Unknown : App.Text.Get("Bu anda konuşma yok, o yüzden altyazı koymadım.");
                 return made;
+            }
+
+            static string Unknown
+            {
+                get
+                {
+                    return App.Text.Get(SpeechModel.Languages.Length == 0 ? "Bu Windows'ta konuşma tanıma parçası yok, o yüzden altyazı koymadım."
+                        : "Bu bilgisayar bu dildeki konuşmayı yazıya dökemiyor, o yüzden altyazı koymadım. Kayıtta Türkçe ya da İngilizce konuşuluyorsa dili Yazı sekmesinde seç.");
+                }
             }
         }
 
