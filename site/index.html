@@ -35,7 +35,6 @@
 <link rel="preload" href="/assets/fonts/manrope-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/site.css">
 <script src="/assets/site.js"></script>
-<script defer src="/assets/game.js"></script>
 <!-- Vercel Web Analytics: counts page views, sets no cookies -->
 <script>window.va=window.va||function(){(window.vaq=window.vaq||[]).push(arguments)};</script>
 <script async src="/_vercel/insights/script.js"></script>
@@ -155,7 +154,7 @@
 </div></nav>
 
 <main id="top">
-<header class="front" id="play" data-ouch="Ah!" data-saved="Klip hazır: az önceki {s} saniye.">
+<header class="front">
   <picture class="back"><source type="image/avif" srcset="/assets/land/dusk-1280.avif 1280w, /assets/land/dusk-1920.avif 1920w, /assets/land/dusk-2880.avif 2880w" sizes="max(100vw, 178svh)"><img src="/assets/land/dusk-1920.webp" srcset="/assets/land/dusk-1280.webp 1280w, /assets/land/dusk-1920.webp 1920w, /assets/land/dusk-2880.webp 2880w" sizes="max(100vw, 178svh)" width="1920" height="1080" alt=""></picture>
   <div class="wrap">
     <div class="words">
@@ -172,14 +171,6 @@
       <p class="needs on-any">Windows 10 ve 11 ya da Apple çipli Mac (macOS 26 ve üstü)</p>
     </div>
   </div>
-  <div class="scene">
-    <div class="window"><canvas aria-hidden="true"></canvas><img src="/assets/home-window.webp" srcset="/assets/home-window-800.webp 800w, /assets/home-window.webp 1120w" sizes="(max-width: 860px) 96vw, 52vw" width="1120" height="954" fetchpriority="high" alt="Kadraj'ın Yeni Kayıt penceresi: üstte Ekran, Pencere, Oyun ve Yalnızca Kamera; Oyun seçili, ortada örnek bir oyun. Önünde Ctrl, Alt, M tuşları ve hazır bir klip"></div>
-    <button class="press" type="button" aria-label="Klip al"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>M</kbd></button>
-    <div class="card" aria-hidden="true"><div class="pic"><img src="/assets/cut-wide.webp" width="720" height="405" alt=""><canvas></canvas><span class="who"><img src="/assets/land/fox-talk.webp" width="420" height="586" alt=""></span><s></s></div><b>Klibin hazır</b><span>Az önceki saniyeler</span></div>
-    <button class="hold" type="button" hidden data-play="Canlandırmayı oynat" data-pause="Canlandırmayı duraklat" aria-label="Canlandırmayı duraklat"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="pause" d="M7 4.5h3.4v15H7zM13.6 4.5H17v15h-3.4z"/><path class="play" d="M8 4.8v14.4c0 .8.9 1.3 1.6.8l10.6-7.2c.6-.4.6-1.2 0-1.6L9.6 4c-.7-.5-1.6 0-1.6.8z"/></svg></button>
-    <output class="hide-text"></output>
-  </div>
-  <img class="mac-window" src="/assets/editor-mac-sound.webp" width="1024" height="676" loading="lazy" alt="Mac'te Kadraj'ın düzenleyicisi: ortada bir ekran kaydı, köşesinde kamera balonu, altta zaman çizelgesi ve üç yakınlaşma, sağda ses ayarları">
 </header>
 
 <div class="night">
