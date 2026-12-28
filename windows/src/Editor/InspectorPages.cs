@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -538,8 +539,12 @@ namespace Kadraj.Editor
 
     sealed class SoundPage : InspectorPage
     {
+        /// <summary>A copy that an older Kadraj has made of a recording knows of the programs, but their files are not with it.</summary>
+        readonly bool hasPrograms;
+
         public SoundPage(EditorModel model) : base(model)
         {
+            hasPrograms = Project.Sounds.Exists(s => File.Exists(Path.Combine(model.Folder, s.File)));
             if (Project.Screen.IsFilm)
             {
                 // One sound, which counts as that of the microphone.
@@ -553,7 +558,7 @@ namespace Kadraj.Editor
                     ShownWhile(() => !Project.Screen.HasSystemAudio, Small(Text.Get("Bu kayıtta bilgisayar sesi yok."))),
                     ShownWhile(() => Project.Screen.HasSystemAudio, One(Text.Get("Bilgisayar sesi düzeyi"), Text.Get("Bilgisayar sesini kapat"), p => p.Audio.SystemVolume, (p, v) => p.Audio.SystemVolume = v,
                         p => p.Audio.SystemMuted, (p, v) => p.Audio.SystemMuted = v)),
-                    ShownWhile(() => Project.Screen.HasSystemAudio && Project.Sounds.Count > 0, Programs())),
+                    ShownWhile(() => Project.Screen.HasSystemAudio && hasPrograms, Programs())),
                 Section(Text.Get("Mikrofon"),
                     ShownWhile(() => !Project.HasMicAudio, Small(Text.Get("Bu kayıtta mikrofon sesi yok."))),
                     ShownWhile(() => Project.HasMicAudio, One(Text.Get("Mikrofon düzeyi"), Text.Get("Mikrofonu kapat"), p => p.Audio.MicVolume, (p, v) => p.Audio.MicVolume = v, p => p.Audio.MicMuted, (p, v) => p.Audio.MicMuted = v))));

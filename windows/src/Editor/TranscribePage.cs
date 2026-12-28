@@ -49,6 +49,8 @@ namespace Kadraj.Editor
                 Settings.Shared.Save();
                 Expire();
             };
+            // One that only Kadraj 2 knew is not in the list. Whoever then chooses what already stands there has chosen it, too.
+            language.DropDownClosed += delegate { KeepLanguage(); };
             Button back = Wide(Text.Get("Metne Dön"), Glyph.Back, delegate { if (Left != null) Left(); });
             back.HorizontalAlignment = HorizontalAlignment.Left;
             string silent = Text.Get(Project.Screen.IsFilm ? "Bu videoda Kadraj'ın açabildiği bir ses yok; yazıya dökülecek konuşma da yok."
@@ -68,10 +70,10 @@ namespace Kadraj.Editor
                 // Whoever has just been told that something went wrong knows what this is about.
                 ShownWhile(() => !HasText && !Model.Speech.IsRunning && !Model.Speech.IsBusy && Model.Speech.Problem == null, Welcome()),
                 ShownWhile(() => !Project.HasMicAudio, Hint(Ui.Note(silent), Ui.Icon(Glyph.MicrophoneOff), null, null)),
-                ShownWhile(() => IsReady && Chosen == null, Hint(cannot, Ui.Icon(Glyph.Info, 18), null, null)),
+                ShownWhile(() => IsReady && (Chosen == null || IsForeign), Hint(cannot, Ui.Icon(Glyph.Info, 18), null, null)),
                 ShownWhile(() => IsReady && Chosen != null, Section(() => !HasText ? Text.Get("Konuşma") : IsCompleting ? Text.Get("Eksikleri Yazıya Dök") : Text.Get("Yeniden Yazıya Dök"),
                     ShownWhile(() => HasText && !IsCompleting, Small(Text.Get("Yeni metin şimdikinin yerine geçer. Kestiğin yerler kesik kalır. Düzeltmelerin de aynı söz yeniden duyulursa korunur."))),
-                    ShownWhile(() => !IsCompleting, Ui.Column(8, Caption(Text.Get("Konuşmanın dili")), language)),
+                    ShownWhile(() => Given.Length == 0, Ui.Column(8, Caption(Text.Get("Konuşmanın dili")), language)),
                     ShownWhile(() => IsCompleting, Small(Text.Get("Yalnızca metinde olmayan bölümler dinlenir."))))));
             Below = new Border { Child = ShownWhile(() => IsReady && Chosen != null, Order()) };
             model.Speech.Changed += Expire;
@@ -93,10 +95,21 @@ namespace Kadraj.Editor
             }
         }
 
-        /// <summary>The language that is chosen, or that of the text that is to be completed</summary>
+        /// <summary>That of the text that is to be completed. Empty: the user chooses one.</summary>
+        string Given { get { return IsCompleting ? Model.Speech.Spoken.Transcript.Language : ""; } }
+
+        /// <summary>The text is to be completed, but nobody knows its language.</summary>
+        public bool AsksLanguage { get { return IsCompleting && Given.Length == 0; } }
+
         string Wish
         {
-            get { return IsCompleting ? Model.Speech.Spoken.Transcript.Language : language.SelectedItem == null ? "" : ((SpokenLanguage)language.SelectedItem).Code; }
+            get { return Given.Length > 0 ? Given : language.SelectedItem == null ? "" : ((SpokenLanguage)language.SelectedItem).Code; }
+        }
+
+        /// <summary>The text is in a language that only Kadraj 2 could write down: once it is replaced, nothing brings it back.</summary>
+        bool IsForeign
+        {
+            get { return HasText && Model.Speech.Spoken.Transcript.Language.Length > 0 && SpeechModel.For(Model.Speech.Spoken.Transcript.Language) == null; }
         }
 
         /// <summary>Null: this computer does not know the language, or none at all.</summary>
@@ -292,13 +305,16 @@ namespace Kadraj.Editor
         /// <summary>Has written down what is wanted.</summary>
         public void Begin()
         {
-            // Nobody has chosen one, or it was one that only Kadraj 2 knew: from now on it is this one, for the page "Yapay Zekâ" as well.
-            if (!IsCompleting && Chosen != null && SpeechModel.For(Settings.Shared.SpeechLanguage) == null)
-            {
-                Settings.Shared.SpeechLanguage = Wish;
-                Settings.Shared.Save();
-            }
+            if (Given.Length == 0) KeepLanguage();
             Model.Speech.Start(Wish, Wanted);
+        }
+
+        /// <summary>Nobody has chosen one yet, or it was one that only Kadraj 2 knew: from now on it is this one, for the page "Yapay Zekâ" as well.</summary>
+        void KeepLanguage()
+        {
+            if (Chosen == null || SpeechModel.For(Settings.Shared.SpeechLanguage) != null) return;
+            Settings.Shared.SpeechLanguage = Wish;
+            Settings.Shared.Save();
         }
     }
 }

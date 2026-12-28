@@ -116,11 +116,11 @@ namespace Kadraj.Editor
             Show();
         }
 
-        /// <summary>In the language of the text that is there: two languages would not become one text.</summary>
+        /// <summary>In the language of the text that is there: two languages would not become one text. If it does not say which one that is, the user is asked first.</summary>
         void Complete()
         {
             isAgain = start.IsCompleting = true;
-            start.Begin();
+            if (!start.AsksLanguage) start.Begin();
             Show();
         }
 

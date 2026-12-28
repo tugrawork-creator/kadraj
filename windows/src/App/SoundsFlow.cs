@@ -67,6 +67,33 @@ namespace Kadraj.App
             m.Update("Sınama", x => x.Audio.SystemMuted = true, false);
             Wait(100);
             Check(!off.IsEnabled, "bilgisayar sesi kapalıyken programlar da beklemede");
+
+            // Kadraj 2.7 copies a recording without the sounds of the programs, but keeps what the project says about them.
+            m.SaveNow();
+            w.Close();
+            foreach (ProgramSound s in read.Sounds)
+            {
+                string file = Path.Combine(place, s.File);
+                Check(WaitFor(delegate
+                {
+                    try
+                    {
+                        File.Delete(file);
+                        return true;
+                    }
+                    catch (IOException)
+                    {
+                        return false;
+                    }
+                }, 5000), s.File + " silindi");
+            }
+            KadrajApp.OpenEditor(store.Projects.Find(x => x.Id == p.Id));
+            w = Open<EditorWindow>();
+            Check(WaitFor(() => !w.Player.IsLoading, 20000) && w.Player.LoadError == null, "program sesleri olmadan da açılıyor " + w.Player.LoadError);
+            w.Inspector.Tab = InspectorTab.Sound;
+            Wait(300);
+            Check(w.Model.Project.Sounds.Count == 3 && !names.Any(n => Says(w.Inspector, n)) && !says(before) && !says(after), "dosyası olmayan programlar gösterilmiyor");
+            ShootPage(w, "sounds-gone");
             return Finish();
         }
     }

@@ -126,6 +126,12 @@ namespace Kadraj.App
             Wait(50);
             ShootText(w, "missing");
             List<Correction> corrections = m.Project.Corrections;
+            // A text of Kadraj 2 may not say its language. Then the user does, and the rest is written down in that one.
+            m.Speech.Spoken.Transcript.Language = "";
+            Press(Button(page, "Eksikleri Yazıya Dök"));
+            Wait(50);
+            Check(!m.Speech.IsRunning && All<ComboBox>(page).Single(b => b.IsVisible).SelectedItem.ToString() == "Türkçe", "dilini söylemeyen metin için önce dil soruluyor");
+            ShootText(w, "missing-language");
             Press(Button(page, "Eksikleri Yazıya Dök"));
             Check(WaitFor(() => !m.Speech.IsRunning, 30000) && m.Speech.Missing.Count == 0, "eksik kalmadı " + m.Speech.Problem);
             Check(m.Speech.Spoken.Words.Length == voice.Words.Count && Json.Same(corrections, m.Project.Corrections), "metnin başı ve düzeltmeler duruyor: " + m.Speech.Spoken.Words.Length + " kelime");
@@ -143,6 +149,28 @@ namespace Kadraj.App
             Wait(50);
             Check(language.SelectedItem.ToString() == "Türkçe" && Settings.Shared.SpeechLanguage == "en", "metnin dili öneriliyor: " + language.SelectedItem);
             ShootText(w, "again");
+            // A text of Kadraj 2, in a language that this one does not write down: whoever goes on is told that it will be gone.
+            string foreign = Text.Get("Kadraj şimdilik yalnızca Türkçe ve İngilizce yazıya döküyor, bu metnin dili başka. Baştan döktürürsen şimdiki yazı gider.");
+            Transcript there = m.Speech.Spoken.Transcript;
+            Action<string> speak = delegate(string code)
+            {
+                there.Language = code;
+                Press(Button(page, "Metne Dön"));
+                page.BeginAgain();
+                Wait(50);
+            };
+            Check(!Shows(page, foreign), "metnin dili biliniyorsa uyarı yok");
+            speak("de");
+            Check(Shows(page, foreign) && language.IsVisible && Button(page, "Yazıya Dök").IsEnabled, "başka dildeki metnin gideceği söyleniyor");
+            ShootText(w, "again-foreign");
+            Settings.Shared.SpeechLanguage = "de";
+            language.IsDropDownOpen = true;
+            Wait(50);
+            language.IsDropDownOpen = false;
+            Check(WaitFor(() => Settings.Shared.SpeechLanguage == (language.SelectedItem.ToString() == "Türkçe" ? "tr" : "en"), 2000), "listede zaten duran dil de seçilebiliyor: " + Settings.Shared.SpeechLanguage);
+            Settings.Shared.SpeechLanguage = "en";
+            speak("tr");
+            Check(!Shows(page, foreign) && language.SelectedItem.ToString() == "Türkçe", "kendi diliyle yine uyarısız");
             Press(Button(page, "Yazıya Dök"));
             Check(WaitFor(() => m.Speech.Stage == Recognizer.Recognizing, 20000), "dinliyor");
             questions.Clear();
