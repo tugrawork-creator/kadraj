@@ -1,5 +1,5 @@
 /* kadraj.space: all pages, Turkish and English */
-document.documentElement.classList.add('js'); // without this file nothing waits to be revealed
+document.documentElement.classList.add('js'); // without this file everything is open
 /* The visitor's system decides which download comes first. A phone can send the page to the computer, see below. */
 const os = /Windows NT/.test(navigator.userAgent) ? 'win' : /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints < 2 ? 'mac' : ''; // an iPad calls itself a Mac
 const phone = !os && /Android|iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent);
@@ -28,8 +28,6 @@ addEventListener('DOMContentLoaded', () => {
     const watch = () => new IntersectionObserver(es => { if (!es.at(-1).isIntersecting) take.pause(); else if (!held) play(); }, { threshold: .15 }).observe(box);
     document.readyState === 'complete' ? watch() : addEventListener('load', watch);
   };
-  const stage = $('stage');
-  if (stage) film(stage, stage.querySelector(os === 'win' ? 'video.s-win' : 'video.s-mac'), $('pp')); // the other one is never loaded
   document.querySelectorAll('[data-loop]').forEach(box => film(box, box.querySelector('video'), box.querySelector('.pp')));
 
   /* ---- the menu ---- */
@@ -64,6 +62,36 @@ addEventListener('DOMContentLoaded', () => {
       clearInterval(turn);
       if (es.at(-1).isIntersecting && !touched) turn = setInterval(() => { const n = +ask.dataset.now + 1; if (n > 3) { touched = true; clearInterval(turn); choose(0); } else choose(n); }, 4200);
     }, { threshold: .5 }).observe(ask);
+  }
+
+  /* ---- home page: on a Mac the games come last, for the eye (site.css), the Tab key and a screen reader ---- */
+  if (os === 'mac') ['oyun', 'games', 'claude'].forEach(id => { const part = $(id); if (part?.parentElement.matches('.night')) part.parentElement.append(part); });
+
+  /* ---- home page: five things, one frame ---- */
+  const show = $('show');
+  if (show) {
+    const rows = [...show.querySelectorAll('li')];
+    let turn, touched = still, now = 0;
+    const open = n => {
+      if (n === now) return;
+      const title = rows[n]?.querySelector('button'), before = title?.getBoundingClientRect().top;
+      now = n;
+      rows.forEach((li, i) => { li.classList.toggle('on', i === n); li.querySelector('button').setAttribute('aria-expanded', i === n); });
+      show.classList.remove('snap'); void show.offsetWidth; show.classList.add('snap');
+      if (title && !wide.matches) scrollBy({ top: title.getBoundingClientRect().top - before, behavior: 'instant' }); // the one above has closed: the title stays under the finger
+    };
+    let aim;
+    const mine = () => { touched = true; clearInterval(turn); };
+    rows.forEach((li, i) => {
+      li.addEventListener('click', e => { mine(); if (!e.target.closest('a')) open(i === now && !wide.matches && e.target.closest('button') ? -1 : i); });
+      li.addEventListener('focusin', () => { mine(); if (wide.matches) open(i); });
+      li.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse' && wide.matches) { mine(); clearTimeout(aim); aim = setTimeout(open, 140, i); } }); // not while the mouse is only passing by
+      li.addEventListener('pointerleave', () => clearTimeout(aim));
+    });
+    new IntersectionObserver(es => { // shows all five once, until somebody chooses
+      clearInterval(turn);
+      if (es.at(-1).isIntersecting && !touched && wide.matches) turn = setInterval(() => { if (now < rows.length - 1) open(now + 1); else { mine(); open(0); } }, 4200);
+    }, { threshold: .6 }).observe(show);
   }
 
   /* ---- the last seconds: press the key ---- */
@@ -131,47 +159,66 @@ addEventListener('DOMContentLoaded', () => {
 
   /* ---- presses are counted like visits, without anything about who it was: see the privacy page ---- */
   const count = (name, data) => window.va?.('event', { name, data });
+  const place = a => a.id === 'get' ? 'menu' : a.closest('dialog') ? 'dialog' : a.closest('[id]')?.id || 'end'; // which button of the page works
 
   /* ---- the button in the menu ---- */
   const download = os && document.querySelector('.get.' + os);
   if (download && $('get')) { $('get').href = download.href; if (download.hasAttribute('download')) $('get').download = ''; }
 
-  /* ---- on a phone: the address goes to the computer, the files wait behind a second button ---- */
+  /* ---- on a phone: the address goes to the computer ---- */
   const turkish = document.documentElement.lang === 'tr';
   if (phone) {
-    const [send, copied, anyway, bar, done] = turkish ? ['Bilgisayarıma gönder', 'Bağlantı kopyalandı', 'Dosyayı yine de indir', 'Gönder', 'Kopyalandı'] : ['Send to my computer', 'Link copied', 'Download it here anyway', 'Send', 'Copied'];
+    const [send, bar, title, hint, mail, copy, copied, close, text, whatsapp, other] = turkish
+      ? ['Linki kendime gönder', 'Linki gönder', 'Linki kendine gönder.', 'Bilgisayarında aç, indirme düğmesi hemen karşında. Ya da bilgisayarındaki tarayıcıya şunu yaz:', 'E-postayla gönder', 'Linki kopyala', 'Kopyalandı, kendine yapıştır', 'Kapat', 'Bilgisayarda aç: Kadraj, ücretsiz ekran kaydı programı.', "WhatsApp'tan gönder", 'Başka bir uygulama']
+      : ['Send me the link', 'Send the link', 'Send yourself the link.', 'Open it on your computer; the download button is right there. Or type this into the browser on your computer:', 'Send by email', 'Copy the link', 'Copied. Paste it to yourself', 'Close', 'Open this on your computer: Kadraj, a free screen recorder.', 'Send with WhatsApp', 'Another app'];
     const address = location.origin + location.pathname;
-    const give = async button => {
-      count('Send to computer');
-      try {
-        if (navigator.share) await navigator.share({ title: document.title, url: address });
-        else {
-          await navigator.clipboard.writeText(address);
-          const before = button.textContent;
-          button.textContent = button === $('get') ? done : copied; // little room in the menu bar
-          setTimeout(() => { button.textContent = before; }, 2400);
-        }
-      } catch { /* closed again, or not allowed */ }
+    const give = () => { // a list of our own: the browser inside another app often has no share sheet
+      const box = document.createElement('dialog'), words = encodeURIComponent(`${text} ${address}`);
+      box.className = 'first-start ways';
+      box.setAttribute('aria-labelledby', 'ways');
+      box.innerHTML = `<h2 id="ways">${title}</h2><p>${hint} <b>${turkish ? 'kadraj.space' : 'kadraj.space/en'}</b></p>` +
+        `<a class="btn" data-way="whatsapp" href="https://wa.me/?text=${words}">${whatsapp}</a><a class="btn" data-way="mail" href="mailto:?subject=Kadraj&amp;body=${words}">${mail}</a>` +
+        `<button class="btn" type="button" data-way="copy">${copy}</button>${navigator.share ? `<button class="btn" type="button" data-way="share">${other}</button>` : ''}` +
+        `<form method="dialog"><button class="btn soft">${close}</button></form>`;
+      box.addEventListener('click', async e => {
+        if (e.target === box) { box.close(); return; }
+        const button = e.target.closest('[data-way]'), way = button?.dataset.way;
+        if (!way) return;
+        count('Send to computer', { way });
+        try {
+          if (way === 'copy') { await navigator.clipboard.writeText(address); button.textContent = copied; }
+          if (way === 'share') { await navigator.share({ title: 'Kadraj', text, url: address }); box.close(); }
+        } catch { if (way === 'copy') button.textContent = address.replace('https://', ''); } // closed again, or not allowed
+      });
+      box.addEventListener('close', () => box.remove());
+      document.body.append(box);
+      box.showModal();
     };
     document.querySelectorAll('.cta').forEach(box => {
       if (!box.querySelector('.get')) return;
-      const first = document.createElement('button'), second = document.createElement('button');
-      first.type = second.type = 'button';
-      first.className = 'btn get send';
-      first.textContent = send;
-      first.addEventListener('click', () => give(first));
-      second.className = 'anyway';
-      second.textContent = anyway;
-      second.addEventListener('click', () => { delete document.documentElement.dataset.os; document.querySelectorAll('.anyway').forEach(b => b.remove()); });
-      box.prepend(first);
-      box.append(second);
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'btn get send' + (box.querySelector('.get.wide') ? ' wide' : '');
+      button.textContent = send;
+      button.addEventListener('click', give);
+      box.prepend(button);
     });
     if ($('get')) {
       $('get').textContent = bar;
       $('get').setAttribute('aria-label', send);
       $('get').setAttribute('role', 'button');
-      $('get').addEventListener('click', e => { e.preventDefault(); give($('get')); });
+      $('get').addEventListener('click', e => { e.preventDefault(); give(); });
     }
+  }
+
+  /* ---- one red button at a time: the one in the menu is quiet while the page shows its own ---- */
+  if ($('get')) {
+    const seen = new Set(), red = [...document.querySelectorAll('.btn.get:not(#get)')];
+    const quiet = () => nav.classList.toggle('quiet', seen.size > 0);
+    red.forEach(b => { const r = b.getBoundingClientRect(); if (r.height && r.top < innerHeight && r.bottom > 0) seen.add(b); });
+    quiet();
+    const look = new IntersectionObserver(es => { es.forEach(e => e.isIntersecting ? seen.add(e.target) : seen.delete(e.target)); quiet(); });
+    red.forEach(b => look.observe(b));
   }
 
   /* ---- after the click on a download: how to get past the warning of the first start ---- */
@@ -179,25 +226,35 @@ addEventListener('DOMContentLoaded', () => {
     mac: ['Kadraj iniyor. İlk açılış üç adım:', [
       'Zip\'i aç, Kadraj\'ı Uygulamalar klasörüne taşı ve aç.',
       'macOS “Açılmadı” diyecek. “Çöp Sepeti\'ne Taşı”ya değil, <b>Bitti</b>\'ye bas.',
-      'Sistem Ayarları › Gizlilik ve Güvenlik\'te en alta in, <b>Yine de Aç</b>\'a bas. İkinci uyarıda da aynısını seç ve Mac parolanı gir.'],
+      'Sistem Ayarları › Gizlilik ve Güvenlik\'te en alta in, <b>Yine de Aç</b>\'a bas. İkinci uyarıda da aynısını seç ve Mac parolanı gir. İlk kayıttan önce Ekran ve Sistem Sesi Kaydı iznini de ver, Kadraj\'ı yeniden başlat.'],
       'Uyarı, Kadraj Apple\'a onaylatılmadığı için çıkar; dosyada bir şey bulunduğu anlamına gelmez. Her yeni sürümde bir kez yinelenir.'],
     win: ['Kadraj iniyor. İlk açılış üç adım:', [
       'Zip\'i aç, içindeki <b>Kadraj.exe</b>\'yi çalıştır.',
       'Windows bilgisayarını koruduğunu söylerse <b>Ek bilgi</b>\'ye, sonra <b>Yine de çalıştır</b>\'a bas.',
       '<b>Kur</b>\'a bas. Kurmadan da kullanabilirsin.'],
       'Uyarı, bu dosya paralı bir sertifikayla imzalı olmadığı için çıkar; içinde bir şey bulunduğu anlamına gelmez. Windows dosyayı engellerse Kadraj\'ı <a href="https://apps.microsoft.com/detail/9PM8FCLDHMRZ">Microsoft Store\'dan</a> yükle.'],
+    store: ['Kurulum dosyası iniyor. İnince aç.', [
+      'Tarayıcının indirilenler listesinde <b>Kadraj Installer.exe</b>\'ye tıkla.',
+      'Kadraj Microsoft Store\'dan kurulur. Store açılırsa <b>Yükle</b>\'ye bas.',
+      'Kadraj\'da <b>Yeni Kayıt</b>\'a bas, <b>Oyun</b>\'u ve <b>Yalnızca son saniyeler</b>\'i seç, <b>Son Anları Sakla</b>\'ya bas. Oynarken güzel bir şey olunca <span class="combo"><kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>M</kbd></span>\'ye bas.'],
+      'İnmedi mi, kurulmadı mı? <a href="https://apps.microsoft.com/detail/9PM8FCLDHMRZ">Store sayfasını aç</a> ya da <a href="https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-windows-x64.zip" download>zip olarak indir</a> (1,8 MB). Kadraj\'ı daha önce zip\'ten kurduysan önce <a href="/windows#kurulum">buna bak</a>.'],
     check: ['/blog/sha-256-dogrulama', 'Dosyayı kendin doğrula'], close: 'Tamam',
   } : {
     mac: ['Kadraj is downloading. The first start takes three steps:', [
       'Open the zip, move Kadraj to your Applications folder and open it.',
       'macOS says “Not Opened”. Don’t click “Move to Trash”, click <b>Done</b>.',
-      'In System Settings › Privacy &amp; Security, scroll to the bottom and click <b>Open Anyway</b>. Choose the same in the second warning and enter your Mac password.'],
+      'In System Settings › Privacy &amp; Security, scroll to the bottom and click <b>Open Anyway</b>. Choose the same in the second warning and enter your Mac password. Before your first recording, allow Screen &amp; System Audio Recording, too, and restart Kadraj.'],
       'You see the warning because Kadraj isn’t notarized by Apple. It doesn’t mean that anything was found in the file. It comes once with every new version.'],
     win: ['Kadraj is downloading. The first start takes three steps:', [
       'Open the zip and start the <b>Kadraj.exe</b> inside.',
       'If Windows says that it protected your PC, click <b>More info</b>, then <b>Run anyway</b>.',
       'Click <b>Install</b>. You can use Kadraj without installing it, too.'],
       'You see the warning because this file isn’t signed with a paid certificate. It doesn’t mean that anything was found in it. If Windows blocks the file, install Kadraj <a href="https://apps.microsoft.com/detail/9PM8FCLDHMRZ">from the Microsoft Store</a>.'],
+    store: ['The installer is downloading. Open it when it’s done.', [
+      'Click <b>Kadraj Installer.exe</b> in your browser’s list of downloads.',
+      'It installs Kadraj from the Microsoft Store. If the Store opens, click <b>Install</b>.',
+      'In Kadraj, click <b>New Recording</b>, choose <b>Game</b> and <b>Only the last seconds</b>, then click <b>Keep Last Moments</b>. When something good happens in your game, press <span class="combo"><kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>M</kbd></span>.'],
+      'Nothing downloaded or installed? <a href="https://apps.microsoft.com/detail/9PM8FCLDHMRZ">Open the Store page</a> or <a href="https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-windows-x64.zip" download>download the zip</a> (1.8 MB). If you already have Kadraj from the zip, read <a href="/en/windows#install">this</a> first.'],
     check: ['/en/blog/verify-download-sha-256', 'Check the file yourself'], close: 'Got it',
   };
   const tell = system => {
@@ -206,19 +263,27 @@ addEventListener('DOMContentLoaded', () => {
     box.className = 'first-start';
     box.setAttribute('aria-labelledby', 'first-start');
     box.innerHTML = `<h2 id="first-start">${title}</h2><ol>${steps.map(s => `<li>${s}</li>`).join('')}</ol>` +
-      `<p>${why} <a href="${firstStart.check[0]}">${firstStart.check[1]}</a></p><form method="dialog"><button class="btn primary" autofocus>${firstStart.close}</button></form>`;
+      `<p>${why}${system === 'store' ? '' : ` <a href="${firstStart.check[0]}">${firstStart.check[1]}</a>`}</p><form method="dialog"><button class="btn primary" autofocus>${firstStart.close}</button></form>`;
     box.addEventListener('click', e => { if (e.target === box) box.close(); }); // beside it
     box.addEventListener('close', () => box.remove());
     document.body.append(box);
     box.showModal();
   };
-  document.querySelectorAll('a[href*="/releases/latest/download/Kadraj-"]').forEach(a => a.addEventListener('click', e => {
+  addEventListener('click', e => {
+    const a = e.target.closest?.('a[href]');
+    if (!a || (phone && a.id === 'get')) return;
+    const zip = a.href.includes('/releases/latest/download/Kadraj-'), installer = a.href.startsWith('https://get.microsoft.com/');
+    if (!zip && !installer && !a.href.startsWith('https://apps.microsoft.com/')) return;
     const system = a.href.includes('-macos-') ? 'mac' : 'win';
-    count('Download', { system });
-    if (!e.ctrlKey && !e.metaKey && !e.shiftKey) setTimeout(tell, 400, system); // the download itself comes first
-  }));
-
-  document.querySelectorAll('a[href^="https://apps.microsoft.com/"]').forEach(a => a.addEventListener('click', () => count('Download', { system: 'win', from: 'store' })));
+    count('Download', { system, from: zip ? 'zip' : installer ? 'installer' : 'store', place: place(a) });
+    if ((!zip && !installer) || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    a.closest('dialog')?.close();
+    const box = installer && a.closest('.cta');
+    if (box && !box.nextElementSibling?.matches('.got')) box.insertAdjacentHTML('afterend', turkish // stays there when the dialog is closed
+      ? `<p class="got">İndi mi? <b>Kadraj Installer.exe</b>'yi aç. <a href="${a.href}">Yeniden indir</a> · <a href="https://apps.microsoft.com/detail/9PM8FCLDHMRZ">Store sayfası</a></p>`
+      : `<p class="got">Got the file? Open <b>Kadraj Installer.exe</b>. <a href="${a.href}">Download again</a> · <a href="https://apps.microsoft.com/detail/9PM8FCLDHMRZ">Store page</a></p>`);
+    setTimeout(tell, 400, installer ? 'store' : system); // the download itself comes first
+  });
 
   /* ---- how to install: one system at a time ---- */
   const tabs = [...document.querySelectorAll('[role=tab]')];
@@ -252,7 +317,4 @@ addEventListener('DOMContentLoaded', () => {
     'linear-gradient(135deg,#5ad1e6,#1f6fd1)', 'linear-gradient(135deg,#ff7a8a,#ffc3a0)',
   ].forEach(bg => { const b = document.createElement('b'); b.style.background = bg; swatches.appendChild(b); });
 
-  /* ---- reveal on scroll ---- */
-  const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { threshold: .12 });
-  document.querySelectorAll('.reveal').forEach((el, i) => { el.style.transitionDelay = (i % 3) * 70 + 'ms'; io.observe(el); });
 });
