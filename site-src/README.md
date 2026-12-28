@@ -57,12 +57,10 @@ python scripts/og_pictures.py --all   # the social pictures, in the same land
 
 - What Kadraj looks like is shown with pictures of its own windows, not with drawings of them. Games in them are made up.
 - Red (`--rec`) is for recording and downloading, with dark words on it. Everything else is white, ink or a color of the land.
-- At the top of the home page stands Kadraj's own window. A small game (`site/assets/game.js`) plays by itself in its preview,
-  and when something good happens the shortcut goes down and the last five seconds become a clip, like in Kadraj. It sends
-  nothing, counts nothing and makes no sound; it stands still off the screen, on its pause button and for people who asked for
-  less motion. `home/window.py` cuts the pictures of the window out of the screenshots.
-  On `/oyuncular` and `/en/gamers` (`.arcade`) the visitor plays the same game and makes clips of it; it waits for a press on Play
-  and pauses as soon as it is out of sight. Its words are in the `data-` attributes of `#play`.
+- At the top of the home page stand one sentence and the button for downloading, nothing else: no window, no animation.
+- On `/oyuncular` and `/en/gamers` (`.arcade`) the visitor plays a small game (`site/assets/game.js`) and makes clips of it, like in
+  Kadraj. It sends nothing, counts nothing and makes no sound; it waits for a press on Play, pauses as soon as it is out of sight
+  and stands still for people who asked for less motion. Its words are in the `data-` attributes of `#play`.
 - One red button at a time: while one on the page can be seen, the one in the menu is only an outline.
 - `site/index.html` and `site/en/index.html` are written by hand; the script only fills in menu, guides, maker, version and footer.
 
