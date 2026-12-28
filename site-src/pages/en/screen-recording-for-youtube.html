@@ -10,7 +10,7 @@
  "og_title": "Screen recording for YouTube: settings, sound, Shorts",
  "og_alt": "The title “Screen recording for YouTube: settings, sound, Shorts” on a colorful gradient, with the name Tuğra Avcı",
  "date": "2026-12-14",
- "changed": "2026-12-24",
+ "changed": "2026-12-28",
  "card": "Resolution, frame rate, bitrate, sound, and vertical video for Shorts."
 }
 -->
@@ -101,7 +101,7 @@
 <li>Click <b>Export…</b> and choose where to save the video.</li>
 </ol>
 <p>Kadraj <a href="/en/blog/automatic-zoom-screen-recording">turns your left clicks into zooms by itself</a>; <b>Add Zoom</b> adds more. <b>Add Layout</b> changes how the screen and the camera are arranged in one part of the video. On the <b>Clip</b> tab, <b>Idle Parts › Cut Out</b> removes stretches of more than two seconds without any movement or sound.</p>
-<p>If you spoke into a microphone, <b>Transcribe</b> on the <b>Text</b> tab turns what you said into text: on a Mac, macOS can do that for free; on Windows, wiro.ai does it, so you need an account of your own there and pay Wiro for it. With the text in place, switch on <b>Subtitle file</b> in the Export window, and an <code>.srt</code> file is saved beside the video; YouTube <a href="https://support.google.com/youtube/answer/2734698?hl=en">accepts that format</a>, and you <a href="https://support.google.com/youtube/answer/2734796?hl=en">upload the file as the video’s subtitles</a>. Under <b>YouTube</b> on the <b>Text</b> tab, <b>Write Suggestions</b> gives you up to three titles and a description made from that text; if it finds at least three chapters, it adds the lines with timestamps that YouTube needs for <a href="https://support.google.com/youtube/answer/9884579?hl=en">video chapters</a> below the description. These suggestions need your own Wiro account on a Mac, too, and you pay Wiro for them as well.</p>
+<p>If you spoke into a microphone, <b>Transcribe</b> on the <b>Text</b> tab turns what you said into text. On Windows, Kadraj does that for free on your computer, without an account; it only knows English and Turkish, and downloads a speech file the first time you use a language. On a Mac, macOS can do it for free. Some words come out wrong; correct them in the text. With the text in place, switch on <b>Subtitle file</b> in the Export window, and an <code>.srt</code> file is saved beside the video; YouTube <a href="https://support.google.com/youtube/answer/2734698?hl=en">accepts that format</a>, and you <a href="https://support.google.com/youtube/answer/2734796?hl=en">upload the file as the video’s subtitles</a>. Under <b>YouTube</b> on the <b>Text</b> tab, <b>Write Suggestions</b> gives you up to three titles and a description made from that text; if it finds at least three chapters, it adds the lines with timestamps that YouTube needs for <a href="https://support.google.com/youtube/answer/9884579?hl=en">video chapters</a> below the description. On Windows, the ChatGPT or Claude account you connected on the <b>AI</b> tab writes these suggestions; on a Mac, your own Wiro account does. You pay for Wiro or for an API key of your own.</p>
 <figure><img src="/assets/editor-beside-en.webp" alt="Kadraj’s editor with the aspect ratio 16:9. In the video, a drawn game is on the left and a drawn face in place of the camera on the right. On the Camera tab, Side by Side is selected."><figcaption><b>Side by Side</b> in a horizontal video. The aspect ratio button is at the top.</figcaption></figure>
 
 <h3 id="vertical-video">Vertical video for Shorts, 9:16</h3>
@@ -114,6 +114,7 @@
 <li>Choose <b>1080p</b>. The file is 1080 × 1920.</li>
 <li>Click <b>Export…</b> and choose where to save the video.</li>
 </ol>
+<p>On Windows, you can also let Kadraj make a short clip: <b>Make Me a Finished Clip</b> on the <b>AI</b> tab finds the best moment of the recording, makes it vertical and adds subtitles to what you say. It’s free, needs no account and leaves the recording as it is. It doesn’t always pick the best moment.</p>
 <p>If you only want to show the screen, skip <b>Stacked</b>: set the aspect ratio to <b>9:16</b> and click <b>Crop to This Shape</b> (on a Mac, <b>Crop to the Canvas</b>). In a 1920 × 1080 recording, the part that’s left is 608 pixels wide; the video still comes out at 1080 × 1920, but enlarging doesn’t make it sharper. If people have to read text, zoom instead of cropping. To show the whole screen, choose <b>Blur</b> on the <b>Background</b> tab: the recording’s own blurred picture fills the space above and below. <a href="/en/horizontal-video-to-vertical">Making a horizontal video vertical</a> compares the ways.</p>
 <figure><img src="/assets/editor-upright-en.webp" alt="Kadraj’s editor with the aspect ratio 9:16. In the vertical video, the drawn game is on top and the drawn face below. On the Background tab, the style Stacked is selected."><figcaption>The same recording, made vertical with the style <b>Stacked</b>.</figcaption></figure>
 
@@ -125,7 +126,7 @@
 <h3 id="kadraj-limits">What Kadraj 3.0 doesn’t do</h3>
 <ul>
 <li>It doesn’t upload to YouTube; you upload the file yourself. On Windows, it can stream live to YouTube while it records.</li>
-<li>It doesn’t transcribe speech that is in the computer’s sound; the text and the subtitles come only from what you say into the microphone.</li>
+<li>It doesn’t transcribe speech that is in the computer’s sound; the text and the subtitles come only from what you say into the microphone. On Windows, it doesn’t transcribe any language other than English and Turkish either.</li>
 <li>It exports no separate audio tracks. You can set the levels of the microphone and the system audio separately, on Windows also those of each program, but the video has them all in one track.</li>
 <li>It doesn’t join two videos and doesn’t add music. It does open a single video made on a phone or with another program: <b>Open Video…</b> in the library.</li>
 <li>There is a separate <a href="/en/windows#games">mode for recording games</a>, but exclusive fullscreen, HDR and games with anti-cheat software haven’t been tested. Make a short test first.</li>
