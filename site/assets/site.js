@@ -207,7 +207,7 @@ addEventListener('DOMContentLoaded', () => {
       'Tarayıcının indirilenler listesinde <b>Kadraj Installer.exe</b>\'ye tıkla.',
       'Kadraj Microsoft Store\'dan kurulur. Store açılırsa <b>Yükle</b>\'ye bas.',
       'Kadraj\'da <b>Yeni Kayıt</b>\'a bas, <b>Oyun</b>\'u ve <b>Yalnızca son saniyeler</b>\'i seç, <b>Son Anları Sakla</b>\'ya bas. Oynarken güzel bir şey olunca <span class="combo"><kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>M</kbd></span>\'ye bas.'],
-      'İnmedi mi, kurulmadı mı? <a href="https://apps.microsoft.com/detail/9PM8FCLDHMRZ">Store sayfasını aç</a> ya da <a href="https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-windows-x64.zip" download>zip olarak indir</a> (1,8 MB). Kadraj\'ı daha önce zip\'ten kurduysan önce <a href="/windows#kurulum">buna bak</a>.'],
+      'İnmedi mi, kurulmadı mı? <a href="https://apps.microsoft.com/detail/9PM8FCLDHMRZ">Store sayfasını aç</a> ya da <a href="https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-windows-x64.zip" download>zip olarak indir</a> (2,5 MB). Kadraj\'ı daha önce zip\'ten kurduysan önce <a href="/windows#kurulum">buna bak</a>.'],
     check: ['/blog/sha-256-dogrulama', 'Dosyayı kendin doğrula'], close: 'Tamam',
   } : {
     mac: ['Kadraj is downloading. The first start takes three steps:', [
@@ -224,7 +224,7 @@ addEventListener('DOMContentLoaded', () => {
       'Click <b>Kadraj Installer.exe</b> in your browser’s list of downloads.',
       'It installs Kadraj from the Microsoft Store. If the Store opens, click <b>Install</b>.',
       'In Kadraj, click <b>New Recording</b>, choose <b>Game</b> and <b>Only the last seconds</b>, then click <b>Keep Last Moments</b>. When something good happens in your game, press <span class="combo"><kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>M</kbd></span>.'],
-      'Nothing downloaded or installed? <a href="https://apps.microsoft.com/detail/9PM8FCLDHMRZ">Open the Store page</a> or <a href="https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-windows-x64.zip" download>download the zip</a> (1.8 MB). If you already have Kadraj from the zip, read <a href="/en/windows#install">this</a> first.'],
+      'Nothing downloaded or installed? <a href="https://apps.microsoft.com/detail/9PM8FCLDHMRZ">Open the Store page</a> or <a href="https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-windows-x64.zip" download>download the zip</a> (2.5 MB). If you already have Kadraj from the zip, read <a href="/en/windows#install">this</a> first.'],
     check: ['/en/blog/verify-download-sha-256', 'Check the file yourself'], close: 'Got it',
   };
   const tell = system => {
