@@ -73,7 +73,7 @@ namespace Kadraj.Interop
         public const int Style = -16, ExStyle = -20;
         /// <summary>Of Style: the window has a title bar.</summary>
         public const long Caption = 0xC00000;
-        public const long ToolWindow = 0x80, AppWindow = 0x40000, NoActivate = 0x08000000, Layered = 0x80000, Transparent = 0x20;
+        public const long ToolWindow = 0x80, AppWindow = 0x40000, NoActivate = 0x08000000, Layered = 0x80000, Transparent = 0x20, AlwaysOnTop = 0x8;
 
         [DllImport("user32.dll", ExactSpelling = true)]
         public static extern bool EnumWindows(WindowCallback callback, IntPtr data);
@@ -165,7 +165,7 @@ namespace Kadraj.Interop
         [DllImport("user32.dll", ExactSpelling = true)]
         public static extern IntPtr WindowFromPoint(PointI point);
 
-        /// <param name="kind">2 = the window itself, without the parts it is made of</param>
+        /// <param name="kind">2 = the window itself, without the parts it is made of; 3 = the one that all of them belong to, with its questions</param>
         [DllImport("user32.dll", ExactSpelling = true)]
         public static extern IntPtr GetAncestor(IntPtr window, uint kind);
 
