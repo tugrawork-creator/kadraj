@@ -220,8 +220,8 @@ addEventListener('DOMContentLoaded', () => {
     a.closest('dialog')?.close();
     const box = installer && a.closest('.cta');
     if (box && !box.nextElementSibling?.matches('.got')) box.insertAdjacentHTML('afterend', turkish // stays there when the dialog is closed
-      ? `<p class="got">İndi mi? <b>Kadraj Installer.exe</b>'yi aç. <a href="${a.href}">Yeniden indir</a> · <a href="https://apps.microsoft.com/detail/9PM8FCLDHMRZ">Store sayfası</a></p>`
-      : `<p class="got">Got the file? Open <b>Kadraj Installer.exe</b>. <a href="${a.href}">Download again</a> · <a href="https://apps.microsoft.com/detail/9PM8FCLDHMRZ">Store page</a></p>`);
+      ? `<p class="got">İndi mi? <b>Kadraj Installer.exe</b>'yi aç. <a href="https://get.microsoft.com/installer/download/9PM8FCLDHMRZ">Yeniden indir</a> · <a href="https://apps.microsoft.com/detail/9PM8FCLDHMRZ">Store sayfası</a></p>`
+      : `<p class="got">Got the file? Open <b>Kadraj Installer.exe</b>. <a href="https://get.microsoft.com/installer/download/9PM8FCLDHMRZ">Download again</a> · <a href="https://apps.microsoft.com/detail/9PM8FCLDHMRZ">Store page</a></p>`);
     setTimeout(tell, 400, installer ? 'store' : system); // the download itself comes first
   });
 
