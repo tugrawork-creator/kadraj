@@ -94,28 +94,6 @@ addEventListener('DOMContentLoaded', () => {
     }, { threshold: .6 }).observe(show);
   }
 
-  /* ---- the last seconds: press the key ---- */
-  const buffer = $('buffer');
-  if (buffer) {
-    const out = buffer.querySelector('output'), clips = buffer.querySelector('.clips'), sizes = [...buffer.querySelectorAll('[data-s]')];
-    let seconds = 30, count = 0;
-    const set = b => {
-      seconds = +b.dataset.s; sizes.forEach(s => s.setAttribute('aria-pressed', s === b));
-      buffer.querySelector('.keep').style.setProperty('--k', b.dataset.w); out.textContent = buffer.dataset.keeps.replace('{s}', b.textContent);
-    };
-    sizes.forEach(b => b.addEventListener('click', () => set(b)));
-    set(sizes[1]);
-    const snap = () => {
-      buffer.classList.remove('snap'); void buffer.offsetWidth; buffer.classList.add('snap');
-      const b = document.createElement('b'), length = sizes.find(s => +s.dataset.s === seconds).textContent;
-      b.textContent = buffer.dataset.clip.replace('{n}', ++count).replace('{s}', length);
-      out.textContent = buffer.dataset.saved.replace('{n}', count);
-      clips.append(b); while (clips.children.length > 4) clips.firstChild.remove();
-    };
-    buffer.querySelector('.snap-now').addEventListener('click', snap);
-    addEventListener('keydown', e => { if (e.code === 'KeyM' && e.altKey && (e.ctrlKey || e.metaKey) && !e.repeat) { e.preventDefault(); snap(); } }); // the real shortcut works here, too
-  }
-
   /* ---- the directed film: where it is, and a way to each of its moments ---- */
   document.querySelectorAll('.directed').forEach(box => {
     const take = box.querySelector('video'), cues = [...box.querySelectorAll('.cues button')], track = box.querySelector('.track');

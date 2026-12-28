@@ -54,7 +54,7 @@
    "publisher": {
     "@id": "https://kadraj.space/#org"
    },
-   "dateModified": "2026-12-24T09:00:00+03:00"
+   "dateModified": "2026-12-28T09:00:00+03:00"
   },
   {
    "@type": "BreadcrumbList",
@@ -120,6 +120,7 @@
  ]
 }
 </script>
+<script defer src="/assets/game.js"></script>
 </head>
 <body>
 
@@ -172,21 +173,23 @@
 <div class="sheet">
 <section class="wrap" id="klip">
   <h2>Güzel an geçti&nbsp;mi? <em>Şimdi bas.</em></h2>
-  <p class="under">Kadraj son saniyeleri bellekte tutar, eskiyeni unutur. Sen basana kadar diske tek bir dosya bile yazmaz. Burada deneyebilirsin:</p>
-  <div class="buffer" id="buffer" data-keeps="Son {s} elinde. Diskte henüz hiçbir şey yok." data-clip="Klip {n} · {s}" data-saved="Klip {n} kütüphanende. Saklama sürüyor.">
-    <output aria-live="polite"></output>
-    <div class="tape" aria-hidden="true"><div class="keep"></div></div>
+  <p class="under">Kadraj son saniyeleri bellekte tutar, eskiyeni unutur. Sen basana kadar diske tek bir dosya bile yazmaz. Burada bir oyunla dene:</p>
+  <div id="play" data-ouch="Ah!" data-go="Devam" data-how="Boşluk tuşuna bas ya da ekrana dokun, tilki zıplasın. Havada bir daha basabilirsin." data-again="Bir Daha Oyna" data-points="{p} puan." data-best="En iyin {p}." data-keeps="Son 10 saniye şeritte dönüyor. Güzel bir şey olunca bas." data-now="Bu güzeldi. Şimdi bas!" data-late="Oyun bitti ama son saniyeler hâlâ elinde. Klip al'a bas." data-clip="Klip {n} · {s} saniye" data-saved="Klip {n} hazır: az önceki {s} saniye." data-runs="Oyun hiç durmadı.">
+  <div class="arcade">
+    <div class="pitch">
+      <canvas aria-hidden="true"></canvas>
+      <p class="score" aria-hidden="true"><i></i><i></i><i></i><b>0</b></p>
+      <button class="start" type="button"><b>Oyna</b><span>Boşluk tuşuna bas ya da ekrana dokun, tilki zıplasın. Havada bir daha basabilirsin.</span></button>
+    </div>
     <div class="tools">
-      <div class="switch" role="group" aria-label="Ne kadarı tutulsun?">
-        <button type="button" data-s="15" data-w="14%">15 saniye</button>
-        <button type="button" data-s="30" data-w="27%">30 saniye</button>
-        <button type="button" data-s="60" data-w="52%">1 dakika</button>
-        <button type="button" data-s="120" data-w="96%">2 dakika</button>
-      </div>
+      <div class="tape" aria-hidden="true"><canvas></canvas></div>
       <button class="btn snap-now" type="button">Klip al <kbd class="k-win">Ctrl Alt M</kbd><kbd class="k-mac">⌥⌘M</kbd></button>
     </div>
-    <div class="clips"></div>
+    <output aria-live="polite">Yıldızları topla, taşlara takılma. Güzel bir şey olunca Klip al'a bas.</output>
+    <div class="clips" data-empty="Kliplerin buraya gelir"></div>
   </div>
+  </div>
+  <p class="fine">Bu oyun bu sayfa için çizildi, tarayıcında çalışır. Klipler sayfayı kapatınca gider, bilgisayarına bir şey kaydedilmez.</p>
   <ol class="steps after">
     <li class="step"><h3>Süreyi seç</h3><p><b>Yeni Kayıt</b>'ta önce <b>Oyun</b>'u, altında <b>Yalnızca son saniyeler</b>'i seç (Mac'te <b>Oyun kaydı</b> ve <b>Yalnızca son saniyeleri sakla</b>). 15 saniyeden 2 dakikaya dört süre var.</p></li>
     <li class="step"><h3>Oyununa dön</h3><p>Tutulan bölüm belleğin sekizde birini ve 1 GB'ı aşmaz. Ekranın çok büyükse Kadraj bu sınıra uymak için süreyi kısaltabilir.</p></li>
@@ -322,7 +325,7 @@
     <details><summary><h3>Canlı yayın yapar mı?</h3></summary><p>Windows'ta evet. <b>Yeni Kayıt</b>'ta <b>Canlı Yayın</b>'ı aç, Twitch, YouTube ya da Kick'i seç ve yayın anahtarını yapıştır; YouTube ve Kick sunucu adresini de ister. Yayın ve kayıt aynı anda gider; yayın koparsa kayıt sürer, sonra onu düzenlersin. <b>Yalnızca son saniyeler</b> seçiliyken de yayın yaparsın; diske yalnızca kliplerin yazılır. Gerisi <a href="/yayincilar">Yayıncılar için Kadraj</a> sayfasında. Mac'te canlı yayın yok.</p></details>
     <details><summary><h3>Mac'te de var mı?</h3></summary><p>Evet, Apple çipli ve macOS 26 yüklü Mac'lerde. Klip, işaretler ve dikey video orada da var; karakterler, En İyi Anlar, Discord kopyası, bağırınca klip, ekran görüntüsü ve canlı yayın yalnızca Windows'ta. Ayrıntılar <a href="/mac#oyun">Mac sayfasında</a>.</p></details>
   </div>
-  <p class="fine">Son güncelleme: <time datetime="2026-12-24">24 Aralık 2026</time>.</p>
+  <p class="fine">Son güncelleme: <time datetime="2026-12-28">28 Aralık 2026</time>.</p>
 </section>
 </div>
 </main>
