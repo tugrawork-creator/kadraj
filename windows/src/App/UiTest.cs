@@ -482,8 +482,12 @@ namespace Kadraj.App
             // A computer that has something else to do right then
             Action busy = delegate { if (Coordinator.Phase == RecordingPhase.Finishing) System.Threading.Thread.Sleep(700); };
             Coordinator.PhaseChanged += busy;
-            double pressed = ((RecordingSession)Field(Coordinator, "session")).Clock.Length / (double)RecordingClock.Second;
-            Press(Button(bar, "Durdur"));
+            RecordingClock clock = ((RecordingSession)Field(Coordinator, "session")).Clock;
+            ButtonBase stop = Button(bar, "Durdur");
+            double pressed = 0;
+            // The click waits for its turn, see Press. This one's turn comes right before it: until then the film rightly goes on.
+            stop.Dispatcher.BeginInvoke(DispatcherPriority.Input, (Action)delegate { if (!clock.HasStopped) pressed = clock.Length / (double)RecordingClock.Second; });
+            Press(stop);
             Reaches(RecordingPhase.Idle);
             Coordinator.PhaseChanged -= busy;
             Wait(1200);

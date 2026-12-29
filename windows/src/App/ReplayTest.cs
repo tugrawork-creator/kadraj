@@ -418,6 +418,35 @@ namespace Kadraj.App
             while (clock.Position(RecordingClock.Now) < seconds * Second) Thread.Sleep(1);
         }
 
+        /// <summary>
+        /// How long a clip may be at most, in seconds. It begins with the whole second in which it has to begin, so there is up to
+        /// one more than wanted. If the machine had no picture for the beginning of that second, it rightly begins with the one
+        /// before (MovieFile.BeginningFor). The film itself has to prove that: then nothing begins in it just after its first second.
+        /// </summary>
+        /// <param name="times">When the pictures of the film begin, in seconds</param>
+        /// <param name="most">Without such a gap</param>
+        internal static double LongestClip(IEnumerable<double> times, double most)
+        {
+            // The sound comes in blocks: a film begins up to one of them, 21 ms, before its second.
+            foreach (double t in times) if (t > 1.022 && t < 1.25) return most;
+            return most + 1;
+        }
+
+        /// <summary>The same for a film on the disk. Any thread.</summary>
+        internal static double LongestClip(string film, double most)
+        {
+            return Task.Run(delegate
+            {
+                using (Gpu own = new Gpu())
+                using (VideoReader reader = new VideoReader(own, film))
+                {
+                    if (reader.Duration < 1.25) return most;
+                    // If there is any picture in that quarter, the last one that has begun by its end is one of them.
+                    return LongestClip(new[] { reader.At(1.249).Time }, most);
+                }
+            }).Result;
+        }
+
         void Clips()
         {
             Console.WriteLine("Son saniyeler");
@@ -478,8 +507,8 @@ namespace Kadraj.App
             for (int i = 0; i < clips.Count; i++)
             {
                 long from = clips[i][0], until = clips[i][1];
-                double length = (until - from) / (double)Second, most = Math.Min(wanted, until / (double)Second);
-                Check(from >= 0 && length >= most && length < most + 1.06, (i + 1) + ". klip: " + (from / 1e7).ToString("0.000") + " - " + (until / 1e7).ToString("0.000") + " (" + length.ToString("0.000") + " sn)");
+                double length = (until - from) / (double)Second, least = Math.Min(wanted, until / (double)Second), most = LongestClip(PathOf(screen, i + 1), least + 1.06);
+                Check(from >= 0 && length >= least && length < most, (i + 1) + ". klip: " + (from / 1e7).ToString("0.000") + " - " + (until / 1e7).ToString("0.000") + " (" + length.ToString("0.000") + " sn, en çok " + most.ToString("0.00") + ")");
                 foreach (Film f in films) Compare(f, PathOf(f, i + 1), from, until);
                 if (i != 3) continue;
                 silent.Shown.AddRange(screen.Shown);

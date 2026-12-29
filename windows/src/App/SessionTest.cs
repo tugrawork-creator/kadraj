@@ -96,10 +96,14 @@ namespace Kadraj.App
             RecordingOptions o = new RecordingOptions { Source = CaptureSource.Window(window.Window), SystemAudio = sound };
             if (camera != null) o.MicrophoneId = SoundCapture.LoopbackId;
             Guid id = Guid.NewGuid();
-            RecordingSession s = new RecordingSession(id, o, store.MakeFolder(id), camera != null ? new CameraCapture("file:" + camera, CameraFps) : null);
+            capture = camera != null ? new CameraCapture("file:" + camera, CameraFps) : null;
+            RecordingSession s = new RecordingSession(id, o, store.MakeFolder(id), capture);
             s.WaitForDevices(3000);
             return s;
         }
+
+        /// <summary>The "camera" of the recording that Open has made last. It belongs to that.</summary>
+        CameraCapture capture;
 
         /// <summary>A recording without a screen: the film of the "camera" is the video.</summary>
         RecordingSession OpenAlone(string camera, bool sound)
@@ -291,9 +295,10 @@ namespace Kadraj.App
             RecordingStatus status = s.Poll();
             Check(status.Kept > length - 0.2 && status.Kept <= length && (status.Warning == null || !audible), "saklanan " + status.Kept.ToString("0.0") + " sn, uyarı yok " + status.Warning);
             string[] folders = new string[2];
-            RecordingClip first = Clip(s, out folders[0]);
+            double[] ends = new double[2];
+            RecordingClip first = Clip(s, out folders[0], out ends[0]);
             Wait(s, 6.5);
-            RecordingClip second = Clip(s, out folders[1]);
+            RecordingClip second = Clip(s, out folders[1], out ends[1]);
             status = s.Poll();
             Check(status.Camera == DeviceState.On && status.Kept > length - 0.2 && !s.HasFailed, "saklama sürüyor");
             Stopwatch clock = Stopwatch.StartNew();
@@ -319,7 +324,8 @@ namespace Kadraj.App
             {
                 Project p = i == 0 ? first.Project : saved;
                 string name = (i + 1) + ". klip: ";
-                Check(p.Duration >= length && p.Duration < length + 1.06, name + p.Duration.ToString("0.000") + " sn");
+                double most = ReplayTest.LongestClip(Path.Combine(folders[i], RecordingFolder.ScreenFile), length + 1.06);
+                Check(p.Duration >= length && p.Duration < most, name + p.Duration.ToString("0.000") + " sn, en çok " + most.ToString("0.00"));
                 Check(p.Name.StartsWith(Text.IsTurkish ? "Klip " : "Clip ") && p.Screen.Game && p.Screen.Kind == "window" && p.Style.Padding == 0 && p.Zooms.Count == 0, name + p.Name);
                 Check(p.HasCameraFilm && p.IsCutOut && p.Character.Look == 1 && (p.HasMicAudio && p.Screen.HasSystemAudio || !audible), name + "kamera, ses ve karakter projede");
                 List<string> names = new List<string>();
@@ -328,20 +334,25 @@ namespace Kadraj.App
                 Check(string.Join(" ", names) == "camera.mov events.json project.json screen.mov thumbnail.jpg", name + string.Join(" ", names));
                 taken[i] = Films(folders[i], p.Duration, name);
             }
-            Check(taken[1] - taken[0] > 1.5 && taken[1] - taken[0] < 4.5, "ikinci klip sonraki saniyelerden: " + (taken[1] - taken[0]).ToString("0.00") + " sn sonra başlıyor");
+            // Usually two seconds; but each of them begins with a whole second, and a busy machine asks for them a little later.
+            double later = ends[1] - saved.Duration - (ends[0] - first.Project.Duration);
+            Check(taken[1] - taken[0] > later - 0.5 && taken[1] - taken[0] < later + 2.5, "ikinci klip sonraki saniyelerden: " + (taken[1] - taken[0]).ToString("0.00") + " / " + later.ToString("0.00") + " sn sonra başlıyor");
             Project read = new ProjectStore(store.Root).Projects.Find(delegate(Project other) { return other.Id == first.Project.Id; });
             Check(read != null && read.Name == first.Project.Name && new ProjectStore(store.Root).EventsOf(read).CaptureWidth == 640, "klip kütüphaneden okundu");
         }
 
-        RecordingClip Clip(RecordingSession s, out string path)
+        /// <param name="end">The moment until which it was wanted, in seconds of the recording</param>
+        RecordingClip Clip(RecordingSession s, out string path, out double end)
         {
             Guid id = Guid.NewGuid();
             path = store.MakeFolder(id);
             Stopwatch clock = Stopwatch.StartNew();
             s.Hold();
+            long until = s.Clock.Position(RecordingClock.Now);
+            end = until / (double)RecordingClock.Second;
             try
             {
-                RecordingClip c = s.SaveLast(id, path, s.Clock.Position(RecordingClock.Now), Timestamp.Now);
+                RecordingClip c = s.SaveLast(id, path, until, Timestamp.Now);
                 Console.WriteLine("  klip: " + clock.ElapsedMilliseconds + " ms");
                 return c;
             }
@@ -460,8 +471,14 @@ namespace Kadraj.App
             RecordingSession s = Open(window, cameraFile, false);
             s.Begin();
             Wait(s, 3.5);
+            // The film of the "camera" is two and a half seconds long, then it is gone. A busy machine takes longer to play it.
+            for (int i = 0; i < 200 && capture.Failure == 0; i++)
+            {
+                s.Poll();
+                Thread.Sleep(50);
+            }
             RecordingStatus status = s.Poll();
-            Check(status.Camera == DeviceState.Lost && status.Warning != null, "fark edildi: " + status.Warning);
+            Check(capture.Failure != 0 && status.Camera == DeviceState.Lost && status.Warning != null, "fark edildi: " + status.Warning);
             Project p = Save(s);
             window.End();
             if (p == null) return;
@@ -479,10 +496,12 @@ namespace Kadraj.App
             s.Begin();
             Wait(s, 1.5);
             window.End();
+            // It closes on a thread of its own, and a busy machine takes longer for that. Only once it is gone there is something to notice.
+            for (int i = 0; i < 200 && Desktop.IsWindow(window.Window); i++) Thread.Sleep(50);
             for (int i = 0; i < 20 && !ended.WaitOne(50); i++) s.Poll();
             Check(ended.WaitOne(0), "fark edildi");
             Project p = Save(s);
-            if (p != null) Check(p.Duration > 1.4 && p.Duration < 5 && !p.HasCameraVideo && !p.CameraStyle.Visible, "süre " + p.Duration.ToString("0.000") + ", kamera yok");
+            if (p != null) Check(p.Duration > 1.4 && Math.Abs(p.Duration - length) < 0.2 && !p.HasCameraVideo && !p.CameraStyle.Visible, "süre " + p.Duration.ToString("0.000") + " / " + length.ToString("0.000") + ", kamera yok");
         }
 
         void Discarded()
@@ -495,7 +514,7 @@ namespace Kadraj.App
             window.End();
         }
 
-        /// <summary>--session-crash: records until it is killed.</summary>
+        /// <summary>--session-crash: records until it is killed. Tells its folder, and when four seconds have been recorded.</summary>
         /// <param name="mode">"": a window with camera and microphone; "alone": the camera alone with a microphone; "alone-quiet": without one</param>
         public static int RecordForever(string folder, string mode)
         {
@@ -504,6 +523,8 @@ namespace Kadraj.App
             RecordingSession s = mode == "" ? t.Open(TestWindow.Open(0), camera, true) : t.OpenAlone(camera, mode == "alone");
             s.Begin();
             Console.WriteLine(s.Folder);
+            Wait(s, 4);
+            Console.WriteLine("4 sn");
             while (true)
             {
                 s.Poll();
@@ -525,11 +546,14 @@ namespace Kadraj.App
             using (Process child = Process.Start(info))
             {
                 string path = child.StandardOutput.ReadLine();
-                Thread.Sleep(4000);
+                Stopwatch clock = Stopwatch.StartNew();
+                // Until it has recorded for four seconds. It says so itself: on a busy machine that may take longer.
+                child.StandardOutput.ReadLineAsync().Wait(20000);
                 bool undecided;
                 Check(RecordingRecovery.Find(store.Folders(), out undecided).Count == 0 && undecided, "başka bir Kadraj'ın süren kaydına dokunulmuyor");
                 child.Kill();
                 child.WaitForExit();
+                double ran = clock.Elapsed.TotalSeconds;
                 List<UnfinishedRecording> found = RecordingRecovery.Find(store.Folders(), out undecided);
                 Check(found.Count == 1 && !undecided && found[0].Folder == path, found.Count + " yarım kayıt bulundu");
                 if (found.Count != 1) return;
@@ -549,7 +573,7 @@ namespace Kadraj.App
                 Project p = RecordingRecovery.Recover(found[0], store.Root);
                 store.Reload();
                 Check(store.Projects.Exists(delegate(Project other) { return other.Id == p.Id; }), "kütüphaneye geri döndü");
-                Check(p.Duration > 2.8 && p.Duration < 5, "kurtarılan süre " + p.Duration.ToString("0.000"));
+                Check(p.Duration > 2.8 && p.Duration < ran + 0.9, "kurtarılan süre " + p.Duration.ToString("0.000") + " / " + ran.ToString("0.000"));
                 if (alone) Check(p.Screen.IsCamera && p.Screen.Title == "Deneme kamerası" && !p.HasCameraVideo && p.Style.Padding == 0 && !p.Screen.HasSystemAudio, "kameranın filmi olduğu ve adı da kurtarıldı");
                 else Check(p.HasCameraVideo && p.Screen.Title == "Kadraj deneme penceresi", "kamera ve başlık da kurtarıldı");
                 string left = "";

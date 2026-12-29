@@ -212,7 +212,8 @@ namespace Kadraj.App
             if (store.Projects.Count == before) return;
             Project p = store.Projects[0];
             List<double> moments = store.EventsOf(p).Reactions;
-            Check(p.Name.StartsWith(Text.IsTurkish ? "Tepki " : "Reaction ") && p.HasMicAudio && p.Duration > 12 && p.Duration < 16.5, p.Name + ", " + p.Duration.ToString("0.00") + " sn");
+            double most = ReplayTest.LongestClip(Path.Combine(store.FolderOf(p), RecordingFolder.ScreenFile), 16.5);
+            Check(p.Name.StartsWith(Text.IsTurkish ? "Tepki " : "Reaction ") && p.HasMicAudio && p.Duration > 12 && p.Duration < most, p.Name + ", " + p.Duration.ToString("0.00") + " sn, en çok " + most.ToString("0.00"));
             Check(moments.Count == 1 && Near(p.Duration - moments[0], until - from + 3, 0.6), "bağırış klibin içinde işaretli: " + string.Join(" ", moments.Select(t => t.ToString("0.00"))));
             VoiceLevel known = Settings.Shared.VoiceIn(microphone);
             Check(known.IsKnown && Near(known.Usual, -33, 4), "ses bir dahaki sefere tanınıyor: " + known.Usual + " / " + known.Loud + " dB");
@@ -355,7 +356,8 @@ namespace Kadraj.App
             {
                 // The newest is the first.
                 Project p = store.Projects[2 - i];
-                Check(p.Name.StartsWith(Text.IsTurkish ? "Klip " : "Clip ") && p.Screen.Game && p.HasCameraVideo && p.Duration > 8 && p.Duration <= 16.1, p.Name + ", " + p.Duration.ToString("0.00") + " sn");
+                double most = ReplayTest.LongestClip(Path.Combine(store.FolderOf(p), RecordingFolder.ScreenFile), 16.1);
+                Check(p.Name.StartsWith(Text.IsTurkish ? "Klip " : "Clip ") && p.Screen.Game && p.HasCameraVideo && p.Duration > 8 && p.Duration <= most, p.Name + ", " + p.Duration.ToString("0.00") + " sn, en çok " + most.ToString("0.00"));
                 Check(Near(p.CreatedAt.Seconds, pressed[i], 0.5), "basıldığı ana kadar, kaydedildiği ana kadar değil: " + (p.CreatedAt.Seconds - pressed[i]).ToString("0.00") + " sn");
                 Check(Directory.GetFiles(store.FolderOf(p), "*.json").Length == 2, "kayıt günlüğü silindi");
             }

@@ -108,11 +108,34 @@ namespace Kadraj.App
             public string Never;
             public double NeverFrom = double.MaxValue;
             public bool CannotRead;
+            /// <summary>This computer has no graphics card: it draws as many pictures as the processor manages.</summary>
+            public bool IsSoftware;
             public int Skipped;
             /// <summary>What a recording of it has to cover</summary>
             public List<HiddenPlace> Hidden;
             readonly List<Screen> shown = new List<Screen>();
             readonly byte[][] noise = new byte[16][];
+
+            /// <summary>Takes in all that was wrong with another stream, and how much could be read there.</summary>
+            public void Add(ReadingStream other)
+            {
+                Problems.AddRange(other.Problems);
+                Unknown += other.Unknown;
+                Worst = Math.Max(Worst, other.Worst);
+                HarmlessResting += other.HarmlessResting;
+                ReadableResting += other.ReadableResting;
+                HarmlessMoving += other.HarmlessMoving;
+                ReadableMoving += other.ReadableMoving;
+                foreach (KeyValuePair<string, int> n in other.Needless)
+                {
+                    int before;
+                    Needless.TryGetValue(n.Key, out before);
+                    Needless[n.Key] = before + n.Value;
+                }
+                Guessed += other.Guessed;
+                Slowest = Math.Max(Slowest, other.Slowest);
+                Skipped += other.Skipped;
+            }
 
             void MakeNoise()
             {
@@ -144,6 +167,7 @@ namespace Kadraj.App
                 PictureTimes times = new PictureTimes();
                 using (Gpu gpu = new Gpu())
                 {
+                    IsSoftware = gpu.IsSoftware;
                     IntPtr staging = gpu.CreateStaging(Width, Height);
                     byte[] pixels = new byte[Width * Height * 4];
                     Paint(pixels, screen(0));
@@ -494,39 +518,62 @@ namespace Kadraj.App
             Page dark = new Page(Lines(36, 6, "Hesap|zeynep.demir@example.org", 17, "Tel|0593 555 01 12", 25, "IBAN|DE89 3704 0044 0532 0130 00"), 656, Color.FromRgb(0xDB, 0xDE, 0xE1), Color.FromRgb(0x31, 0x33, 0x38));
             const double scrolls = 1.6, stops = 2.4, turns = 3.4, back = 4.6, words = 7.2, ends = 11;
             if (pictures != null) Kadraj.Rendering.Pictures.Save(Kadraj.Rendering.Pictures.FromPixels(long1.Pixels, Page.Width, long1.Height), System.IO.Path.Combine(pictures, "page.png"));
-            ReadingStream stream = new ReadingStream { Never = "Gölgeköy" };
-            stream.Run(ends, delegate(double t)
+            Func<string, ReadingStream> run = delegate(string folder)
             {
-                if (t >= turns && t < back) return new Screen { Page = dark };
-                // Slowly at first, then faster and slower again
-                double way = Math.Max(0, Math.Min(1, (t - scrolls) / (stops - scrolls)));
-                if (t >= back) return new Screen { Page = long1, Offset = 180, HasFilm = true };
-                return new Screen { Page = long1, Offset = (int)(900 * way * way * (3 - 2 * way)) };
-            }, delegate(double t)
-            {
-                if (t < words || stream.Rules.Never.Length > 0) return;
-                stream.Rules.Never = new[] { "Gölgeköy" };
-                stream.NeverFrom = t + 0.6;
-            }, pictures);
+                ReadingStream one = new ReadingStream { Never = "Gölgeköy" };
+                one.Run(ends, delegate(double t)
+                {
+                    if (t >= turns && t < back) return new Screen { Page = dark };
+                    // Slowly at first, then faster and slower again
+                    double way = Math.Max(0, Math.Min(1, (t - scrolls) / (stops - scrolls)));
+                    if (t >= back) return new Screen { Page = long1, Offset = 180, HasFilm = true };
+                    return new Screen { Page = long1, Offset = (int)(900 * way * way * (3 - 2 * way)) };
+                }, delegate(double t)
+                {
+                    if (t < words || one.Rules.Never.Length > 0) return;
+                    one.Rules.Never = new[] { "Gölgeköy" };
+                    one.NeverFrom = t + 0.6;
+                }, folder);
+                return one;
+            };
+            ReadingStream stream = run(pictures), last = stream;
             if (stream.CannotRead)
             {
                 Console.WriteLine("  bu Windows'ta yazı tanıma yok, bu bölüm denenemedi");
                 return;
             }
-            // A computer without a graphics card draws fewer of them: between 114 and 180 on GitHub's machines.
-            Check(stream.Pictures > 100 && stream.Unknown <= 2, Say("{0} resme bakıldı, {1} tanesi tanınmadı", stream.Pictures, stream.Unknown));
+            // A computer without a graphics card draws fewer of them: between 114 and 180 on GitHub's machines. If that is not enough to judge,
+            // it streams once more. That one has to be enough by itself, or Kadraj is too slow, and what is wrong in either of them counts.
+            // With a graphics card there is no excuse for so few.
+            const int enough = 100, resting = 220, moving = 20;
+            List<ReadingStream> streams = new List<ReadingStream> { stream };
+            if (stream.IsSoftware && (stream.Pictures <= enough || stream.Resting <= resting || stream.Moving <= moving))
+            {
+                Console.WriteLine(Say("    {0} resim, özel yazılar {1} kez dururken, {2} kez kayarken: bu kadarı az, bir yayın daha", stream.Pictures, stream.Resting, stream.Moving));
+                streams.Add(last = run(null));
+                stream.Add(last);
+            }
+            Check(last.Pictures > enough && stream.Unknown <= 2, Say("{0} resme bakıldı, {1} tanesi tanınmadı", last.Pictures, stream.Unknown));
             foreach (string p in stream.Problems.Take(12)) Console.WriteLine("      " + p);
-            Check(stream.Resting > 220 && stream.Moving > 20 && stream.Problems.Count == 0, Say("özel yazılar {0} kez dururken, {1} kez kayarken geçti, {2} kez okunabildi (en kötüsünde %{3:0.0} kaldı)", stream.Resting, stream.Moving, stream.Problems.Count, 100 * stream.Worst));
+            Check(last.Resting > resting && last.Moving > moving && stream.Problems.Count == 0, Say("özel yazılar {0} kez dururken, {1} kez kayarken geçti, {2} kez okunabildi (en kötüsünde %{3:0.0} kaldı)", last.Resting, last.Moving, stream.Problems.Count, 100 * stream.Worst));
             Check(stream.ReadableResting >= 0.97 * stream.HarmlessResting, Say("dururken zararsız yazıların %{0:0.0} kadarı okunuyor", 100.0 * stream.ReadableResting / Math.Max(1, stream.HarmlessResting)));
             Console.WriteLine(Say("    kayarken %{0:0} kadarı okunuyor; bir resmi okuyup bakmak en çok {1:0} ms", 100.0 * stream.ReadableMoving / Math.Max(1, stream.HarmlessMoving), stream.Slowest));
             foreach (KeyValuePair<string, int> n in stream.Needless.OrderByDescending(n => n.Value).Take(6)) Console.WriteLine("      boşuna kapandı (" + n.Value + " resimde): " + n.Key + Reason(new[] { long1, dark }, n.Key, stream.Never));
             Check(stream.Skipped == 0, "atlanan resim yok: " + stream.Skipped);
             if (stream.Guessed > 0) Console.WriteLine("    " + stream.Guessed + " resmin numarası örtülüydü, saatine göre bulundu");
-            int all, harmless, closed;
+            int all = 0, harmless = 0, closed = 0;
             List<string> open = new List<string>();
-            stream.JudgeRecording(out all, out harmless, out closed, open);
+            foreach (ReadingStream one in streams)
+            {
+                int passed, still, covered;
+                one.JudgeRecording(out passed, out still, out covered, open);
+                all += passed;
+                harmless += still;
+                closed += covered;
+            }
+            List<HiddenPlace> covers = streams.SelectMany(s => s.Hidden).ToList();
             foreach (string o in open.Take(12)) Console.WriteLine("      kayıtta açık: " + o);
-            Check(all > 1000 && open.Count == 0, Say("aynı yazılar kayıtta: {0} kez geçti, {1} kez açık; {2} kapak ({3} tanesi okunamayan yer)", all, open.Count, stream.Hidden.Count, stream.Hidden.Count(h => h.Kind == HiddenKind.Unread)));
+            Check(all > 1000 * streams.Count && open.Count == 0, Say("aynı yazılar kayıtta: {0} kez geçti, {1} kez açık; {2} kapak ({3} tanesi okunamayan yer)", all, open.Count, covers.Count, covers.Count(h => h.Kind == HiddenKind.Unread)));
             Check(closed <= 0.05 * harmless, Say("kayıtta dururken zararsız yazıların %{0:0.0} kadarı kapalı", 100.0 * closed / Math.Max(1, harmless)));
         }
     }

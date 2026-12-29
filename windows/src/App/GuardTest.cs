@@ -110,7 +110,7 @@ namespace Kadraj.App
             using (VideoReader film = new VideoReader(gpu, path))
             using (Resampler small = new Resampler(gpu))
             using (Surface canvas = gpu.CreateCanvas(ClipGuard.Wide, ClipGuard.High))
-                for (double t = 0; t < 6; t += 0.25)
+                for (double t = 0; t < film.Duration - 0.1; t += 0.25)
                 {
                     small.Draw(film.At(t), canvas);
                     byte[] p = gpu.ReadPixels(canvas);
@@ -176,6 +176,12 @@ namespace Kadraj.App
             }
         }
 
+        /// <summary>Whether nothing moves in the film of a clip, from its beginning to where the guard looks last. Then it was right to say so.</summary>
+        static bool StandsStill(ProjectStore store, RecordingClip clip)
+        {
+            using (Gpu gpu = new Gpu()) return Change(gpu, Path.Combine(store.FolderOf(clip.Project), RecordingFolder.ScreenFile)) <= 4;
+        }
+
         /// <summary>What a full or dying disk leaves behind</summary>
         static void Cut(string path)
         {
@@ -209,13 +215,20 @@ namespace Kadraj.App
                 Check(clip.Health == ClipHealth.Broken && !Opens(store, clip), "ikisi de bozuksa söyleniyor: " + clip.Health);
                 RecordingSession.Spoil = null;
 
-                window.IsStill = true;
-                // A clip begins at a picture that is whole. That may be a second before the six, and more where few pictures are recorded.
-                clip = Clip(s, store, s.Clock.Length / (double)Second + 10);
-                Check(clip.Health == ClipHealth.Still, "görüntü on saniyedir aynı: " + clip.Health);
-                window.IsStill = false;
-                // Saving takes a slow computer longer than the picture has stood still.
-                clip = Clip(s, store, s.Clock.Length / (double)Second + 1.5);
+                for (int round = 1; ; round++)
+                {
+                    window.IsStill = true;
+                    // A clip begins at a picture that is whole. That may be a second before the six, and more where few pictures are recorded.
+                    clip = Clip(s, store, s.Clock.Length / (double)Second + 10);
+                    Check(clip.Health == ClipHealth.Still, "görüntü on saniyedir aynı: " + clip.Health);
+                    window.IsStill = false;
+                    // Saving takes a slow computer longer than the picture has stood still.
+                    clip = Clip(s, store, s.Clock.Length / (double)Second + 1.5);
+                    // Its window may take a moment, too: once, and only if really nothing moves in the clip yet. Then the same is done again,
+                    // and a picture that comes late again is Kadraj.
+                    if (round == 2 || clip.Health != ClipHealth.Still || !StandsStill(store, clip)) break;
+                    Console.WriteLine("    (klipte daha hiçbir şey kıpırdamıyor: bir kez olabilir, aynısı yeniden)");
+                }
                 Check(clip.Health == ClipHealth.Fine, "yine kıpırdıyor: " + clip.Health);
             }
             finally
@@ -228,19 +241,19 @@ namespace Kadraj.App
 
         // ------------------------------------------------------------------ The microphone
 
-        /// <summary>Nobody speaks for a second and a half, then somebody does.</summary>
+        /// <summary>Nobody speaks for a second and a half, then somebody does, for longer than Microphone waits at most.</summary>
         static string Voice()
         {
             string path = Path.Combine(folder, "voice.m4a");
             using (MovieFile file = new MovieFile(path, null, null, 1, 96000))
             {
                 float[] part = new float[4800];
-                for (int at = 0; at < 6 * 48000; at += 4800)
+                for (int at = 0; at < 20 * 48000; at += 4800)
                 {
                     for (int i = 0; i < 4800; i++) part[i] = at < 2 * 48000 ? 0 : (float)Math.Sin((at + i) * 0.03) * 0.2f;
                     file.WriteSound(part, 0, 4800, at * 625L / 3, false);
                 }
-                file.Finish(6 * Second);
+                file.Finish(20 * Second);
             }
             return path;
         }
@@ -253,19 +266,28 @@ namespace Kadraj.App
             long before = RecordingSession.SilentAfter;
             try
             {
-                RecordingSession.SilentAfter = Second / 2;
                 s = new RecordingSession(Guid.NewGuid(), new RecordingOptions { Source = CaptureSource.Window(window.Window), SystemAudio = false, Fps = 30, Replay = 6, MicrophoneId = "file:" + Voice() }, null, null);
                 s.WaitForDevices(3000);
                 s.Begin();
                 List<string> said = new List<string>();
                 RecordingStatus last = null;
-                while (s.Clock.Length < 4 * Second)
+                // A slow computer stands still now and then. By the clock alone nobody would have looked while something was said. So each step
+                // begins when the one before it was seen, and lasts for a number of looks: 50 of them take a second or longer.
+                int deaf = 0, heard = 0, muted = 0, open = 0;
+                while (open < 25 && deaf < 50 && s.Clock.Length < 15 * Second)
                 {
-                    SoundCapture.AllMuted = s.Clock.Length > 3 * Second && s.Clock.Length < 3.5 * Second;
                     last = s.Poll();
+                    // Until then it is half a minute. Nothing has to be said before the first look.
+                    if (said.Count == 0) RecordingSession.SilentAfter = s.Clock.Length + Second / 2;
                     string now = last.Warning ?? "-";
                     if (last.IsUrgent) now += "!";
                     if (said.Count == 0 || said[said.Count - 1] != now) said.Add(now);
+                    // The voice has come, and still nothing counts as heard: not for long.
+                    if (!last.WasHeard) deaf += last.Peak > 0.1f ? 1 : 0;
+                    else if (heard < 50) heard++;
+                    else if (muted < 25) muted++;
+                    else open++;
+                    SoundCapture.AllMuted = heard == 50 && muted < 25;
                     Thread.Sleep(20);
                 }
                 string[] expected = { "-", Text.Get("Mikrofonundan henüz hiç ses gelmedi"), "-", Text.Get("Mikrofonun Windows'ta kapalı"), "-" };

@@ -396,8 +396,9 @@ static class DesktopTest
         {
             Click(card);
             Thread.Sleep(300);
-            Keys(0x71);         // F2
-            Thread.Sleep(900);
+            // What is typed before the field is there is lost.
+            Strike(window, 0x71, delegate { return IsWriting("Kaydı Yeniden Adlandır"); });     // F2
+            Thread.Sleep(700);
             Shot("yeniden-adlandir");
             Keys(Control, 'A');
             Type("Masaustu denemesi");
@@ -458,10 +459,10 @@ static class DesktopTest
         {
             Click(card);
             Thread.Sleep(300);
-            Keys(0x2E);         // Delete
-            Thread.Sleep(900);
+            AutomationElement delete = null;
+            Strike(window, 0x2E, delegate { return (delete = FindAnywhere("Sil", 0)) != null; });       // Delete
+            Thread.Sleep(700);
             Shot("sil");
-            AutomationElement delete = FindAnywhere("Sil", 2);
             if (delete != null) Click(delete);
             Check(Until(delegate { return !Directory.Exists(recording); }, 6), "kayıt Geri Dönüşüm Kutusu'nda");
         }
@@ -1051,6 +1052,9 @@ static class DesktopTest
     [DllImport("user32.dll")]
     static extern IntPtr GetForegroundWindow();
 
+    [DllImport("user32.dll")]
+    static extern uint GetWindowThreadProcessId(IntPtr window, out int process);
+
     [StructLayout(LayoutKind.Sequential)]
     struct Edges
     {
@@ -1102,6 +1106,38 @@ static class DesktopTest
         Thread.Sleep(30);
         foreach (int k in keys.Reverse()) Key(k, false);
         Thread.Sleep(60);
+    }
+
+    /// <summary>
+    /// Presses a key in this window and waits for what it brings. A key that Kadraj has got is not pressed again: if nothing comes
+    /// then, that is a fault. But as long as another program is in front, the keys go there.
+    /// </summary>
+    static void Strike(AutomationElement window, int key, Func<bool> isThere)
+    {
+        IntPtr handle = new IntPtr(window.Current.NativeWindowHandle);
+        Until(delegate { return GetForegroundWindow() == handle; }, 5);
+        int front;
+        GetWindowThreadProcessId(GetForegroundWindow(), out front);
+        Keys(key);
+        if (Until(isThere, 5) || front == kadraj.Id) return;
+        Focus(window);
+        Keys(key);
+        Until(isThere, 5);
+    }
+
+    /// <summary>Whether the field for text with this name has the keyboard.</summary>
+    static bool IsWriting(string field)
+    {
+        try
+        {
+            AutomationElement e = AutomationElement.FocusedElement;
+            return e != null && e.Current.ControlType == ControlType.Edit && e.Current.Name == field;
+        }
+        // It is just closing, or its program does not answer yet.
+        catch (ElementNotAvailableException) { }
+        catch (COMException) { }
+        catch (TimeoutException) { }
+        return false;
     }
 
     /// <summary>The kind of control that has the keyboard.</summary>

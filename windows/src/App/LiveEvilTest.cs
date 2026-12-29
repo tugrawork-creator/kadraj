@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Net;
 using System.Net.Sockets;
+using System.Runtime.ExceptionServices;
 using System.Threading;
 using Kadraj.Capture;
 using Kadraj.Live;
@@ -34,16 +35,14 @@ namespace Kadraj.App
                 failures += Floods(listener, address);
                 failures += Refused(listener, address, "boyu olmayan parça", delegate(Server s) { s.Send(2, 1, BigEndian(0)); });
                 // The client has noticed before it sends its next command: then it is the sending that fails, but the reason is the same.
-                RtmpClient.Trace = delegate(string step) { if (step == "listening" || step == "connect accepted") Thread.Sleep(150); };
-                failures += Refused(listener, address, "komuttan önce gelen bozuk veri", delegate(Server s) { s.Send(2, 1, BigEndian(0)); });
+                failures += Refused(listener, address, "komuttan önce gelen bozuk veri", delegate(Server s) { s.Send(2, 1, BigEndian(0)); }, "listening");
                 RtmpException refused = Refusal(listener, address, delegate(Server s)
                 {
                     s.Asked.WaitOne(5000);
                     s.Command("_result", 1.0, Status("status", "NetConnection.Connect.Success", "Connected"), null);
                     s.Dispose();
-                });
+                }, "connect accepted");
                 failures += Check(refused != null && refused.ClosedAfter == "releaseStream", "komuttan önce kapanan bağlantı: servis kapattı diye bitti");
-                RtmpClient.Trace = null;
                 failures += Several();
                 failures += Rules();
                 failures += Slow();
@@ -371,15 +370,30 @@ namespace Kadraj.App
         }
 
         /// <summary>A connection that the server breaks before it answers: connecting must end with "broken".</summary>
-        static int Refused(TcpListener listener, RtmpAddress address, string what, Action<Server> harm)
+        static int Refused(TcpListener listener, RtmpAddress address, string what, Action<Server> harm, string waitsAt = null)
         {
-            RtmpException refused = Refusal(listener, address, harm);
+            RtmpException refused = Refusal(listener, address, harm, waitsAt);
             return Check(refused != null && refused.IsBroken, what + ": bağlantı bozuk veri diye bitti");
         }
 
         /// <summary>What the client says about it; null: nothing, or something else.</summary>
-        static RtmpException Refusal(TcpListener listener, RtmpAddress address, Action<Server> harm)
+        /// <param name="waitsAt">At this step of connecting (RtmpClient.Trace) it goes on only when it has noticed the harm; null: it never waits.</param>
+        static RtmpException Refusal(TcpListener listener, RtmpAddress address, Action<Server> harm, string waitsAt = null)
         {
+            Thread reader = null;
+            ManualResetEvent stumbled = new ManualResetEvent(false);
+            // The thread of the client that reads stumbles over the harm, and ends as soon as it has told the others.
+            EventHandler<FirstChanceExceptionEventArgs> notices = delegate
+            {
+                if (Thread.CurrentThread.Name != "RTMP") return;
+                reader = Thread.CurrentThread;
+                stumbled.Set();
+            };
+            if (waitsAt != null)
+            {
+                AppDomain.CurrentDomain.FirstChanceException += notices;
+                RtmpClient.Trace = delegate(string step) { if (step == waitsAt && stumbled.WaitOne(5000)) reader.Join(5000); };
+            }
             Server server = null;
             Thread accept = new Thread(delegate()
             {
@@ -399,6 +413,14 @@ namespace Kadraj.App
             catch (Exception e)
             {
                 Console.WriteLine("  " + e.GetType().Name + ": " + e.Message);
+            }
+            finally
+            {
+                if (waitsAt != null)
+                {
+                    RtmpClient.Trace = null;
+                    AppDomain.CurrentDomain.FirstChanceException -= notices;
+                }
             }
             accept.Join();
             if (server != null) server.Dispose();

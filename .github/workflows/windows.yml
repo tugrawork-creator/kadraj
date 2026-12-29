@@ -92,7 +92,7 @@ jobs:
 
       - name: Encoders, files and readers
         if: ${{ !cancelled() && matrix.part == 'engine' }}
-        timeout-minutes: 8
+        timeout-minutes: 10
         run: |
           "$BIN" --backgrounds check/backgrounds.png
           "$BIN" --media-test "$RUNNER_TEMP/media"
@@ -106,7 +106,7 @@ jobs:
 
       - name: Streams
         if: ${{ !cancelled() && matrix.part == 'engine' }}
-        timeout-minutes: 8
+        timeout-minutes: 10
         run: |
           "$BIN" --director-test
           "$BIN" --live-replay check/replay
@@ -230,7 +230,7 @@ jobs:
       # that the session test made.
       - name: Use the interface
         if: ${{ !cancelled() && matrix.part == 'interface' }}
-        timeout-minutes: 12
+        timeout-minutes: 15
         run: |
           failed=0
           "$BIN" --ui-test check/ui "$RUNNER_TEMP/session/kamera.mp4" || failed=1

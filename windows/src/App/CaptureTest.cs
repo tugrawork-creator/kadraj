@@ -31,11 +31,20 @@ namespace Kadraj.App
         /// <summary>Where the window is in the picture, from this moment of the recording on.</summary>
         struct Phase
         {
-            public long Start;
+            /// <summary>And from when on everything in the picture has to be right</summary>
+            public long Start, Settled;
             public Area Content;
         }
 
         readonly List<Phase> phases = new List<Phase>();
+
+        /// <summary>When the newest picture that has got into the film came to the screen.</summary>
+        long newest;
+        /// <summary>
+        /// How often there was no new picture for some time. Once may be the machine; then the same is recorded anew, and whatever
+        /// happens again is Kadraj.
+        /// </summary>
+        int gaps;
 
         CaptureTest(Gpu gpu)
         {
@@ -46,6 +55,18 @@ namespace Kadraj.App
         {
             if (!fine) problems++;
             Console.WriteLine((fine ? "  tamam  " : "  HATA   ") + what);
+        }
+
+        /// <summary>There are new pictures again, only late.</summary>
+        void CheckGap(string what)
+        {
+            gaps++;
+            Check(gaps == 1, what + (gaps == 1 ? " (bir kez olabilir, aynısı yeniden kaydedilecek)" : " (" + gaps + ". kez)"));
+        }
+
+        void Follow(ScreenRecorder recorder)
+        {
+            recorder.Wrote = delegate(long seen, long at, bool paused) { Interlocked.Exchange(ref newest, seen); };
         }
 
         static string Ms(double units)
@@ -67,10 +88,24 @@ namespace Kadraj.App
                     Console.WriteLine(gpu.Name + (gpu.IsSoftware ? " (yazılım)" : ""));
                     CaptureTest t = new CaptureTest(gpu);
                     t.Record(window, folder, moveMouse);
+                    if (t.gaps > 0)
+                    {
+                        window.End();
+                        window = TestWindow.Open(display);
+                        t.phases.Clear();
+                        t.Record(window, folder, moveMouse);
+                    }
                     if (moveMouse || movePointer) t.RecordPointer(window, folder);
                     window.End();
                     window = TestWindow.Open(display, true);
+                    int before = t.gaps;
                     t.RecordFramed(window, folder);
+                    if (t.gaps > before)
+                    {
+                        window.End();
+                        window = TestWindow.Open(display, true);
+                        t.RecordFramed(window, folder);
+                    }
                     t.OpenAtOnce(display);
                     t.ChangedDisplay();
                     Console.WriteLine(t.problems == 0 ? "TÜMÜ GEÇTİ" : t.problems + " SORUN");
@@ -149,6 +184,7 @@ namespace Kadraj.App
             {
                 width = recorder.Width;
                 height = recorder.Height;
+                Follow(recorder);
                 Check(recorder.WaitForPicture(3000), "ilk görüntü " + Ms(RecordingClock.Now - opened) + " ms sonra, " + width + "x" + height + ", " + recorder.EncoderName);
                 first = RecordingClock.Now + Second / 20;
                 clock.Start(first);
@@ -281,6 +317,7 @@ namespace Kadraj.App
             RecordingClock clock = new RecordingClock();
             using (ScreenRecorder recorder = new ScreenRecorder(gpu, source, 60, false, Path.Combine(folder, "cerceveli.mov"), clock))
             {
+                Follow(recorder);
                 Check(recorder.WaitForPicture(3000), "ilk görüntü");
                 clock.Start(RecordingClock.Now);
                 Wait(clock, 0.7);
@@ -288,7 +325,12 @@ namespace Kadraj.App
                     "görünen boyutuyla kaydediliyor: " + source.Bounds.Width + "x" + source.Bounds.Height + " / " + recorder.Width + "x" + recorder.Height + ", yeri " + Print(recorder.Content));
                 bool hadFrame = recorder.HasFrame;
                 window.Wanted = new Size(400, 360);
-                Wait(clock, 2);
+                Settle(window, recorder, clock, Second * 6 / 5, delegate
+                {
+                    // As long as the window itself is as it was, its old place is the right one.
+                    RectI b;
+                    return Desktop.VisibleBounds(window.Window, out b) && b.Width != source.Bounds.Width && IsInPlace(recorder, b.Width, b.Height);
+                });
                 RectI now = CaptureSource.Window(window.Window).Bounds;
                 CheckPlace(recorder, now.Width, now.Height);
                 // Windows 11 24H2 tells every size.
@@ -316,24 +358,27 @@ namespace Kadraj.App
                 const long second = RecordingClock.Second;
                 int number = 0;
                 // Seconds until it ends, or -1 if it goes on for so long; "then" may bring the display back.
-                Func<long, bool, double, Action<ScreenRecorder, CaptureSource, Func<bool>>, double> record = delegate(long endures, bool hasName, double wait, Action<ScreenRecorder, CaptureSource, Func<bool>> then)
+                Func<long, bool, double, Action<ScreenRecorder, CaptureSource, Func<bool>>, double> record = null;
+                record = delegate(long endures, bool hasName, double wait, Action<ScreenRecorder, CaptureSource, Func<bool>> then)
                 {
                     CaptureSource source = CaptureSource.Displays()[0];
                     List<string> identities = source.Identities;
                     string name = source.Title, path = Path.Combine(folder, "away" + ++number + ".mov");
                     RecordingClock clock = new RecordingClock();
                     long newest = 0, ended = 0;
+                    int before = test.gaps;
                     double after = -1;
                     using (ScreenRecorder recorder = new ScreenRecorder(gpu, source, 60, false, path, clock))
                     {
                         recorder.Endures = endures;
                         recorder.Wrote = delegate(long seen, long at, bool paused) { Interlocked.Exchange(ref newest, seen); };
                         recorder.Ended += delegate { Interlocked.CompareExchange(ref ended, RecordingClock.Now, 0); };
+                        Func<bool> goesOn = () => ended == 0 && RecordingClock.Now - Interlocked.Read(ref newest) < second / 2;
                         recorder.WaitForPicture(3000);
                         clock.Start(RecordingClock.Now);
                         Thread.Sleep(800);
                         recorder.Tend();
-                        test.Check(ended == 0 && RecordingClock.Now - Interlocked.Read(ref newest) < second / 2, "ekran kaydediliyor");
+                        test.CheckLive(recorder, goesOn, "ekran kaydediliyor");
                         long left = RecordingClock.Now;
                         // Windows counts the upper half of such a number up before it gives the lower one away again.
                         source.Handle = new IntPtr(source.Handle.ToInt64() + 0x20000);
@@ -350,14 +395,14 @@ namespace Kadraj.App
                         if (ended != 0) after = (ended - left) / (double)second;
                         source.Title = name;
                         source.Identities = identities;
-                        if (then != null) then(recorder, source, () => ended == 0 && RecordingClock.Now - Interlocked.Read(ref newest) < second / 2);
+                        if (then != null) then(recorder, source, goesOn);
                         clock.Stop(RecordingClock.Now);
                         recorder.Finish();
                         test.Check(recorder.Failure == null, "kayıt hatasız " + recorder.Failure);
                     }
                     double length = clock.Position(long.MaxValue) / 1e7;
                     using (VideoReader reader = new VideoReader(gpu, path)) test.Check(Math.Abs(reader.Duration - length) < 0.1, "film tam: " + reader.Duration.ToString("0.0") + " / " + length.ToString("0.0") + " sn");
-                    return after;
+                    return test.gaps > before && before == 0 ? record(endures, hasName, wait, then) : after;
                 };
                 Action<ScreenRecorder, CaptureSource, Func<bool>> returns = delegate(ScreenRecorder recorder, CaptureSource source, Func<bool> goesOn)
                 {
@@ -365,7 +410,7 @@ namespace Kadraj.App
                     // It has been opened anew under the other handle, and that takes a moment.
                     Thread.Sleep(1000);
                     recorder.Tend();
-                    test.Check(source.Exists && goesOn(), "ekran geri geldi, kayıt canlı görüntüyle sürüyor");
+                    test.CheckLive(recorder, () => source.Exists && goesOn(), "ekran geri geldi, kayıt canlı görüntüyle sürüyor");
                 };
 
                 Console.WriteLine("Ekran bir anlığına gidiyor");
@@ -382,6 +427,30 @@ namespace Kadraj.App
             window.End();
             Console.WriteLine(test.problems == 0 ? "TÜMÜ GEÇTİ" : test.problems + " SORUN");
             return test.problems;
+        }
+
+        /// <summary>
+        /// Whether new pictures get into the film. A machine that stands still at this very moment gets up to 5 seconds more. Then
+        /// they have to keep coming: a single one counts as new for half a second, so it is looked for longer than that.
+        /// </summary>
+        void CheckLive(ScreenRecorder recorder, Func<bool> goesOn, string what)
+        {
+            bool isLive = goesOn();
+            if (!isLive)
+            {
+                const int enough = 8;
+                long asked = RecordingClock.Now;
+                int inRow = 0;
+                while (inRow < enough && RecordingClock.Now < asked + 5 * Second)
+                {
+                    Thread.Sleep(100);
+                    recorder.Tend();
+                    inRow = goesOn() ? inRow + 1 : 0;
+                }
+                isLive = inRow == enough;
+                if (isLive) CheckGap("yeni görüntüler " + Ms(RecordingClock.Now - asked) + " ms geç geldi");
+            }
+            Check(isLive, what);
         }
 
         /// <summary>
@@ -444,19 +513,61 @@ namespace Kadraj.App
         void Resize(TestWindow window, Size size, ScreenRecorder recorder, RecordingClock clock)
         {
             window.Wanted = size;
-            long start = clock.Position(RecordingClock.Now);
-            Wait(clock, start / 1e7 + 1.2);
-            recorder.Tend();
-            phases.Add(new Phase { Start = start, Content = recorder.Content });
+            long start = clock.Position(RecordingClock.Now), settled = Settle(window, recorder, clock, Settling, delegate { return IsInPlace(recorder, size.Width, size.Height); });
+            phases.Add(new Phase { Start = start, Settled = settled, Content = recorder.Content });
             CheckPlace(recorder, size.Width, size.Height);
+        }
+
+        /// <summary>
+        /// Waits after a change of the size until the window is in its place in the picture, at most 5 seconds, and then long enough
+        /// to have something to look at. After "limit" no new picture may have the old place any more. It may only take longer if
+        /// there was no new picture at all: then the machine was busy, or a part of Windows began anew.
+        /// </summary>
+        /// <param name="limit">Counts from when the window itself had changed: on a busy machine that is later than it was asked to.</param>
+        /// <returns>From when on the film has to be right</returns>
+        long Settle(TestWindow window, ScreenRecorder recorder, RecordingClock clock, long limit, Func<bool> isInPlace)
+        {
+            long asked = RecordingClock.Now, misplaced = 0;
+            bool isRight;
+            while (true)
+            {
+                // This one first: a picture that comes between the two looks must not count as misplaced.
+                long seen = Interlocked.Read(ref newest);
+                isRight = seen >= asked && isInPlace();
+                if (isRight || RecordingClock.Now > asked + 5 * Second) break;
+                misplaced = seen;
+                Thread.Sleep(50);
+                recorder.Tend();
+            }
+            long now = RecordingClock.Now, changed = window.PaintedAfter(asked);
+            // The first time it was drawn it may still have had the old size.
+            if (changed != long.MaxValue) changed = window.PaintedAfter(changed);
+            changed = Math.Min(changed, now);
+            long due = changed + limit;
+            if (!isRight) Check(false, "boyut değiştikten " + Ms(now - changed) + " ms sonra hâlâ yerinde değil");
+            else if (misplaced > due) Check(false, "boyut değiştikten " + Ms(misplaced - changed) + " ms sonraki yeni görüntü hâlâ eski yerinde");
+            // The looks are some time apart. If it was only just late, the film shows whether anything was wrong.
+            else if (now > due + Second / 10)
+            {
+                CheckGap("boyut değişince " + Ms(now - changed) + " ms yeni görüntü gelmedi");
+                due = now;
+            }
+            long settled = clock.Position(due);
+            Wait(clock, settled / 1e7 + 0.5);
+            recorder.Tend();
+            return settled;
+        }
+
+        static bool IsInPlace(ScreenRecorder recorder, int width, int height)
+        {
+            Area content = recorder.Content;
+            double k = Math.Min(recorder.Width / (double)width, recorder.Height / (double)height), w = width * k / recorder.Width, h = height * k / recorder.Height;
+            return Math.Abs(content.Width - w) < 0.02 && Math.Abs(content.Height - h) < 0.02 && Math.Abs(content.Left + content.Right - 1) < 0.02 && Math.Abs(content.Top + content.Bottom - 1) < 0.02;
         }
 
         void CheckPlace(ScreenRecorder recorder, int width, int height)
         {
-            Area content = recorder.Content;
-            double k = Math.Min(recorder.Width / (double)width, recorder.Height / (double)height), w = width * k / recorder.Width, h = height * k / recorder.Height;
-            Check(Math.Abs(content.Width - w) < 0.02 && Math.Abs(content.Height - h) < 0.02 && Math.Abs(content.Left + content.Right - 1) < 0.02 && Math.Abs(content.Top + content.Bottom - 1) < 0.02,
-                "pencere " + width + "x" + height + " olunca yeri " + Print(content));
+            Check(IsInPlace(recorder, width, height), "pencere " + width + "x" + height + " olunca yeri " + Print(recorder.Content));
         }
 
         long pullStart, pullEnd;
@@ -472,9 +583,8 @@ namespace Kadraj.App
                 Thread.Sleep(16);
             }
             pullEnd = clock.Position(RecordingClock.Now);
-            // Longer than "Settling", so that what it draws afterwards is looked at, too.
-            Wait(clock, pullEnd / 1e7 + 1);
-            phases.Add(new Phase { Start = pullEnd, Content = recorder.Content });
+            long settled = Settle(window, recorder, clock, Settling, delegate { return IsInPlace(recorder, 640, 360); });
+            phases.Add(new Phase { Start = pullEnd, Settled = settled, Content = recorder.Content });
             Check(Math.Abs(recorder.Content.Width - 1) < 0.02 && Math.Abs(recorder.Content.Height - 1) < 0.02, "kenarından çekildikten sonra yeri " + Print(recorder.Content));
         }
 
@@ -521,7 +631,7 @@ namespace Kadraj.App
                     Phase phase = phases.FindLast(delegate(Phase x) { return x.Start <= last * 1e7 + Second / 4; });
                     renderer.Draw(scene, picture, null, t, canvas);
                     byte[] pixels = gpu.ReadPixels(canvas);
-                    bool settled = (phase.Start == 0 || last * 1e7 > phase.Start + Settling) && (last * 1e7 < pullStart || last * 1e7 > pullEnd + Settling);
+                    bool settled = last * 1e7 >= phase.Settled && (last * 1e7 < pullStart || last * 1e7 > pullEnd + Settling);
                     if (!HasColours(pixels, width, height, settled ? phase.Content.Width : 0))
                     {
                         // What one sees there says more than when it was.

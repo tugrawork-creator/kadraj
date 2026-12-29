@@ -263,7 +263,7 @@ namespace Kadraj.App
             string path = Path.Combine(folder, name + ".png");
             File.WriteAllBytes(path, new byte[1]);
             double length = until / (double)RecordingClock.Second;
-            Check(film.Length <= length + 0.01 && film.Length > Math.Min(ShotPast.Wanted, length) - 0.05 && film.Length < ShotPast.Wanted + 1.05,
+            Check(film.Length <= length + 0.01 && film.Length > Math.Min(ShotPast.Wanted, length) - 0.05,
                 name + ": " + film.Length.ToString("0.00") + " sn, " + new FileInfo(film.Path).Length / 1000 + " KB, " + saving.ElapsedMilliseconds + " ms");
             ShotPast.Settle(Task.FromResult(film), shot, path).Wait();
             Check(ShotPast.Of(name, new Shot { Width = shot.Width + 1, Height = shot.Height }) == null, name + ": başka boydaki bir resme uymuyor");
@@ -287,6 +287,8 @@ namespace Kadraj.App
                 double widest = Enumerable.Range(1, stops.Length - 1).Max(i => stops[i - 1] - stops[i]);
                 Check(slots == 12 && isRight && stops[stops.Length - 1] == 0 && Math.Abs(stops[0] - film.Length) < 0.001 && Enumerable.Range(1, stops.Length - 1).All(i => stops[i] < stops[i - 1]),
                     name + ": " + (stops.Length - 1) + " kare, en geniş ara " + (widest * 1000).ToString("0") + " ms, gözden geçirmesi " + scanning.ElapsedMilliseconds + " ms");
+                double most = ReplayTest.LongestClip(stops.Select(b => film.Length - b), ShotPast.Wanted + 1.05);
+                Check(film.Length < most, name + ": gereğinden uzun değil, " + film.Length.ToString("0.00") + " sn, en çok " + most.ToString("0.00"));
                 Check(past.IndexOf(film.Length + 1) == 0 && past.IndexOf(0) == stops.Length - 1 && past.IndexOf(stops[3] + 0.0001) == 3, name + ": en yakın kare");
 
                 // There and back, and each of them twice: the same moment is the same picture.

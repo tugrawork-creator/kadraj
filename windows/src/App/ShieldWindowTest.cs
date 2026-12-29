@@ -162,7 +162,9 @@ namespace Kadraj.App
             Area place = new Area(0.7, 0.6, 1, 0.8);
             ShieldRules rules = new ShieldRules(new[] { "game" });
             Gpu gpu = new Gpu();
-            long start = RecordingClock.Now;
+            // It takes a moment to begin, on a busy computer half a second. Until then everything is hidden. So the time counts from the first
+            // moment whose windows the shield knows; before that only the game is there.
+            long made = RecordingClock.Now, start = long.MaxValue;
             Func<double> seconds = () => (RecordingClock.Now - start) / (double)RecordingClock.Second;
             Func<double, long> clock = t => start + (long)(t * RecordingClock.Second);
             Func<List<SeenWindow>> windows = delegate
@@ -178,10 +180,21 @@ namespace Kadraj.App
             using (gpu)
             using (StreamShield shield = new StreamShield(gpu, () => display, () => Area.Unit, rules, windows))
             {
+                // The stream is so far behind the screen. A shield that needs longer would miss its first pictures.
+                const long most = (long)(StreamShield.Behind * RecordingClock.Second);
+                long first;
+                do
+                {
+                    Thread.Sleep(5);
+                    // A moment is known only when it is known what came right after it.
+                    first = RecordingClock.Now - RecordingClock.Second / 4;
+                }
+                while (!shield.Hidden(first, new List<Area>()) && first - made < most);
+                start = first;
+                Check(first - made < most, Say("kalkan pencereleri {0} ms sonra biliyor", (first - made) / 10000));
                 while (seconds() < 2) Thread.Sleep(5);
                 int open = 0, covered = 0, wrong = 0, unknown = 0;
-                // It takes a moment to begin.
-                for (double t = 0.25; t < 1.75; t += 0.005)
+                for (double t = 0; t < 1.75; t += 0.005)
                 {
                     List<Area> places = new List<Area>();
                     if (!shield.Hidden(clock(t), places))
@@ -195,7 +208,7 @@ namespace Kadraj.App
                     // Known a moment before it comes, and gone only when it has faded away. Not much longer than that, though.
                     if (t > from - 0.15 && t < until + 0.45 && !isCovered || (t < from - 0.3 || t > until + 0.65) && places.Count > 0 || hasMore) wrong++;
                 }
-                Check(wrong == 0 && unknown == 0 && open > 50 && covered > 150, Say("bildirim gelmeden önce kapanıyor, solana kadar kapalı: {0} an kapalı, {1} an açık, {2} yanlış, {3} bilinmeyen", covered, open, wrong, unknown));
+                Check(wrong == 0 && unknown == 0 && open > 100 && covered > 150, Say("bildirim gelmeden önce kapanıyor, solana kadar kapalı: {0} an kapalı, {1} an açık, {2} yanlış, {3} bilinmeyen", covered, open, wrong, unknown));
                 List<Area> now = new List<Area>();
                 Check(!shield.Hidden(clock(seconds() + 0.01), now), "az sonrası bilinmeyen bir an: hepsi kapalı");
                 Check(shield.IsHidden(0.8, 0.7, clock(1.1)) && !shield.IsHidden(0.2, 0.2, clock(1.1)) && !shield.IsHidden(0.8, 0.7, clock(0.5)), "bildirimin üstündeki tık sayılmıyor, oyundaki sayılıyor");
