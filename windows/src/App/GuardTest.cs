@@ -5,6 +5,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
 using Kadraj.Capture;
+using Kadraj.Claude;
 using Kadraj.Interop;
 using Kadraj.Library;
 using Kadraj.Media;
@@ -201,6 +202,8 @@ namespace Kadraj.App
                 s.Begin();
                 RecordingClip clip = Clip(s, store, 2.5);
                 Check(clip.Health == ClipHealth.Fine && File.Exists(Path.Combine(store.FolderOf(clip.Project), Project.ThumbnailFileName)), "sağlam: " + clip.Health + ", küçük resmi de var");
+                // Otherwise it would seem to be changed, and never get to the clipboard by itself (ChatCopy.IsOld).
+                Check(Versions.PrintOf(store.Latest(clip.Project)) == Versions.PrintOf(clip.Project), "diskten okununca değişmiş sayılmıyor");
 
                 List<int> attempts = new List<int>();
                 RecordingSession.Spoil = delegate(string path, int attempt)

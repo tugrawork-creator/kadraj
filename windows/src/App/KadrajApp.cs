@@ -204,18 +204,30 @@ namespace Kadraj.App
             ChatCopy.Ended += OnCopyEnded;
             app.SessionEnding += delegate
             {
+                List<Task> exports = new List<Task>();
                 // This first: it needs the network, and goes on while the rest is done.
                 foreach (EditorWindow e in editors.Values)
                 {
                     e.StopTexts();
                     e.Inspector.Assistant.Cancel();
+                    // Without a question: nobody may be there to answer it. The unfinished file would stay on the disk for good.
+                    Task export = e.Export != null ? e.Export.StopSoon() : null;
+                    if (export != null) exports.Add(export);
                 }
                 FilmQueue.Shared.Cancel();
                 ChatCopy.Shared.Cancel();
                 Coordinator.FinishInAHurry();
                 foreach (EditorWindow e in editors.Values) e.SaveNow();
                 foreach (ShotWindow w in shots) w.SaveInAHurry();
-                Job.WaitForAll(3000);
+                // Both have to share the few seconds that Windows leaves. The exports come first: they were cancelled long ago and need
+                // only a moment, and a job, which may take all the time there is, goes on meanwhile.
+                Stopwatch clock = Stopwatch.StartNew();
+                try
+                {
+                    Task.WaitAll(exports.ToArray(), 1500);
+                }
+                catch (AggregateException) { }
+                Job.WaitForAll(3000 - (int)clock.ElapsedMilliseconds);
             };
             SystemEvents.PowerModeChanged += delegate(object sender, PowerModeChangedEventArgs e)
             {

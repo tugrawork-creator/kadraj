@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -633,6 +634,25 @@ namespace Kadraj.App
             Check(Open<EditorWindow>() == null, "durdurup kapattı");
             Check(!File.Exists(file) && Leftovers(file).Count == 0, "dosya kalmadı");
 
+            Console.WriteLine("Dışa aktarırken bilgisayarı kapatma");
+            questions.Clear();
+            KadrajApp.OpenEditor(ProjectStore.Shared.Projects.Find(p => p.Id == id));
+            w = Open<EditorWindow>();
+            Check(WaitFor(() => !w.Player.IsLoading, 20000) && w.Player.LoadError == null, "yeniden açıldı");
+            w.OpenExport();
+            Wait(150);
+            Press(Button(w.Export, "Dışa Aktar…"));
+            Check(WaitFor(() => Leftovers(file).Count > 0, 20000) && w.Export.IsRunning, "dosya yazılıyor");
+            System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
+            EndSession();
+            long waited = clock.ElapsedMilliseconds;
+            // A slow computer may need longer than Windows would wait. If nothing had stopped it, all of the film would be there in the end.
+            Check(!w.Export.IsRunning && WaitFor(() => Leftovers(file).Count == 0, 10000) && !File.Exists(file), "yarım dosya kalmadı: " + waited + " ms");
+            Check(waited < 4000, "Windows'u bekletmiyor");
+            w.Close();
+            Wait(100);
+            Check(Open<EditorWindow>() == null && questions.Count == 0, "pencere sormadan kapanıyor " + string.Join(", ", questions));
+
             Console.WriteLine("Yeniden açma ve açıkken silme");
             questions.Clear();
             Project again = ProjectStore.Shared.Projects.Find(p => p.Id == id);
@@ -653,6 +673,13 @@ namespace Kadraj.App
             Check(!Directory.Exists(where), "klasör gitti");
             Check(!File.Exists(file) && Leftovers(file).Count == 0, "dosya kalmadı");
             ExportPanel.Robot = null;
+        }
+
+        /// <summary>What Kadraj does when Windows is shut down. Nothing is shut down here.</summary>
+        static void EndSession()
+        {
+            object e = Activator.CreateInstance(typeof(SessionEndingCancelEventArgs), BindingFlags.NonPublic | BindingFlags.Instance, null, new object[] { ReasonSessionEnding.Shutdown }, null);
+            typeof(Application).GetMethod("OnSessionEnding", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(Application.Current, new[] { e });
         }
 
         /// <summary>Somebody exports again while a player still shows the last video.</summary>
