@@ -61,6 +61,7 @@ namespace Kadraj.Capture
             try
             {
                 string before = null;
+                bool isWaiting = false;
                 for (int i = 0; ; i++)
                 {
                     // Follow at once when the user takes another output: until then something is heard twice, or not at all.
@@ -68,7 +69,7 @@ namespace Kadraj.Capture
                     bool hasMoved = device != null && before != null && device != before;
                     if (device != null) before = device;
                     if (hasMoved) OtherOutputs.Forget();
-                    if (hasMoved || i % 4 == 0) Tend();
+                    if (hasMoved || isWaiting || i % 4 == 0) isWaiting = Tend();
                     if (stop.WaitOne(250)) return;
                     blend.Tend();
                 }
@@ -80,8 +81,11 @@ namespace Kadraj.Capture
             }
         }
 
-        void Tend()
+        /// <returns>Whether it should look again soon, see OtherOutputs.Choice.</returns>
+        bool Tend()
         {
+            // An old answer still names the output that has just gone.
+            if (ears.Exists(e => e.Capture.Failure != 0)) OtherOutputs.Forget();
             OtherOutputs.Choice now = OtherOutputs.Look();
             long time = RecordingClock.Now;
             for (int i = ears.Count - 1; i >= 0; i--)
@@ -94,8 +98,11 @@ namespace Kadraj.Capture
                 e.Capture.Dispose();
                 blend.Leave(e);
             }
+            // Whatever went away in between is opened at once when it comes back.
+            foreach (string gone in refused.Keys.Where(k => !now.Devices.Contains(k) && !now.Chats.Exists(c => c.ToString() == k)).ToList()) refused.Remove(gone);
             foreach (string device in now.Devices) if (!ears.Exists(e => e.Device == device)) Open(new Ear { Device = device }, time);
             foreach (uint chat in now.Chats) if (!ears.Exists(e => e.Device == null && e.Chat == chat)) Open(new Ear { Chat = chat }, time);
+            return now.IsWaiting;
         }
 
         void Open(Ear e, long now)

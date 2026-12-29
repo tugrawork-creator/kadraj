@@ -76,7 +76,7 @@ namespace Kadraj.App
             Dictionary<uint, string> names = new Dictionary<uint, string>
             {
                 { 1, "game.exe" }, { 2, "discord.exe" }, { 3, "browser.exe" }, { 4, "audiodg.exe" }, { 5, "steelseriessonar.exe" }, { 6, "voicemeeter8x64.exe" }, { 7, "ts3client_win64.exe" },
-                { 8, "nvidia broadcast.exe" }, { 9, "fxsound.exe" }, { 10, "voicemod.exe" }
+                { 8, "nvidia broadcast.exe" }, { 9, "fxsound.exe" }, { 10, "voicemod.exe" }, { 11, "goxlr app.exe" }, { 12, "audiorepeater.exe" }, { 13, "newmixer.exe" }
             };
             Func<OtherOutputs.Output, string> id = o => o != null ? o.Id : null;
             OtherOutputs.Choice c = OtherOutputs.Choose(all.ToList(), id(first), id(forChats), delegate(uint p) { string n; return names.TryGetValue(p, out n) ? n : null; }, (p, above) => p == 3 && above == 7);
@@ -108,6 +108,12 @@ namespace Kadraj.App
             head = Place("Headphones", "Arctis Nova 5", usb, "4");
             check(Chosen(game, head, head, game), "||1", "o kulaklık, karıştırıcı susarken de dinlenmiyor");
 
+            // The finished mix for a stream has the microphone in it, also while the mixer is silent there.
+            head = Place("Headphones", "Arctis Nova 5", usb, "4*", "5");
+            chat = Place("SteelSeries Sonar - Chat", sonar, root, "2*");
+            check(Chosen(game, chat, head, aux, chat, media, voice, game, Place("SteelSeries Sonar - Stream", sonar, root)), channels + "||1,2,3", "yayına giden hazır karışım, içinde çalan yokken de dinlenmiyor");
+            check(Chosen(game, chat, head, aux, chat, media, voice, game, Place("SteelSeries Sonar - Stream", sonar, root, "4*")), channels + "||1,2,3", "çalan varken de");
+
             // Two real ones
             OtherOutputs.Output headset = Place("Headset", "USB Audio", usb, "2*");
             check(Chosen(speakers, headset, speakers, headset), "Headset||1,2", "Windows'un iletişim için ayırdığı kulaklık");
@@ -117,12 +123,15 @@ namespace Kadraj.App
             check(Chosen(speakers, speakers, speakers, headset), "|7|1,7", "başkaları da orada çalarken yine yalnızca sohbet");
             headset = Place("Headset", "USB Audio", usb, "2");
             check(Chosen(speakers, speakers, speakers, headset), "||1", "susan sohbet için bir şey açılmıyor");
+            Func<OtherOutputs.Output, bool> isWaiting = o => OtherOutputs.Choose(new List<OtherOutputs.Output> { speakers, o }, speakers.Id, speakers.Id, p => p == 2 ? "discord.exe" : "game.exe", (p, above) => false).IsWaiting;
+            Check(isWaiting(headset) && !isWaiting(Place("Headset", "USB Audio", usb, "1")), "ama başlaması bekleniyor; sohbet yokken beklenen bir şey de yok");
             headset = Place("Headset", "USB Audio", usb, "2*");
             speakers = Place("Speakers", "Realtek", hd, "1*", "2*");
             check(Chosen(speakers, speakers, speakers, headset), "||1,2", "iki yerde birden çalan sohbet iki kez duyulmuyor");
             speakers = Place("Speakers", "Realtek", hd, "1*", "3*");
             headset = Place("Headset", "USB Audio", usb, "7*");
             check(Chosen(speakers, speakers, speakers, headset), "Headset||1,3,7", "sohbetin açtığı tarayıcı hoparlörde çalarken iki kez duyulmuyor");
+            check(Chosen(speakers, speakers, speakers, Place("Headset", "USB Audio", usb, "7*", "1*")), "Headset||1,3,7", "kulaklıkta başkaları çalarken de");
             speakers = Place("Speakers", "Realtek", hd, "1*");
             headset = Place("Headphones", "Yeti Stereo Microphone", usb, "2*");
             check(Chosen(speakers, headset, speakers, headset), "Headphones||1,2", "mikrofonun kulaklık girişi bir mikrofon sayılmıyor");
@@ -132,6 +141,14 @@ namespace Kadraj.App
             check(Chosen(speakers, speakers, speakers, Place("Headset", "", usb, "3*")), "||1", "kartının adı bilinmeyenler bir sayılmıyor");
             check(Chosen(null, null), "||", "çıkışı olmayan bilgisayar");
             check(Chosen(aux, aux, game), "||", "bir anda kaybolan çıkış");
+
+            // Outputs of one card
+            const string high = "NVIDIA High Definition Audio";
+            check(Chosen(Place("Monitor", high, hd, "1*"), null, Place("Monitor", high, hd, "1*"), Place("TV", high, hd, "3*")), "||1", "aynı ekran kartındaki televizyonda çalan film dinlenmiyor");
+            check(Chosen(Place("Monitor", high, hd, "1*"), null, Place("Monitor", high, hd, "1*"), Place("TV", high, hd, "3*", "2*")), "|2|1,2", "orada bir sohbet varsa yalnızca o");
+            const string device = "TC-Helicon GoXLR";
+            check(Chosen(Place("System", device, usb, "1*"), Place("Chat", device, usb, "2*"), Place("System", device, usb, "1*"), Place("Chat", device, usb, "2*"), Place("Music", device, usb), Place("Sample", device, usb, "11*")),
+                "Chat,Music,Sample||1,2,11", "GoXLR'ın kendi efekti yarıda kesilmiyor");
 
             // Made up by programs that play it once more
             head = Place("Headphones", "USB Audio", usb, "1*", "8*");
@@ -150,6 +167,15 @@ namespace Kadraj.App
             head = Place("Headset", "USB Audio", usb, "6*");
             check(Chosen(vaio, second, vaio, second, head), "Voicemeeter Aux Input||1,2", "Voicemeeter'in iki girişi");
             check(Chosen(head, second, vaio, second, head), "||6", "Voicemeeter'in çıktığı kulaklık varsayılansa yalnızca o");
+            check(Chosen(vaio, second, vaio, second, Place("Headset", "USB Audio", usb)), "Voicemeeter Aux Input||1,2", "Voicemeeter Windows'u atlayıp (ASIO) çalarken de iki girişi");
+            // Nobody here knows the program that plays the default output once more on the headphones.
+            OtherOutputs.Output unknown = Place("Speakers", "Yeni Karıştırıcı", root, "1*");
+            head = Place("Headset", "USB Audio", usb, "13*");
+            check(Chosen(unknown, head, unknown, head), "||1", "tanınmayan bir programın çaldığı kulaklık, iletişim için seçilmiş olsa da ikinci kez dinlenmiyor");
+            check(Chosen(unknown, head, unknown, Place("Headset", "USB Audio", usb, "13*", "2*")), "|2|1,2", "orada bir sohbet varsa yalnızca o");
+            OtherOutputs.Output line = Place("Line 1", "Virtual Audio Cable", root, "1*");
+            check(Chosen(line, line, line, Place("Line 2", "Virtual Audio Cable", root, "12*")), "||1", "mikrofonun geçtiği sanal kablo dinlenmiyor");
+            check(Chosen(line, line, line, Place("Line 2", "Virtual Audio Cable", root)), "||1", "sustuğu an da");
 
             Settings.Shared.OtherOutputs = false;
             OtherOutputs.Choice none = OtherOutputs.Look();
@@ -389,6 +415,30 @@ namespace Kadraj.App
                     Thread.Sleep(330);
                     Check(heard > 60 && others == then && then - heard < 12, "varsayılan yapılan çıkış hemen bırakılıyor, iki kez duyulmuyor: " + heard + ", " + then + ", " + others);
                     Check(looked > asked, "ve çıkışlara hemen yeniden bakılıyor");
+                }
+
+                // The headphones were away for a moment. And while a chat has not begun yet, one looks more often.
+                ComputerSound.DeviceOf = c => c.Device;
+                bool works = false;
+                opened = others = 0;
+                ComputerSound.OpenDevice = delegate(string id, SoundCapture.Receiver receiver)
+                {
+                    opened++;
+                    return SoundCapture.Microphone("file:" + (works ? chat : Path.Combine(folder, "yok.wav")), 2, receiver);
+                };
+                choice = new OtherOutputs.Choice { Devices = new List<string> { "Kulaklık" } };
+                using (new ComputerSound(delegate { }, delegate { }, delegate { others++; }))
+                {
+                    Thread.Sleep(1500);
+                    int refused = opened;
+                    choice = new OtherOutputs.Choice();
+                    Thread.Sleep(1300);
+                    works = true;
+                    looked = 0;
+                    choice = new OtherOutputs.Choice { Devices = new List<string> { "Kulaklık" }, IsWaiting = true };
+                    Thread.Sleep(2200);
+                    Check(refused == 1 && opened == 2 && others > 50, "çıkarılıp takılan kulaklık hemen yeniden dinleniyor: " + refused + ", " + opened + ", " + others);
+                    Check(looked >= 5, "sohbetin başlaması beklenirken daha sık bakılıyor: " + looked);
                 }
             }
             finally

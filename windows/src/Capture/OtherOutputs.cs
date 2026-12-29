@@ -45,6 +45,8 @@ namespace Kadraj.Capture
             public List<uint> Chats = new List<uint>();
             /// <summary>Who has opened one of the outputs that are heard, the usual one as well.</summary>
             public List<uint> Players = new List<uint>();
+            /// <summary>A chat has opened an output that is not listened to. When it begins to play, or moves, that has to be noticed soon.</summary>
+            public bool IsWaiting;
         }
 
         const RegexOptions Loose = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
@@ -54,22 +56,37 @@ namespace Kadraj.Capture
         /// </summary>
         static readonly KeyValuePair<Regex, Regex>[] Makers =
         {
-            Maker("sonar", "^audiodg\\b|sonar"), Maker("voicemeeter", "voicemeeter"), Maker("wave ?link|elgato", "wave ?link"), Maker("goxlr", "goxlr"), Maker("krisp", "krisp"),
+            Maker("sonar", "^audiodg\\b|sonar"), Maker("voicemeeter", "voicemeeter"), Maker("wave ?link|elgato", "wave ?link"), Maker("krisp", "krisp"),
             Maker("nvidia broadcast|rtx voice", "broadcast|rtx ?voice"), Maker("fxsound|\\bdfx\\b", "fxsound|\\bdfx\\b"), Maker("nahimic|a-volute", "nahimic|a-volute|^audiodg\\b")
         };
-        /// <summary>Programs that play what others have played</summary>
-        static readonly Regex Mixer = new Regex("^audiodg\\b|sonar|voicemeeter|wave ?link|goxlr|krisp|nvidia.*broadcast|nvbroadcast|rtx ?voice|fxsound|\\bdfx\\b|nahimic|a-volute|audiorelay", Loose);
+        /// <summary>
+        /// Programs that play what others have played. Not the one of the GoXLR: that mixes in the device, and its program only plays
+        /// sounds of its own.
+        /// </summary>
+        static readonly Regex Mixer = new Regex("^audiodg\\b|sonar|voicemeeter|wave ?link|krisp|nvidia.*broadcast|nvbroadcast|rtx ?voice|fxsound|\\bdfx\\b|nahimic|a-volute|audiorelay|audio ?repeater", Loose);
         /// <summary>Programs that play the voice of the user, on the headphones or as a microphone for others</summary>
         static readonly Regex Voice = new Regex("voicemod|morphvox|clownfish|voice\\.?ai", Loose);
-        static readonly Regex Microphone = new Regex("mi[ck]ro(ph|f)|\\bmic\\b|^cable|virtual cable|voicemod|morphvox|clownfish|voice\\.?ai", Loose);
+        /// <summary>Outputs that serve as a microphone for others, or that get the finished mix for a stream, with the microphone in it</summary>
+        static readonly Regex Microphone = new Regex("mi[ck]ro(ph|f)|\\bmic\\b|^cable|virtual (audio )?cable|\\bstream( mix)?$|voicemod|morphvox|clownfish|voice\\.?ai", Loose);
         static readonly Regex Chat = new Regex("^(discord|vesktop|ts3client|teamspeak|mumble|guilded|ventrilo)", Loose);
+
+        /// <summary>
+        /// What is built in: all displays hang on one graphics card, and a film may be played on the television for somebody else.
+        /// The outputs of a headset or a mixer belong together.
+        /// </summary>
+        static readonly Regex BuiltIn = new Regex("^(hdaudio|intelaudio|soundwire)$", Loose);
 
         static KeyValuePair<Regex, Regex> Maker(string output, string program)
         {
             return new KeyValuePair<Regex, Regex>(new Regex(output, Loose), new Regex(program, Loose));
         }
 
-        /// <summary>It is a microphone for others. A real microphone can have a socket for headphones, and then its card says "Microphone".</summary>
+        static Regex MakerOf(Output o)
+        {
+            return Makers.FirstOrDefault(m => m.Key.IsMatch(o.Name) || m.Key.IsMatch(o.Card)).Value;
+        }
+
+        /// <summary>Nobody has to listen to it. A real microphone can have a socket for headphones, and then its card says "Microphone".</summary>
         static bool IsMicrophone(Output o)
         {
             return Microphone.IsMatch(o.Name) || o.IsMadeUp && Microphone.IsMatch(o.Card);
@@ -98,31 +115,36 @@ namespace Kadraj.Capture
             Func<Output, bool> isRepeated = delegate(Output o)
             {
                 if (!o.IsMadeUp || isSibling(o)) return false;
-                Regex maker = Makers.FirstOrDefault(m => m.Key.IsMatch(o.Name) || m.Key.IsMatch(o.Card)).Value;
+                Regex maker = MakerOf(o);
                 if (maker == null) return true;
+                // Two channels of one mixer: neither comes to the other one.
+                if (usual.IsMadeUp && MakerOf(usual) == maker) return false;
                 List<Output> there = all.FindAll(x => x != o && x.Card != o.Card && !IsMicrophone(x) && x.HasPlayer(isOf(maker)));
                 return there.Count == 0 || there.Exists(heard.Contains);
             };
+            // What is played on a made-up output comes out of a real one, perhaps out of this. It may be a program nobody knows here.
+            Func<Output, bool> mayBeMix = o => usual.IsMadeUp && !o.IsMadeUp;
             Action<Output> listen = delegate(Output o)
             {
                 heard.Add(o);
                 c.Devices.Add(o.Id);
                 foreach (uint process in o.Players.Keys) if (!isEither(process) && !c.Players.Contains(process)) c.Players.Add(process);
             };
-            foreach (Output o in others) if (isSibling(o) && !o.HasPlayer(isEither, true)) listen(o);
+            foreach (Output o in others) if (isSibling(o) && !BuiltIn.IsMatch(o.Bus) && !o.HasPlayer(isEither, true)) listen(o);
             Output talks = others.Find(o => o.Id == forChats);
-            if (talks != null && !heard.Contains(talks) && !talks.HasPlayer(isEither) && !isRepeated(talks)) listen(talks);
+            if (talks != null && !heard.Contains(talks) && !talks.HasPlayer(isEither) && !isRepeated(talks) && !mayBeMix(talks)) listen(talks);
 
             // The user may have chosen any device in the chat itself.
             foreach (Output o in others)
             {
                 if (heard.Contains(o) || isRepeated(o)) continue;
+                if (o.HasPlayer(isChat)) c.IsWaiting = true;
                 foreach (uint chat in o.Players.Where(p => p.Value && isChat(p.Key)).Select(p => p.Key))
                 {
                     if (c.Chats.Contains(chat) || heard.Exists(x => x.HasPlayer(p => p == chat, true))) continue;
                     // With a chat one hears all that it has started: also the browser with a link that was clicked in it.
                     bool hasStarted = heard.Exists(x => x.HasPlayer(p => p != chat && isBelow(p, chat)));
-                    if (hasStarted && !o.HasPlayer(isEither) && !o.HasPlayer(p => p != chat, true))
+                    if (hasStarted && !o.HasPlayer(isEither) && !mayBeMix(o))
                     {
                         listen(o);
                         break;
@@ -139,7 +161,7 @@ namespace Kadraj.Capture
         /// <summary>For tests: another computer</summary>
         internal static Func<Choice> Look = Now;
         /// <summary>So long an answer is good (100 ns units): two ask for it, again and again, behind a game.</summary>
-        const long Fresh = RecordingClock.Second * 2;
+        const long Fresh = RecordingClock.Second * 2, FreshForChats = RecordingClock.Second / 2;
         static readonly object gate = new object();
         static Choice last = new Choice();
         static long lookedAt = long.MinValue;
@@ -154,6 +176,7 @@ namespace Kadraj.Capture
             lock (gate)
             {
                 long now = RecordingClock.Now;
+                isRead = false;
                 if (!Settings.Shared.OtherOutputs)
                 {
                     // IsVoice still asks for names. Whoever has gone must not keep his, see NameOf.
@@ -164,11 +187,10 @@ namespace Kadraj.Capture
                     }
                     return last = new Choice();
                 }
-                if (lookedAt != long.MinValue && now - lookedAt < Fresh) return last;
+                if (lookedAt != long.MinValue && now - lookedAt < (last.IsWaiting ? FreshForChats : Fresh)) return last;
                 try
                 {
                     string first, forChats;
-                    isRead = false;
                     List<Output> all = CoreAudio.Outputs(out first, out forChats);
                     known.RemoveWhere(p => !all.Exists(o => o.Players.ContainsKey(p)));
                     last = Choose(all, first, forChats, NameOf, (process, above) => Desktop.IsBelow(running, process, above));
@@ -191,7 +213,7 @@ namespace Kadraj.Capture
         }
 
         /// <summary>
-        /// The long list of all processes is only read for somebody new, and once at most each time. Whoever has gone is forgotten:
+        /// The long list of all processes is only read for somebody new, and once at most after each Look. Whoever has gone is forgotten:
         /// Windows gives his number to somebody else.
         /// </summary>
         static string NameOf(uint process)
@@ -206,12 +228,11 @@ namespace Kadraj.Capture
             return running.TryGetValue(process, out e) ? e.Name : null;
         }
 
-        /// <summary>A program that plays the voice of the user: as one of the programs it would be heard although the microphone is off.</summary>
+        /// <summary>A program that plays the voice of the user: as one of the programs it would be heard although the microphone is off. Call Look before.</summary>
         public static bool IsVoice(uint process)
         {
             lock (gate)
             {
-                isRead = false;
                 string name = NameOf(process);
                 return name != null && Voice.IsMatch(name);
             }

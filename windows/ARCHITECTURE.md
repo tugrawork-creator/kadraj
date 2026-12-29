@@ -98,15 +98,19 @@ devices open and deliver, nothing is written -> countdown -> `RecordingClock.Sta
 - System sound is a WASAPI loopback of the default output, the microphone an ordinary capture; both at 48 kHz.
 - A chat often plays on another output: the one "for communication", or its own channel of a mixer for players (SteelSeries
   Sonar, GoXLR). `OtherOutputs` looks every two seconds which outputs belong to the usual one: the one for communication and
-  those of the same card, and a chat by its process if the user has chosen any other device in it. Left out are outputs that are
-  a microphone for others, those where a mixer plays everything once more, and made-up ones ("ROOT") whose sound comes to an
-  output that is heard anyway (NVIDIA Broadcast, FxSound) or nobody knows where. Such programs are known by name: a new one
-  belongs into `Makers` and `Mixer`. Programs that change the voice of the user (`Voice`) are not listed among those that play.
-  `Settings.OtherOutputs` switches all of this off, for those who keep a chat apart on purpose. `ComputerSound` opens and
-  closes them while the recording runs, and `SoundBlend` makes one sound of them for the film: by the time of each piece,
-  waiting up to a second for a computer that hands one of them over late. With only the usual output nothing is changed or
-  waited for. A stream gets each of them by itself and at once (`SoundMixer.Other`); reactions and the director still hear the
-  usual output only.
+  those of the same headset or mixer, and a chat by its process if the user has chosen any other device in it. While a chat has
+  opened such a device it looks twice a second: until then the first words of a call are missing. Left out are outputs that are
+  a microphone for others or get the finished mix for a stream, those where a mixer plays everything once more, and made-up
+  ones ("ROOT") whose sound comes to an output that is heard anyway (NVIDIA Broadcast, FxSound) or nobody knows where. Such
+  programs are known by name: a new one belongs into `Makers` and `Mixer`. If the usual output itself is made up, a real one is
+  never heard as a whole: everything may come out of it a second time. Programs that change the voice of the user (`Voice`) are
+  not listed among those that play. `Settings.OtherOutputs` switches all of this off, for those who keep a chat apart on
+  purpose. Not solved: with a chat that is heard by its process one also hears a browser that was started by a link in it, and
+  hears it twice if a mixer plays on the same output.
+- `ComputerSound` opens and closes the other outputs while the recording runs, and `SoundBlend` makes one sound of them for the
+  film: by the time of each piece, waiting up to a second for a computer that hands one of them over late. With only the usual
+  output nothing is changed or waited for. A stream gets each of them by itself and at once (`SoundMixer.Other`); reactions and
+  the director still hear the usual output only.
 - A recording of the camera alone has no `ScreenRecorder`: the camera's film is written as `screen.mov` (`kind`
   "camera") and the microphone, if there is one, alone as `camera.mov`. So everything that works on a recording works on
   it, and older versions can open it. The recording ends by itself when its camera is gone.
