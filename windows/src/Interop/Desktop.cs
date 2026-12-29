@@ -314,6 +314,19 @@ namespace Kadraj.Interop
             public string Name;
         }
 
+        /// <summary>Whether a process was started by the other one, or by one that this has started.</summary>
+        public static bool IsBelow(Dictionary<uint, ProcessEntry> running, uint process, uint above)
+        {
+            for (int i = 0; i < 32; i++)
+            {
+                ProcessEntry e;
+                if (!running.TryGetValue(process, out e) || e.Parent == process) return false;
+                if (e.Parent == above) return true;
+                process = e.Parent;
+            }
+            return false;
+        }
+
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
         struct ProcessEntry32
         {

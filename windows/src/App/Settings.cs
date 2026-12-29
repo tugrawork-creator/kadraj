@@ -21,6 +21,8 @@ namespace Kadraj.App
         /// <summary>Who stood in for the camera when it was switched off. Empty: it was the camera itself.</summary>
         public string LastCharacter = "";
         public bool SystemAudio = true, Countdown = true, Shortcuts;
+        /// <summary>With the sound of the computer comes what is played on its other outputs, see OtherOutputs.</summary>
+        public bool OtherOutputs = true;
         /// <summary>What each program plays is also recorded by itself.</summary>
         public bool SeparateSounds = true;
         public int Fps = 60;

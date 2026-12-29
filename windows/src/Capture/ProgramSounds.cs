@@ -221,30 +221,18 @@ namespace Kadraj.Capture
             foreach (KeyValuePair<uint, List<uint>> group in groups)
             {
                 uint first = group.Key;
-                Func<uint, bool> isAboveOthers = p => groups.Keys.Any(other => other != first && IsBelow(running, other, p));
+                Func<uint, bool> isAboveOthers = p => groups.Keys.Any(other => other != first && Desktop.IsBelow(running, other, p));
                 List<uint> ears = new List<uint> { first };
                 if (isAboveOthers(first))
                 {
                     ears = group.Value.FindAll(p => !isAboveOthers(p));
-                    ears.RemoveAll(p => ears.Exists(other => other != p && IsBelow(running, p, other)));
+                    ears.RemoveAll(p => ears.Exists(other => other != p && Desktop.IsBelow(running, p, other)));
                 }
                 if (ears.Count == 0) continue;
                 string path = pathOf(group.Value[0]), name = running[first].Name;
                 foreach (uint ear in ears) all.Add(new Program { Process = ear, Key = path ?? name, Name = path != null ? CaptureSource.NameOfProgram(path) : Path.GetFileNameWithoutExtension(name) });
             }
             return all;
-        }
-
-        static bool IsBelow(Dictionary<uint, Desktop.ProcessEntry> running, uint process, uint above)
-        {
-            for (int i = 0; i < 32; i++)
-            {
-                Desktop.ProcessEntry e;
-                if (!running.TryGetValue(process, out e) || e.Parent == process) return false;
-                if (e.Parent == above) return true;
-                process = e.Parent;
-            }
-            return false;
         }
 
         // ------------------------------------------------------------------ What they play

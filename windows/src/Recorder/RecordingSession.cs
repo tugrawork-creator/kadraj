@@ -842,7 +842,7 @@ namespace Kadraj.Recorder
             lock (clipSync)
             {
                 if (ended || !IsKeeping) return null;
-                screen.WaitFor(until);
+                screen.WaitFor(until, true);
                 long from = screen.BeginningFor(until - (long)(seconds * Second));
                 if (from < 0 || until - from < Second / 2) return null;
                 Directory.CreateDirectory(Path.GetDirectoryName(path));

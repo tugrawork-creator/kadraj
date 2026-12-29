@@ -372,14 +372,28 @@ namespace Kadraj.App
             Func<DependencyObject, string, bool> has = delegate(DependencyObject root, string name) { return All<ButtonBase>(root).Any(b => b.IsVisible && TextOf(b) == Text.Get(name)); };
 
             Console.WriteLine("Kayıt penceresi");
+            // A computer with a second output, also where this one has none at all.
+            OtherOutputs.HasOthers = () => true;
+            const string outputs = "Öteki ses çıkışlarını da kaydet";
+            Settings.Shared.SystemAudio = true;
             KadrajApp.OpenRecorder();
             RecorderWindow recorder = Open<RecorderWindow>();
             recorder.Refresh();
             Wait(900);
-            Check(!has(recorder, "Klavye kısayollarını kaydet"), "ayarlar kapalı");
+            Check(!has(recorder, "Klavye kısayollarını kaydet") && !has(recorder, outputs), "ayarlar kapalı");
             Press(Button(recorder, "Ayarlar"));
             Wait(400);
             Check(has(recorder, "Bilgisayar sesini kaydet") && has(recorder, "Klavye kısayollarını kaydet") && has(recorder, "60 fps") && has(recorder, "3 saniye geri sayım"), "açılınca ekran kaydının seçenekleri görünüyor");
+            Check(has(recorder, outputs) && Settings.Shared.OtherOutputs, "bilgisayarın öteki çıkışları için bir seçenek var, açık");
+            Shoot(recorder, "options-outputs");
+            Press(Button(recorder, outputs));
+            Check(!Settings.Shared.OtherOutputs, "kapatılabiliyor");
+            Press(Button(recorder, outputs));
+            Press(Button(recorder, "Bilgisayar sesini kaydet"));
+            Wait(100);
+            Check(Settings.Shared.OtherOutputs && !has(recorder, outputs), "bilgisayar sesi kapanınca o seçenek de gidiyor");
+            Press(Button(recorder, "Bilgisayar sesini kaydet"));
+            Wait(100);
             // Games: what is shown and hidden. Recording one needs a window, which this test does not open.
             Check(has(recorder, "Oyun") && !Settings.Shared.Game, "oyun türü var, seçili değil");
             Press(Button(recorder, "Oyun"));
@@ -445,7 +459,7 @@ namespace Kadraj.App
             Check(WaitFor(delegate { return watch.State == CameraState.Showing; }, 8000), "kayıt bırakınca görüntü geri geliyor");
             Press(Button(recorder, "Ayarlar"));
             Wait(400);
-            Check(!has(recorder, "Bilgisayar sesini kaydet") && !has(recorder, "Klavye kısayollarını kaydet") && !has(recorder, "60 fps") && !has(recorder, "Kamerayı kaydet") && has(recorder, "3 saniye geri sayım"),
+            Check(!has(recorder, "Bilgisayar sesini kaydet") && !has(recorder, "Klavye kısayollarını kaydet") && !has(recorder, "60 fps") && !has(recorder, outputs) && !has(recorder, "Kamerayı kaydet") && has(recorder, "3 saniye geri sayım"),
                 "ekrana ait seçenekler gizlendi, geri sayım duruyor");
             Check(Settings.Shared.CameraOnly && Settings.Shared.CameraId.Length == 0, "tür hatırlanıyor; öteki türlerde kamera kapalı kalacak");
             RingsAreWhole(recorder, recorder, "ayarlar açıkken");

@@ -134,6 +134,7 @@ namespace Kadraj.Recorder
             {
                 Settings.SystemAudio = on;
                 ShowDevices();
+                ShowStreaming();
             });
 
             // Beside it

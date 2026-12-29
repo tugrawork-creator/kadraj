@@ -370,6 +370,7 @@ static class DesktopTest
             Click(Find(editor, "Klasörde Göster", 2));
             Thread.Sleep(3000);
             Shot("klasorde");
+            CloseFolders();
             Focus(editor);
             Click(Find(editor, "Kapat", 2));
             Thread.Sleep(300);
@@ -1055,6 +1056,15 @@ static class DesktopTest
     [DllImport("user32.dll")]
     static extern uint GetWindowThreadProcessId(IntPtr window, out int process);
 
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern IntPtr FindWindow(string kind, string title);
+
+    [DllImport("user32.dll")]
+    static extern bool PostMessage(IntPtr window, uint message, IntPtr w, IntPtr l);
+
+    [DllImport("user32.dll")]
+    static extern bool IsWindowVisible(IntPtr window);
+
     [StructLayout(LayoutKind.Sequential)]
     struct Edges
     {
@@ -1188,6 +1198,18 @@ static class DesktopTest
             if (Now >= end) return false;
             Thread.Sleep(80);
         }
+    }
+
+    /// <summary>The window of a folder, which may come late, shall not lie over what is clicked next.</summary>
+    static void CloseFolders()
+    {
+        const string folders = "CabinetWClass";
+        const uint close = 0x10;
+        Until(delegate { return FindWindow(folders, null) != IntPtr.Zero; }, 5);
+        IntPtr folder = FindWindow(folders, null);
+        if (folder == IntPtr.Zero) return;
+        PostMessage(folder, close, IntPtr.Zero, IntPtr.Zero);
+        Until(delegate { return !IsWindowVisible(folder); }, 5);
     }
 
     static void Shot(string name)

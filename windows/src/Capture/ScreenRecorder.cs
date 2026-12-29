@@ -625,9 +625,9 @@ namespace Kadraj.Capture
         }
 
         /// <summary>See MovieFile.WaitFor.</summary>
-        public void WaitFor(long moment)
+        public void WaitFor(long moment, bool isSilent = false)
         {
-            file.WaitFor(moment, clock);
+            file.WaitFor(moment, clock, 0, sound != null ? sound.Delay : 0, isSilent);
         }
 
         /// <summary>See MovieFile.Save.</summary>

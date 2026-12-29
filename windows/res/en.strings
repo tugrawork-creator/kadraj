@@ -412,6 +412,8 @@
 "Klipte oyunun sesi yok" = "No game sound in the clip";
 "Mikrofonun Windows'ta kapalı" = "Your microphone is muted in Windows";
 "Mikrofonundan henüz hiç ses gelmedi" = "Nothing heard from your microphone yet";
+"Öteki ses çıkışlarını da kaydet" = "Record other sound outputs, too";
+"Discord ayrı çıkıştaysa o da duyulur." = "For Discord on an output of its own.";
 "Klip kaydedilince ses çal" = "Sound when a clip is saved";
 "Sorun olunca kapalıyken de çalar." = "Plays on problems even when off.";
 "Panoya da" = "Copy it, too";

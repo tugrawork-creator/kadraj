@@ -89,6 +89,10 @@ namespace Kadraj.Capture
             return new SoundCapture(id, channels, receiver);
         }
 
+        volatile string listening;
+        /// <summary>What it listens to right now (Windows' identification); null: nothing yet, or a program.</summary>
+        public string Device { get { return listening; } }
+
         /// <summary>Error of the sound interface: 0 = none. A microphone with an error is gone for good.</summary>
         public int Failure { get { return failure; } }
 
@@ -255,6 +259,7 @@ namespace Kadraj.Capture
                 if (hr >= 0) hr = c.Start();
                 if (hr < 0) return hr;
                 if (!computer && device.Activate(typeof(IAudioEndpointVolume).GUID, 23, IntPtr.Zero, out volume) >= 0) isMuted = Ask((IAudioEndpointVolume)volume);
+                listening = current;
                 opened.Set();
                 try
                 {
@@ -273,6 +278,7 @@ namespace Kadraj.Capture
                 }
                 finally
                 {
+                    listening = null;
                     c.Stop();
                 }
                 return 0;

@@ -321,8 +321,11 @@ namespace Kadraj.Capture
         /// too: a clip without it would end before what it was made for. Where nothing has come for three seconds, nothing will.
         /// </summary>
         /// <param name="start">When this movie began, of the recording that the clock belongs to</param>
-        public void WaitFor(long position, RecordingClock clock, long start = 0)
+        /// <param name="delay">So long the sound may be on its way (100 ns units), if that is longer than usual</param>
+        /// <param name="isSilent">Nobody wants to have the sound.</param>
+        public void WaitFor(long position, RecordingClock clock, long start = 0, long delay = 0, bool isSilent = false)
         {
+            delay = Math.Max(delay, 3 * Second / 10);
             long began = RecordingClock.Now, came = began, newest = -1;
             for (; RecordingClock.Now < Math.Min(came + 3 * Second, began + 20 * Second); Thread.Sleep(10))
             {
@@ -334,13 +337,14 @@ namespace Kadraj.Capture
                 }
                 lock (soundSync)
                 {
-                    if (sound == null || finished)
+                    if (sound == null || finished || isSilent)
                     {
                         if (isComplete) return;
                         continue;
                     }
+                    if (isComplete && keptSound.Newest >= Frames(position)) return;
                     // Windows sends no sound while nothing plays: what has not come by now will not come any more.
-                    if (RecordingClock.Now - lastSound > 3 * Second / 10) Silence(Frames(clock.Position(RecordingClock.Now) - start - Second / 10) - soundFrames);
+                    if (RecordingClock.Now - lastSound > delay) Silence(Frames(clock.Position(RecordingClock.Now) - start - Second / 10) - soundFrames);
                 }
                 if (isComplete && keptSound.Newest >= Frames(position)) return;
             }

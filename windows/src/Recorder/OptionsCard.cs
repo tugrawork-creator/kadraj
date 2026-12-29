@@ -1,4 +1,5 @@
 using System;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -6,6 +7,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using Kadraj.App;
+using Kadraj.Capture;
 using Kadraj.Design;
 
 namespace Kadraj.Recorder
@@ -108,7 +110,9 @@ namespace Kadraj.Recorder
         static Settings Settings { get { return Settings.Shared; } }
 
         readonly TextBlock chevron;
-        readonly FrameworkElement rate, countdown, shortcuts, zoom, sound;
+        readonly FrameworkElement rate, countdown, shortcuts, outputs, zoom, sound;
+        /// <summary>This computer has more than one output.</summary>
+        bool hasOutputs;
         RecordingKind kind;
 
         public OptionsCard() : this(Ui.Icon(Glyph.ChevronDown, 12), Ui.Column(0)) { }
@@ -133,6 +137,7 @@ namespace Kadraj.Recorder
                 Describe();
             });
             shortcuts = Row(Text.Get("Klavye kısayollarını kaydet"), Text.Get("Ctrl+C gibi; yazdıkların kaydedilmez."), Settings.Shortcuts, delegate(bool on) { Settings.Shortcuts = on; });
+            outputs = Row(Text.Get("Öteki ses çıkışlarını da kaydet"), Text.Get("Discord ayrı çıkıştaysa o da duyulur."), Settings.OtherOutputs, delegate(bool on) { Settings.OtherOutputs = on; });
             zoom = Row(Text.Get("Tıkladığın yere yakınlaştır"), Text.Get("Yalnızca canlı yayında"), Settings.LiveZoom, delegate(bool on) { Settings.LiveZoom = on; });
             sound = Row(Text.Get("Klip kaydedilince ses çal"), Text.Get("Sorun olunca kapalıyken de çalar."), Settings.ClipSound, delegate(bool on)
             {
@@ -140,8 +145,23 @@ namespace Kadraj.Recorder
                 if (on) Media.Chime.Good();
             });
             Ui.Explain(sound, Text.Get("Kısa bir tık sesi. Bilgisayarın sesiyle birlikte kayda, kliplere ve yayına da girer."));
-            foreach (UIElement e in new UIElement[] { rate, countdown, shortcuts, zoom, sound }) rows.Children.Add(e);
+            foreach (UIElement e in new UIElement[] { rate, countdown, shortcuts, outputs, zoom, sound }) rows.Children.Add(e);
             Describe();
+            // Windows may take its time to answer.
+            Task.Run(delegate
+            {
+                bool has = OtherOutputs.HasOthers();
+                Dispatcher.BeginInvoke((Action)delegate
+                {
+                    hasOutputs = has;
+                    ShowOutputs();
+                });
+            });
+        }
+
+        void ShowOutputs()
+        {
+            Ui.Show(outputs, hasOutputs && kind != RecordingKind.Camera && Settings.SystemAudio);
         }
 
         static ToggleButton Row(string title, string note, bool on, Action<bool> changed)
@@ -166,6 +186,7 @@ namespace Kadraj.Recorder
             Ui.Show(shortcuts, isScreen);
             Ui.Show(sound, kind == RecordingKind.Game && Settings.Replay);
             Ui.Show(zoom, isScreen && isStreaming);
+            ShowOutputs();
             Describe();
         }
 

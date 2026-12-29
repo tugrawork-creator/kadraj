@@ -16,6 +16,7 @@ namespace Kadraj.Capture
         internal static Func<string, SoundCapture.Receiver, SoundCapture> OpenDevice = SoundCapture.Output;
         internal static Func<uint, SoundCapture.Receiver, SoundCapture> OpenChat = SoundCapture.OfProgram;
         internal static Func<SoundCapture.Receiver, SoundCapture> OpenUsual = SoundCapture.Computer;
+        internal static Func<SoundCapture, string> DeviceOf = c => c.Device;
 
         sealed class Ear
         {
@@ -23,13 +24,17 @@ namespace Kadraj.Capture
             public string Device;
             public uint Chat;
             public SoundCapture Capture;
+            public long Opened;
+            /// <summary>The usual one hears the same now.</summary>
+            public bool IsDouble;
         }
 
         readonly SoundBlend blend;
         readonly Action<object, float[], int, long> others;
         readonly SoundCapture usual;
         readonly List<Ear> ears = new List<Ear>();
-        /// <summary>What did not want to be opened is not asked again all the time: until when.</summary>
+        /// <summary>What did not want to be opened, or not for long, is not asked again all the time: until when (100 ns units).</summary>
+        const long Pause = 10 * RecordingClock.Second;
         readonly Dictionary<string, long> refused = new Dictionary<string, long>();
         readonly ManualResetEvent stop = new ManualResetEvent(false);
         readonly Thread thread;
@@ -41,7 +46,6 @@ namespace Kadraj.Capture
         {
             this.others = others;
             blend = new SoundBlend(film);
-            object own = new object();
             this.usual = OpenUsual(delegate(float[] samples, int frames, long time, bool jumped)
             {
                 usual(samples, frames, time, jumped);
@@ -56,9 +60,15 @@ namespace Kadraj.Capture
         {
             try
             {
+                string before = null;
                 for (int i = 0; ; i++)
                 {
-                    if (i % 4 == 0) Tend();
+                    // Follow at once when the user takes another output: until then something is heard twice, or not at all.
+                    string device = DeviceOf(usual);
+                    bool hasMoved = device != null && before != null && device != before;
+                    if (device != null) before = device;
+                    if (hasMoved) OtherOutputs.Forget();
+                    if (hasMoved || i % 4 == 0) Tend();
                     if (stop.WaitOne(250)) return;
                     blend.Tend();
                 }
@@ -78,7 +88,8 @@ namespace Kadraj.Capture
             {
                 Ear e = ears[i];
                 if (e.Capture.Failure == 0 && (e.Device != null ? now.Devices.Contains(e.Device) : now.Chats.Contains(e.Chat))) continue;
-                if (e.Capture.Failure != 0) refused[e.Device ?? e.Chat.ToString()] = time + 10 * RecordingClock.Second;
+                // One that has run was only away for a moment: other headphones, another format.
+                if (e.Capture.Failure != 0 && time - e.Opened < Pause) refused[e.Device ?? e.Chat.ToString()] = time + Pause;
                 ears.RemoveAt(i);
                 e.Capture.Dispose();
                 blend.Leave(e);
@@ -91,14 +102,28 @@ namespace Kadraj.Capture
         {
             long until;
             if (refused.TryGetValue(e.Device ?? e.Chat.ToString(), out until) && now < until) return;
+            e.Opened = now;
             SoundCapture.Receiver receiver = delegate(float[] samples, int frames, long time, bool jumped)
             {
+                bool wasDouble = e.IsDouble;
+                e.IsDouble = e.Device != null && e.Device == DeviceOf(usual);
+                if (e.IsDouble)
+                {
+                    if (!wasDouble) blend.Leave(e);
+                    return;
+                }
                 others(e, samples, frames, time);
                 blend.Other(e, samples, frames, time, jumped);
             };
             e.Capture = e.Device != null ? OpenDevice(e.Device, receiver) : OpenChat(e.Chat, receiver);
             ears.Add(e);
         }
+
+        /// <summary>
+        /// So long nothing may come although something is played (100 ns units): the film gets it when all of them have said what
+        /// they play, and only the next Tend may notice that nobody says anything any more.
+        /// </summary>
+        public long Delay { get { return blend.IsBlending ? 3 * RecordingClock.Second / 2 : 0; } }
 
         /// <summary>What was still on its way comes before this returns.</summary>
         public void Dispose()
@@ -151,6 +176,9 @@ namespace Kadraj.Capture
         long lastOther;
         bool isBlending, isOver;
         float gain = 1;
+
+        /// <summary>Whether one has to wait for the others.</summary>
+        public bool IsBlending { get { lock (gate) return isBlending; } }
 
         /// <summary>For tests, in which time passes as they like</summary>
         internal Func<long> Now = () => RecordingClock.Now;

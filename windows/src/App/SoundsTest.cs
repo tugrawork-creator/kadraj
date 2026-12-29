@@ -5,6 +5,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 using Kadraj.Capture;
 using Kadraj.Interop;
 using Kadraj.Library;
@@ -40,6 +41,7 @@ namespace Kadraj.App
             Directory.CreateDirectory(folder);
             Outputs();
             Blended();
+            AtOnce();
             Everywhere();
             Listened();
             AskedAgain();
@@ -61,58 +63,107 @@ namespace Kadraj.App
 
         // ------------------------------------------------------------------ Several outputs
 
-        static OtherOutputs.Output Place(string id, string card, params string[] players)
+        static OtherOutputs.Output Place(string name, string card, string bus, params string[] players)
         {
-            OtherOutputs.Output o = new OtherOutputs.Output { Id = id, Name = id + " (" + card + ")", Card = card };
+            OtherOutputs.Output o = new OtherOutputs.Output { Id = name + "/" + card, Name = name, Card = card, Bus = bus };
             foreach (string p in players) o.Players[uint.Parse(p.TrimEnd('*'))] = p.EndsWith("*");
             return o;
         }
 
-        /// <summary>A star: that one plays right now.</summary>
-        static string Chosen(string first, string forChats, params OtherOutputs.Output[] all)
+        /// <summary>A star: that one plays right now. The browser, 3, was started from TeamSpeak, 7.</summary>
+        static string Chosen(OtherOutputs.Output first, OtherOutputs.Output forChats, params OtherOutputs.Output[] all)
         {
             Dictionary<uint, string> names = new Dictionary<uint, string>
             {
-                { 1, "game.exe" }, { 2, "discord.exe" }, { 3, "browser.exe" }, { 4, "audiodg.exe" }, { 5, "steelseriessonar.exe" }, { 6, "voicemeeter8x64.exe" }, { 7, "ts3client_win64.exe" }
+                { 1, "game.exe" }, { 2, "discord.exe" }, { 3, "browser.exe" }, { 4, "audiodg.exe" }, { 5, "steelseriessonar.exe" }, { 6, "voicemeeter8x64.exe" }, { 7, "ts3client_win64.exe" },
+                { 8, "nvidia broadcast.exe" }, { 9, "fxsound.exe" }, { 10, "voicemod.exe" }
             };
-            OtherOutputs.Choice c = OtherOutputs.Choose(all.ToList(), first, forChats, delegate(uint p) { string n; return names.TryGetValue(p, out n) ? n : null; });
-            return string.Join(",", c.Devices) + "|" + string.Join(",", c.Chats) + "|" + string.Join(",", c.Players.OrderBy(p => p));
+            Func<OtherOutputs.Output, string> id = o => o != null ? o.Id : null;
+            OtherOutputs.Choice c = OtherOutputs.Choose(all.ToList(), id(first), id(forChats), delegate(uint p) { string n; return names.TryGetValue(p, out n) ? n : null; }, (p, above) => p == 3 && above == 7);
+            return string.Join(",", c.Devices.Select(d => d.Split('/')[0])) + "|" + string.Join(",", c.Chats) + "|" + string.Join(",", c.Players.OrderBy(p => p));
         }
 
         static void Outputs()
         {
             Console.WriteLine("Hangi çıkışlar dinleniyor");
-            const string sonar = "SteelSeries Sonar Virtual Audio Device";
-            OtherOutputs.Output game = Place("Sonar - Gaming", sonar, "1*", "2"), chat = Place("Sonar - Chat", sonar, "2*"), media = Place("Sonar - Media", sonar, "3*", "2"), aux = Place("Sonar - Aux", sonar),
-                voice = Place("Sonar - Microphone", sonar, "5*"), head = Place("Headphones", "Arctis", "4*", "5");
-            string s = Chosen(game.Id, chat.Id, head, aux, chat, media, voice, game);
-            Check(s == "Sonar - Aux,Sonar - Chat,Sonar - Media||1,2,3", "karıştırıcıda oyun, sohbet ve müzik; mikrofonun kendi sesi ve hepsinin karıştığı kulaklık değil: " + s);
-            s = Chosen(head.Id, chat.Id, head, aux, chat, media, voice, game);
-            Check(s == "||4,5", "karışmış ses dinlenirken ötekiler ikinci kez eklenmiyor: " + s);
-            s = Chosen(game.Id, head.Id, Place("Headphones", "Arctis", "4*", "2*"), game);
-            Check(s == "|2|1,2", "sohbet, karışmış sesin çıktığı kulaklıkta: yalnızca sohbetin kendisi: " + s);
-            s = Chosen("Speakers", "Headset", Place("Speakers", "Realtek", "1*"), Place("Headset", "USB", "2*"));
-            Check(s == "Headset||1,2", "Windows'un iletişim için ayırdığı kulaklık: " + s);
-            s = Chosen("Speakers", "Speakers", Place("Speakers", "Realtek", "1*"), Place("Headset", "USB", "7*", "3*"));
-            Check(s == "|7|1,7", "sohbetin içinde seçilmiş başka bir çıkıştan yalnızca sohbet: " + s);
-            s = Chosen("Speakers", "Speakers", Place("Speakers", "Realtek", "1*", "2*"), Place("Headset", "USB", "2*"));
-            Check(s == "||1,2", "iki yerde birden çalan sohbet iki kez duyulmuyor: " + s);
-            s = Chosen("Speakers", "Speakers", Place("Speakers", "Realtek", "1*"), Place("Headset", "USB", "2"));
-            Check(s == "||1", "susan sohbet için bir şey açılmıyor: " + s);
-            s = Chosen("Speakers", "CABLE Input", Place("Speakers", "Realtek", "1*"), Place("CABLE Input", "VB-Audio Virtual Cable", "2*"));
-            Check(s == "||1", "başkaları için mikrofon olan bir çıkış dinlenmiyor: " + s);
-            s = Chosen("VAIO", "Headset", Place("VAIO", "Voicemeeter VAIO", "1*"), Place("Headset", "USB", "6*"));
-            Check(s == "||1", "adı bilinen öteki karıştırıcılar da ayırt ediliyor: " + s);
-            s = Chosen("Speakers", "Speakers", Place("Speakers", "", "1*"), Place("Headset", "", "3*"));
-            Check(s == "||1", "kartının adı bilinmeyenler bir sayılmıyor: " + s);
-            Check(Chosen(null, null) == "||" && Chosen("yok", "yok", game) == "||", "çıkışı olmayan bilgisayar");
+            const string sonar = "SteelSeries Sonar Virtual Audio Device", root = "ROOT", usb = "USB", hd = "HDAUDIO";
+            Action<string, string, string> check = (s, wanted, what) => Check(s == wanted, what + ": " + s);
+
+            // As it is on a computer with Sonar.
+            OtherOutputs.Output game = Place("SteelSeries Sonar - Gaming", sonar, root, "1*", "2"), chat = Place("SteelSeries Sonar - Chat", sonar, root, "2*"),
+                media = Place("SteelSeries Sonar - Media", sonar, root, "3*", "2"), aux = Place("SteelSeries Sonar - Aux", sonar, root), voice = Place("SteelSeries Sonar - Microphone", sonar, root, "5*", "2"),
+                head = Place("Headphones", "Arctis Nova 5", usb, "4*", "5"), speakers = Place("Speakers", "Realtek", hd, "1*");
+            const string channels = "SteelSeries Sonar - Aux,SteelSeries Sonar - Chat,SteelSeries Sonar - Media";
+            check(Chosen(game, chat, head, aux, chat, media, voice, game), channels + "||1,2,3", "karıştırıcıda oyun, sohbet ve müzik; mikrofonun kendi sesi ve hepsinin karıştığı kulaklık değil");
+            check(Chosen(head, chat, head, aux, chat, media, voice, game), "||4,5", "karışmış ses dinlenirken ötekiler ikinci kez eklenmiyor");
+            check(Chosen(speakers, chat, head, aux, chat, media, voice, speakers), "SteelSeries Sonar - Chat||1,2", "oyun hoparlörde, sohbet karıştırıcıdan kulaklıkta");
+            check(Chosen(speakers, speakers, head, aux, chat, media, voice, speakers), "|2|1,2", "aynısı, sohbetin içinde seçilmişse");
+            game = Place("SteelSeries Sonar - Gaming", sonar, root, "1*", "10*");
+            check(Chosen(game, chat, head, aux, chat, media, voice, game), channels + "||1,2,3", "ses değiştirici oyunun kanalında kendini duyururken sohbet susmuyor, kendisi programlar arasında yok");
+            chat = Place("SteelSeries Sonar - Chat", sonar, root, "2*", "10*");
+            check(Chosen(game, chat, head, chat, game), "|2|1,2", "ya da sohbetin kanalında");
+            game = Place("SteelSeries Sonar - Gaming", sonar, root, "1*");
+            head = Place("Headphones", "Arctis Nova 5", usb, "4*", "2*");
+            check(Chosen(game, head, head, game), "|2|1,2", "sohbet, karışmış sesin çıktığı kulaklıkta: yalnızca sohbetin kendisi");
+            head = Place("Headphones", "Arctis Nova 5", usb, "4");
+            check(Chosen(game, head, head, game), "||1", "o kulaklık, karıştırıcı susarken de dinlenmiyor");
+
+            // Two real ones
+            OtherOutputs.Output headset = Place("Headset", "USB Audio", usb, "2*");
+            check(Chosen(speakers, headset, speakers, headset), "Headset||1,2", "Windows'un iletişim için ayırdığı kulaklık");
+            headset = Place("Headset", "USB Audio", usb, "7*");
+            check(Chosen(speakers, speakers, speakers, headset), "|7|1,7", "sohbetin içinde seçilmiş başka bir çıkıştan yalnızca sohbet");
+            headset = Place("Headset", "USB Audio", usb, "7*", "1*");
+            check(Chosen(speakers, speakers, speakers, headset), "|7|1,7", "başkaları da orada çalarken yine yalnızca sohbet");
+            headset = Place("Headset", "USB Audio", usb, "2");
+            check(Chosen(speakers, speakers, speakers, headset), "||1", "susan sohbet için bir şey açılmıyor");
+            headset = Place("Headset", "USB Audio", usb, "2*");
+            speakers = Place("Speakers", "Realtek", hd, "1*", "2*");
+            check(Chosen(speakers, speakers, speakers, headset), "||1,2", "iki yerde birden çalan sohbet iki kez duyulmuyor");
+            speakers = Place("Speakers", "Realtek", hd, "1*", "3*");
+            headset = Place("Headset", "USB Audio", usb, "7*");
+            check(Chosen(speakers, speakers, speakers, headset), "Headset||1,3,7", "sohbetin açtığı tarayıcı hoparlörde çalarken iki kez duyulmuyor");
+            speakers = Place("Speakers", "Realtek", hd, "1*");
+            headset = Place("Headphones", "Yeti Stereo Microphone", usb, "2*");
+            check(Chosen(speakers, headset, speakers, headset), "Headphones||1,2", "mikrofonun kulaklık girişi bir mikrofon sayılmıyor");
+            headset = Place("Headset", "USB Audio", usb, "2*", "10");
+            check(Chosen(speakers, headset, speakers, headset), "|2|1,2", "ses değiştirici kulaklığı açmışsa oradan yalnızca sohbet, kendisi programlar arasında yok");
+            speakers = Place("Speakers", "", hd, "1*");
+            check(Chosen(speakers, speakers, speakers, Place("Headset", "", usb, "3*")), "||1", "kartının adı bilinmeyenler bir sayılmıyor");
+            check(Chosen(null, null), "||", "çıkışı olmayan bilgisayar");
+            check(Chosen(aux, aux, game), "||", "bir anda kaybolan çıkış");
+
+            // Made up by programs that play it once more
+            head = Place("Headphones", "USB Audio", usb, "1*", "8*");
+            OtherOutputs.Output clean = Place("Speakers", "NVIDIA Broadcast", root, "2*");
+            check(Chosen(head, head, head, clean), "||1,8", "gürültüsü alınmış sohbet kulaklıkta zaten var");
+            check(Chosen(head, clean, head, clean), "||1,8", "Windows'ta iletişim için seçilmişse de");
+            head = Place("Headphones", "USB Audio", usb, "8*");
+            speakers = Place("Speakers", "Realtek", hd, "1*");
+            check(Chosen(speakers, speakers, speakers, head, clean), "|2|1,2", "gürültüsü alınmış sohbet, dinlenmeyen bir kulaklıkta: sohbetin kendisi");
+            check(Chosen(speakers, speakers, speakers, Place("Speakers", "Bilinmeyen", root, "2*")), "||1", "nereye çaldığı bilinmeyen sanal bir çıkış iki kez duyulmasın diye dinlenmiyor");
+            check(Chosen(speakers, clean, speakers, Place("CABLE Input", "VB-Audio Virtual Cable", root, "2*")), "||1", "başkaları için mikrofon olan bir çıkış dinlenmiyor");
+            head = Place("Headset", "USB Audio", usb, "9*");
+            OtherOutputs.Output better = Place("Speakers", "FxSound Audio Enhancer", root, "1*");
+            check(Chosen(better, head, better, head), "||1", "sesi güzelleştiren programın çaldığı kulaklık ikinci kez dinlenmiyor");
+            OtherOutputs.Output vaio = Place("Voicemeeter Input", "VB-Audio Voicemeeter VAIO", root, "1*"), second = Place("Voicemeeter Aux Input", "VB-Audio Voicemeeter AUX VAIO", root, "2*");
+            head = Place("Headset", "USB Audio", usb, "6*");
+            check(Chosen(vaio, second, vaio, second, head), "Voicemeeter Aux Input||1,2", "Voicemeeter'in iki girişi");
+            check(Chosen(head, second, vaio, second, head), "||6", "Voicemeeter'in çıktığı kulaklık varsayılansa yalnızca o");
+
+            Settings.Shared.OtherOutputs = false;
+            OtherOutputs.Choice none = OtherOutputs.Look();
+            Settings.Shared.OtherOutputs = true;
+            Check(none.Devices.Count + none.Chats.Count + none.Players.Count == 0, "kapatılınca öteki çıkışlara bakılmıyor");
 
             // Of this computer only numbers are said.
             Stopwatch watch = Stopwatch.StartNew();
             string first, talks;
             int count = 0;
+            TimeSpan began = Process.GetCurrentProcess().TotalProcessorTime;
             for (int i = 0; i < 20; i++) count = CoreAudio.Outputs(out first, out talks).Count;
-            Console.WriteLine("  Bu bilgisayar: " + count + " çıkış, bakması " + (watch.Elapsed.TotalMilliseconds / 20).ToString("0.0") + " ms");
+            double busy = (Process.GetCurrentProcess().TotalProcessorTime - began).TotalMilliseconds / 20;
+            Console.WriteLine("  Bu bilgisayar: " + count + " çıkış, bakması " + (watch.Elapsed.TotalMilliseconds / 20).ToString("0.0") + " ms, işlemci " + busy.ToString("0.0") + " ms");
             Check(watch.Elapsed.TotalMilliseconds / 20 < 60 || ShotTest.IsOnGitHub, "bakmak oyunu yavaşlatmıyor");
         }
 
@@ -222,6 +273,60 @@ namespace Kadraj.App
             Check(Math.Abs(f.Strength(440, 6, 0.05) - 0.3) < 0.02 && Math.Abs(f.Strength(440, 7, 3) - 0.3) < 0.002, "sessizlikten sonra oyunun ilk sesi kesilmiyor: " + f.Strength(440, 6, 0.05).ToString("0.000"));
         }
 
+        /// <summary>
+        /// A clip that is wanted in the moment in which a chat falls silent: what the game plays meanwhile is still on its way.
+        /// </summary>
+        static void AtOnce()
+        {
+            Console.WriteLine("Sohbet susar susmaz istenen klip");
+            double[] waits = { 0.2, 0.5, 0.9 };
+            double[] least = new double[waits.Length];
+            Task[] all = new Task[waits.Length];
+            for (int k = 0; k < waits.Length; k++)
+            {
+                int which = k;
+                all[k] = Task.Factory.StartNew(delegate
+                {
+                    RecordingClock clock = new RecordingClock();
+                    using (MovieFile file = new MovieFile(null, null, null, 2, 192000, new Keeping { Length = 20 * RecordingClock.Second }))
+                    using (ManualResetEvent over = new ManualResetEvent(false))
+                    {
+                        SoundBlend blend = new SoundBlend((s, frames, time, jumped) => file.WriteSound(s, 0, frames, clock.Position(time), jumped));
+                        long start = RecordingClock.Now;
+                        clock.Start(start);
+                        Task playing = Task.Factory.StartNew(delegate
+                        {
+                            float[] tone = new float[480 * 2], other = new float[480 * 2];
+                            for (int n = 0; !over.WaitOne(0); n++)
+                            {
+                                long time = start + n * RecordingClock.Second / 100;
+                                while (RecordingClock.Now < time + RecordingClock.Second / 100) Thread.Sleep(1);
+                                for (int i = 0; i < 480; i++)
+                                {
+                                    tone[i * 2] = tone[i * 2 + 1] = (float)Math.Sin(2 * Math.PI * 440 * (n * 480 + i) / 48000) * 0.3f;
+                                    other[i * 2] = other[i * 2 + 1] = (float)Math.Sin(2 * Math.PI * 1000 * (n * 480 + i) / 48000) * 0.2f;
+                                }
+                                blend.Usual(tone, 480, time, false);
+                                if (n >= 50 && n < 200) blend.Other("chat", other, 480, time, false);
+                                if (n % 25 == 0) blend.Tend();
+                            }
+                        }, TaskCreationOptions.LongRunning);
+                        Thread.Sleep(TimeSpan.FromSeconds(2 + waits[which]));
+                        long until = clock.Position(RecordingClock.Now);
+                        file.WaitFor(until, clock, 0, blend.IsBlending ? 3 * RecordingClock.Second / 2 : 0);
+                        string path = Path.Combine(folder, "at-once-" + which + ".m4a");
+                        file.Save(path, until - 2 * RecordingClock.Second, until);
+                        over.Set();
+                        playing.Wait();
+                        least[which] = double.MaxValue;
+                        for (double t = 0.1; t < 1.85; t += 0.05) least[which] = Math.Min(least[which], Strength(path, 440, t, 0.05));
+                    }
+                }, TaskCreationOptions.LongRunning);
+            }
+            Task.WaitAll(all);
+            Check(least.All(v => v > 0.25), "oyunun sesi klibin sonuna kadar kesiksiz: " + string.Join(", ", least.Select(v => v.ToString("0.000"))));
+        }
+
         /// <summary>A recording's sound from made-up outputs, one of which appears and goes away while it runs.</summary>
         static void Everywhere()
         {
@@ -261,12 +366,37 @@ namespace Kadraj.App
                 Check(whole > 0.28 && whole < 0.32, "oyun baştan sona: " + whole.ToString("0.000"));
                 Check(usual > 600 && others > 250 && others < 480, "yayın ikisini de ayrı ayrı ve beklemeden alıyor: " + usual + ", " + others);
                 Check(opened == 2, "açılmayan çıkış sürekli denenmiyor: " + opened);
+
+                // The user takes the output of the chat as the usual one: what the usual one brings must not come a second time.
+                string device = "Oyun";
+                int looked = 0;
+                usual = others = 0;
+                choice = new OtherOutputs.Choice { Devices = new List<string> { "Chat" } };
+                OtherOutputs.Look = delegate
+                {
+                    looked++;
+                    return choice;
+                };
+                ComputerSound.DeviceOf = c => device;
+                using (new ComputerSound(delegate { }, delegate { usual++; }, delegate { others++; }))
+                {
+                    Thread.Sleep(1600);
+                    int heard = others, asked;
+                    device = "Chat";
+                    Thread.Sleep(60);
+                    int then = others;
+                    asked = looked;
+                    Thread.Sleep(330);
+                    Check(heard > 60 && others == then && then - heard < 12, "varsayılan yapılan çıkış hemen bırakılıyor, iki kez duyulmuyor: " + heard + ", " + then + ", " + others);
+                    Check(looked > asked, "ve çıkışlara hemen yeniden bakılıyor");
+                }
             }
             finally
             {
                 OtherOutputs.Look = look;
                 ComputerSound.OpenUsual = SoundCapture.Computer;
                 ComputerSound.OpenDevice = SoundCapture.Output;
+                ComputerSound.DeviceOf = c => c.Device;
             }
         }
 

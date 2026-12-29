@@ -199,7 +199,7 @@ namespace Kadraj.Interop
         public static List<uint> PlayingProcesses()
         {
             List<uint> result = new List<uint>(OtherOutputs.Look().Players);
-            ForSessions((process, session) => { if (!result.Contains(process)) result.Add(process); });
+            ForSessions((process, session) => { if (!result.Contains(process) && !OtherOutputs.IsVoice(process)) result.Add(process); });
             return result;
         }
 
@@ -241,7 +241,8 @@ namespace Kadraj.Interop
                     {
                         OtherOutputs.Output o = new OtherOutputs.Output();
                         if (device.GetId(out o.Id) < 0) continue;
-                        o.Name = NameOf(device);
+                        o.Name = TextOf(device, "a45c254e-df1c-4efd-8020-67d146a850e0", 2);
+                        o.Bus = TextOf(device, "a45c254e-df1c-4efd-8020-67d146a850e0", 24);
                         o.Card = TextOf(device, "026e516e-b814-414b-83cd-856d6fef4822", 2);
                         ForSessions(device, delegate(uint process, int state, IAudioSessionControl2 session)
                         {
