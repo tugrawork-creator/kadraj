@@ -635,7 +635,9 @@ namespace Kadraj.App
             Check(!library.MenuFor(clip).Items.OfType<MenuItem>().Any(i => (string)i.Header == Text.Get("En İyi Anlar…")), "kısa bir klipte menüde yok");
             Check(KadrajApp.Told == null, "pencereler varken saatin yanında bir şey söylenmiyor: " + KadrajApp.Told);
             library.Close();
-            // Whoever copies a clip and closes everything still wants to know when it can be pasted.
+            // Whoever copies a clip and closes everything still wants to know when it can be pasted. It was made shorter in the editor
+            // above, and only what the library has now gets onto the clipboard.
+            clip = store.Projects.Find(x => x.Id == clip.Id);
             chat.Start(clip, 10);
             Check(WaitFor(() => !chat.IsRunning, 240000) && KadrajApp.Told != null && KadrajApp.Told.Length < 64 && KadrajApp.Told.EndsWith("…" + Text.Format("“%@” panoda", "").Substring(1)), "pencere kalmayınca söyleniyor: " + KadrajApp.Told);
             string failed, why, ending = Text.Format("“%@” hazırlanamadı", "").Substring(1);

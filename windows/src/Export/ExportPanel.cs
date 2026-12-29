@@ -491,15 +491,24 @@ namespace Kadraj.Export
         /// <summary>Ends a running export and returns once its files are closed.</summary>
         public void Stop()
         {
-            if (!IsRunning) return;
-            Closed = null;
-            cancel.Cancel();
+            Task ending = StopSoon();
+            if (ending == null) return;
             try
             {
-                work.Wait(10000);
+                ending.Wait(10000);
             }
             catch (AggregateException) { }
+        }
+
+        /// <summary>Ends a running export without waiting for it. The unfinished file is deleted before the task is over.</summary>
+        /// <returns>Null: nothing was running.</returns>
+        public Task StopSoon()
+        {
+            if (!IsRunning) return null;
+            Closed = null;
+            cancel.Cancel();
             IsRunning = false;          // the rest of Start() runs later
+            return work;
         }
 
         void ShowInTaskbar(TaskbarItemProgressState state)

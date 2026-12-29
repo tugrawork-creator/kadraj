@@ -10,6 +10,7 @@ using Kadraj.Design;
 using Kadraj.Editor;
 using Kadraj.Export;
 using Kadraj.Library;
+using Kadraj.Media;
 using Kadraj.Models;
 using Kadraj.Recorder;
 
@@ -179,6 +180,40 @@ namespace Kadraj.App
             library.CopyForChat(p, 50);
             library.CopyForChat(p, 20);
             Check(chat.Limit == 20 && WaitFor(() => !chat.IsRunning, 90000) && chat.Ready != null && Ui.Copied == chat.Path && File.Exists(chat.Path), "son istek geçerli " + chat.Problem);
+
+            Console.WriteLine("Hazırlanırken değişince");
+            library.CopyForChat(p, 20);
+            object running = Field(chat, "job");
+            library.CopyForChat(Json.Copy(p), 20);
+            Check(running != null && Field(chat, "job") == running, "aynısı yeniden istenince sürüyor, baştan başlamıyor");
+            Project cut = Json.Copy(p);
+            cut.Clips[0].SourceEnd -= 1;
+            store.Save(cut);
+            library.CopyForChat(cut, 20);
+            Check(chat.IsRunning && Field(chat, "job") != running, "kesilip yeniden istenince yenisi hazırlanıyor");
+            running = Field(chat, "job");
+            store.Rename(cut, "Kısa");
+            p = store.Projects.Find(x => x.Id == p.Id);
+            library.CopyForChat(p, 20);
+            Check(chat.IsRunning && Field(chat, "job") != running, "adı değişince de");
+            Ui.Copied = null;
+            bool isThere = WaitFor(() => !chat.IsRunning, 90000) && chat.Ready != null;
+            double length = isThere ? Mp4Info.Read(chat.Path).Duration : 0;
+            Check(isThere && Ui.Copied == Path.Combine(place, "Kısa.mp4") && IsNear(length, cut.OutputDuration, 0.2), "panoda son hâli: " + Path.GetFileName(Ui.Copied) + ", " + length.ToString("0.0") + " sn " + chat.Problem);
+            // Nobody asks again. What was just cut out must not get into a chat by mistake.
+            Ui.Copied = null;
+            library.CopyForChat(p, 20);
+            cut = Json.Copy(p);
+            cut.Clips[0].SourceEnd -= 0.5;
+            store.Save(cut);
+            Check(WaitFor(() => !chat.IsRunning, 90000) && chat.Ready != null && Ui.Copied == null && !chat.IsCopied && Says(library, chat.Obstacle), "bu arada kesilen kaydın eski hâli panoya gitmiyor, söyleniyor: " + Path.GetFileName(Ui.Copied));
+            Wait(100);
+            Shoot(library, "chat-old");
+            Press(Button(library, "Kopyala"));
+            isThere = chat.IsRunning && WaitFor(() => !chat.IsRunning, 90000) && chat.Ready != null;
+            length = isThere ? Mp4Info.Read(chat.Path).Duration : 0;
+            Check(isThere && Ui.Copied == chat.Path && IsNear(length, cut.OutputDuration, 0.2), "düğmesi yeni hâlini kopyalıyor: " + length.ToString("0.0") + " sn " + chat.Problem);
+            p = store.Projects.Find(x => x.Id == p.Id);
 
             Console.WriteLine("Sığmayacak kadar uzun");
             Project film = Json.Copy(p);

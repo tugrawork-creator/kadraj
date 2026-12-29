@@ -69,16 +69,27 @@ namespace Kadraj.Library
         /// <summary>Otherwise "Obstacle" says why.</summary>
         public bool IsCopied { get; private set; }
         /// <summary>
-        /// The user has copied something else while a clip was being made that nobody has asked for by hand: that stays on the
-        /// clipboard.
+        /// What was on the clipboard stays there: the user has copied it while a clip was being made that nobody has asked for by
+        /// hand, or the video is an old one, see IsOld.
         /// </summary>
         public bool WasLeft { get; private set; }
+        /// <summary>
+        /// The recording was changed while this video of it was being made. It may show what the user has just cut out or covered,
+        /// so it does not go to the clipboard.
+        /// </summary>
+        public bool IsOld { get; private set; }
         public string Obstacle
         {
-            get { return Text.Get(WasLeft ? "Bu arada başka bir şey kopyaladın, o yüzden panoya dokunulmadı." : "Panoyu başka bir program kullanıyor. Biraz sonra yeniden dene."); }
+            get
+            {
+                return Text.Get(IsOld ? "Bu arada kaydı değiştirdin, eski hâli panoya konmadı. Yenisi için yeniden kopyala."
+                    : WasLeft ? "Bu arada başka bir şey kopyaladın, o yüzden panoya dokunulmadı." : "Panoyu başka bir program kullanıyor. Biraz sonra yeniden dene.");
+            }
         }
         /// <summary>See Ui.ClipboardNumber: when it began, if it goes to the clipboard by itself. 0: the user wants it there.</summary>
         uint before;
+        /// <summary>Of what the one is made that was begun last, see PrintOf</summary>
+        string print;
         /// <summary>Why there is none; null = nothing went wrong, or the user knows about it.</summary>
         public string Problem { get; private set; }
         /// <summary>The number of the last wish</summary>
@@ -115,21 +126,21 @@ namespace Kadraj.Library
         {
             Ask();
             before = yields ? Ui.ClipboardNumber : 0;
-            if (job != null && p.Id == Id && limit == Limit) return;
+            string folder = ProjectStore.Shared.FolderOf(p);
+            Project small = Small(p, limit);
+            string wanted = PrintOf(small, folder);
+            // It is on its way already. The print does not know the name, but whoever gets the file sees it.
+            if (job != null && p.Id == Id && limit == Limit && p.Name == Name && wanted == print) return;
             Cancel();
             Ready = null;
             Problem = Path = null;
             Id = p.Id;
             Name = p.Name;
             Limit = limit;
-            string folder = ProjectStore.Shared.FolderOf(p);
-            Project small = Json.Copy(p);
-            // What a camera or another program has recorded may have fewer pictures, and its project knows. The last export of
-            // something else is no reason to show a game with 30.
-            small.Export = new ExportSettings { Fps = p.Screen.IsAlone ? p.Export.Fps : 60, SizeLimit = limit };
+            print = wanted;
             ChatVideo last;
             known.TryGetValue(folder, out last);
-            job = new Job<ChatVideo>("Chat", (cancel, progress) => Make(small, folder, last, yields, cancel, done => progress(1, done)), delegate(ChatVideo made, Exception e) { Finish(made, folder, e); });
+            job = new Job<ChatVideo>("Chat", (cancel, progress) => Make(small, folder, wanted, last, yields, cancel, done => progress(1, done)), delegate(ChatVideo made, Exception e) { Finish(made, folder, e); });
             job.Changed += Tell;
             Tell();
         }
@@ -170,7 +181,8 @@ namespace Kadraj.Library
             {
                 Ready = known[folder] = made;
                 Path = System.IO.Path.Combine(folder, Exporter.ShareFolder, made.File);
-                WasLeft = before != 0 && Ui.ClipboardNumber != before;
+                IsOld = Newer() != null;
+                WasLeft = IsOld || before != 0 && Ui.ClipboardNumber != before;
                 IsCopied = !WasLeft && Ui.CopyFile(Path);
             }
             else
@@ -182,11 +194,27 @@ namespace Kadraj.Library
             if (Ended != null) Ended();
         }
 
-        /// <summary>Another try, when the clipboard was held by another program or had something else on it.</summary>
+        /// <summary>The recording as it is by now, if it was changed since the finished video was begun; otherwise null</summary>
+        Project Newer()
+        {
+            Project now = ProjectStore.Shared.Projects.Find(p => p.Id == Id);
+            return now != null && PrintOf(Small(now, Limit), ProjectStore.Shared.FolderOf(now)) != Ready.Print ? now : null;
+        }
+
+        /// <summary>
+        /// Another try, when the clipboard was held by another program or had something else on it. What was changed since is made
+        /// anew.
+        /// </summary>
         public void CopyAgain()
         {
             if (Ready == null) return;
-            WasLeft = false;
+            Project now = Newer();
+            if (now != null)
+            {
+                Start(now, Limit);
+                return;
+            }
+            WasLeft = IsOld = false;
             IsCopied = Ui.CopyFile(Path);
             Tell();
         }
@@ -198,10 +226,11 @@ namespace Kadraj.Library
 
         // ------------------------------------------------------------------ The video, on the thread of the work
 
+        /// <param name="print">See PrintOf</param>
         /// <param name="last">The one that was made last; null = none since Kadraj is running</param>
-        static ChatVideo Make(Project p, string folder, ChatVideo last, bool yields, CancellationToken cancel, Action<double> progress)
+        static ChatVideo Make(Project p, string folder, string print, ChatVideo last, bool yields, CancellationToken cancel, Action<double> progress)
         {
-            string place = System.IO.Path.Combine(folder, Exporter.ShareFolder), name = FileName(p), print = PrintOf(p, folder);
+            string place = System.IO.Path.Combine(folder, Exporter.ShareFolder), name = FileName(p);
             if (last != null && last.Print == print && last.File == name && IsAsMade(last, place)) return last;
             Files.CreateFolder(place);
             // One is enough. There may also be one from before Kadraj was started, or half of one from when the power went.
@@ -237,11 +266,26 @@ namespace Kadraj.Library
             catch (UnauthorizedAccessException) { }
         }
 
-        /// <summary>Another version of Kadraj may draw something differently.</summary>
+        /// <summary>The recording as it is exported for a chat</summary>
+        /// <param name="limit">Megabytes</param>
+        static Project Small(Project p, int limit)
+        {
+            Project small = Json.Copy(p);
+            // What a camera or another program has recorded may have fewer pictures, and its project knows. The last export of
+            // something else is no reason to show a game with 30.
+            small.Export = new ExportSettings { Fps = p.Screen.IsAlone ? p.Export.Fps : 60, SizeLimit = limit };
+            return small;
+        }
+
+        /// <summary>
+        /// Tells whether two videos would look the same; their names do not count. What is said counts only if it can be read.
+        /// Another version of Kadraj may draw something differently.
+        /// </summary>
+        /// <param name="p">From Small: how the user exports the recording otherwise does not matter here.</param>
         static string PrintOf(Project p, string folder)
         {
             string words = System.IO.Path.Combine(folder, Project.TranscriptFileName);
-            return Versions.PrintOf(p) + " " + (File.Exists(words) ? File.GetLastWriteTimeUtc(words).Ticks : 0) + " " + UpdateChecker.CurrentVersion;
+            return Versions.PrintOf(p) + " " + (p.Subtitles.Visible && File.Exists(words) ? File.GetLastWriteTimeUtc(words).Ticks : 0) + " " + UpdateChecker.CurrentVersion;
         }
 
         /// <summary>Whoever gets the file sees its name. One that Kadraj has made up says so; one of the user stays as it is.</summary>
