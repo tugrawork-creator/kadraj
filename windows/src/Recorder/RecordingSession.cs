@@ -542,12 +542,12 @@ namespace Kadraj.Recorder
             }
         }
 
-        void HearProgram(object who, string key, string name, float[] samples, int frames, bool isAudible)
+        void HearProgram(object who, string key, string name, float[] samples, int frames, long position, bool isAudible)
         {
             LiveSession l = live;
             if (l == null) return;
             if (isAudible) options.Live.Settings.Sounds.Meet(key, name);
-            l.Mixer.Program(who, key, samples, frames);
+            l.Mixer.Program(who, key, samples, frames, position);
         }
 
         /// <summary>The stream is over, and this is how it went (the parts about it). What is recorded or kept goes on. Takes a moment.</summary>

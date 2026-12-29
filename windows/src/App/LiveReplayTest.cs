@@ -102,8 +102,9 @@ namespace Kadraj.App
                             tone[2 * i] = tone[2 * i + 1] = (float)(0.2 * Math.Sin(2 * Math.PI * 1000 * (said + i) / 48000));
                             voice[i] = (float)(0.2 * Math.Sin(2 * Math.PI * 3000 * (said + i) / 48000));
                         }
-                        live.Mixer.Computer(tone, 480, 2, 0);
-                        live.Mixer.Microphone(voice, 480, 1, 0);
+                        long position = clock.Position(began + said * 625 / 3);
+                        live.Mixer.Computer(tone, 480, 2, position);
+                        live.Mixer.Microphone(voice, 480, 1, position);
                         screen = screens[said / 4800];
                         if (step == 0 && t >= Pressed) { isShown = live.PressReplay(); step++; }
                         if (pauses && step == 1 && t >= Stopped + delay) { clock.Pause(RecordingClock.Now); step++; }
@@ -171,12 +172,15 @@ namespace Kadraj.App
             Check(middle.Zip(middle.Skip(1), (x, y) => y.Level - x.Level).All(d => d >= -1), "hiç geri sıçramıyor (" + middle.Count + " resim)");
             IsLive(between(ends + 0.6, Lasts), "sonra yine canlı");
 
+            float[] whole = new float[sound.Max(p => p.Key * 2 + p.Value.Length)];
+            foreach (KeyValuePair<long, float[]> p in sound) p.Value.CopyTo(whole, p.Key * 2);
             Func<double, double, double, double> strength = delegate(double x, double y, double pitch)
             {
-                // In pieces: a computer that stops for a moment shifts the tone, and both halves would cancel each other out.
+                // In pieces: a computer that stops for a moment shifts the tone, and both halves would cancel each other out. So
+                // would those of a tone that is a little higher or lower while it finds its place again, hence fiftieths.
                 List<double> parts = new List<double>();
-                for (double a = x; a + 0.25 <= y + 0.001; a += 0.25)
-                    parts.Add(MediaTest.Strength(sound.Where(p => p.Key >= a * 48000 && p.Key < (a + 0.25) * 48000).SelectMany(p => p.Value).ToArray(), pitch));
+                for (double a = x; a + 0.24 <= y + 0.001; a += 0.24)
+                    parts.Add(Enumerable.Range(0, 12).Average(i => MediaTest.Strength(whole.Skip(((int)(a * 48000) + i * 960) * 2).Take(1920).ToArray(), pitch)));
                 parts.Sort();
                 return parts[parts.Count / 2];
             };

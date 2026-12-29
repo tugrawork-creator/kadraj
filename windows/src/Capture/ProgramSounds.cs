@@ -72,9 +72,9 @@ namespace Kadraj.Capture
 
         /// <summary>
         /// Everything that is heard while the recording runs: a thing that stands for the source, the program (Programs.KeyOf), its
-        /// name, samples, frames, and whether they are more than silence. On the threads of the sound.
+        /// name, samples, frames, their time in the recording, and whether they are more than silence. On the threads of the sound.
         /// </summary>
-        public Action<object, string, string, float[], int, bool> Listener;
+        public Action<object, string, string, float[], int, long, bool> Listener;
 
         /// <summary>Windows does not tell the programs apart, or not any more.</summary>
         public bool HasFailed { get { return failures >= 3; } }
@@ -258,8 +258,8 @@ namespace Kadraj.Capture
             if (Gain != 1) for (int i = 0; i < frames * 2; i++) samples[i] *= Gain;
             bool isAudible = false;
             for (int i = 0; i < frames * 2 && !isAudible; i++) isAudible = Math.Abs(samples[i]) > Audible;
-            Action<object, string, string, float[], int, bool> listener = Listener;
-            if (listener != null && !isOver) listener(v, v.Program, v.Name, samples, frames, isAudible);
+            Action<object, string, string, float[], int, long, bool> listener = Listener;
+            if (listener != null && !isOver) listener(v, v.Program, v.Name, samples, frames, position, isAudible);
             lock (v)
             {
                 if (v.HasFailed || isOver || v.Movie == null && !isAudible) return;

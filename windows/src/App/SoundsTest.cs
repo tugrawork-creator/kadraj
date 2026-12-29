@@ -47,6 +47,7 @@ namespace Kadraj.App
             CutOff();
             Recorded();
             Turned();
+            HeldUp();
             Streamed();
             StreamedAndKept();
             Real();
@@ -223,6 +224,7 @@ namespace Kadraj.App
             long start = RecordingClock.Now;
             clock.Start(start);
             Thread.Sleep(3000);
+            double added = clock.Position(RecordingClock.Now) / 1e7;
             now = List("1|Oyun", "2|Müzik", "3|Sessiz", "4|Sonradan");
             Thread.Sleep(1000);
             clock.Pause(RecordingClock.Now);
@@ -240,7 +242,7 @@ namespace Kadraj.App
             Check(made.Count == 3 && made.Select(s => s.Name).OrderBy(n => n).SequenceEqual(new[] { "Müzik", "Oyun", "Sonradan" }), "ses çıkaran üç programın dosyası var, sessizinki yok: " + string.Join(", ", made.Select(s => s.Name + " " + s.Start.ToString("0.00"))) + "; kapanış " + watch.ElapsedMilliseconds + " ms");
             if (made.Count != 3) return;
             ProgramSound game = made.Find(s => s.Name == "Oyun"), music = made.Find(s => s.Name == "Müzik"), late = made.Find(s => s.Name == "Sonradan");
-            Check(game.Start == 0 && music.Start > 1.4 && music.Start < 2.5 && late.Start > 2.9 && late.Start < 4.3, "her dosya programın ilk sesiyle başlıyor");
+            Check(game.Start == 0 && music.Start > 1.4 && music.Start < 2.5 && late.Start > added - 0.1 && late.Start < added + 1.3, "her dosya programın ilk sesiyle başlıyor");
             foreach (ProgramSound s in made)
             {
                 double l = LengthOf(Path.Combine(place, s.File));
@@ -504,8 +506,8 @@ namespace Kadraj.App
                 }
                 mixer.Tell(at + block);
                 mixer.Computer(both, block, 2, 0);
-                mixer.Program(game, "oyun", a, block);
-                mixer.Program(music, "müzik", b, block);
+                mixer.Program(game, "oyun", a, block, 0);
+                mixer.Program(music, "müzik", b, block, 0);
                 mixer.Microphone(voice, block, 1, 0);
                 if (at < late) continue;
                 mixer.Read(at - late, block, read, at + block);
@@ -526,6 +528,83 @@ namespace Kadraj.App
             // The steepest that these three tones get by themselves.
             double own = 2 * Math.PI * (0.2 * 440 + 0.2 * 880 + 0.1 * 1320) / 48000;
             Check(steepest < own * 1.1, "çıt yok: en dik adım " + steepest.ToString("0.0000") + ", seslerin kendisinde " + own.ToString("0.0000"));
+        }
+
+        /// <summary>
+        /// What the stream does with sound that the computer had no time for: every sample is heard where it belongs, or not at
+        /// all, and never twice at once. Time passes here as the test likes, so that no slow machine has a say in it.
+        /// </summary>
+        static void HeldUp()
+        {
+            Console.WriteLine("Bilgisayar bir an takılınca yayının sesi");
+            // Every piece comes when it is over: those of these 300 ms only then, all together.
+            Func<int, double> stops = n => n >= 300 && n < 330 ? 3300 : 10 * (n + 1);
+            // It works off what waited, one piece in two milliseconds, while new ones come.
+            Func<int, double> slow = n => n >= 300 && n < 370 ? Math.Max(10 * (n + 1), 3500 + 2 * (n - 300)) : 10 * (n + 1);
+            Func<int, double> steady = n => 10 * (n + 1);
+            Func<int, long> right = n => n * 100000L;
+            Check(Missing(steady, right, 0, true) == 0, "takılmayınca her ses yerinde");
+            double lost = Missing(stops, right, 0, true);
+            Check(lost > 0.05 && lost < 0.125, "kayıt 0,3 saniye durunca yalnızca geç kalan kısım sessiz: " + lost.ToString("0.000") + " s");
+            lost = Missing(slow, right, 0, true);
+            Check(lost > 0.25 && lost < 0.45, "0,5 saniye durup yavaş yetişince de: " + lost.ToString("0.000") + " s");
+            lost = Missing(steady, right, 300, true);
+            Check(lost < 0.125, "yayını karıştıran 0,3 saniye durunca: " + lost.ToString("0.000") + " s");
+            // Another device, from the third second on, that says of everything that it was heard 300 ms earlier.
+            lost = Missing(steady, n => n * 100000L - (n < 300 ? 0 : 3000000), 0, false);
+            Check(lost < 0.5, "saati geriden gelen bir aygıt susmuyor: " + lost.ToString("0.000") + " s");
+        }
+
+        /// <summary>Eight seconds of a tone go through the mixer.</summary>
+        /// <param name="comes">When a piece of 10 ms comes, in milliseconds</param>
+        /// <param name="says">When it says that it began to sound, 100 ns</param>
+        /// <param name="stands">Whoever reads the mixer stands still for so long, in the fifth second (ms)</param>
+        /// <param name="isExact">Every sample has to be at its place; else it only must not get louder than it is</param>
+        /// <returns>How much of the tone nobody hears, in seconds; 100: something else is heard</returns>
+        static double Missing(Func<int, double> comes, Func<int, long> says, int stands, bool isExact)
+        {
+            const int block = 480, late = 9600, length = 8000;
+            const long began = 50000000000;
+            // Not 440 Hz: two pieces of that, a tenth of a second apart, are the same.
+            Func<long, double> tone = at => 0.2 * Math.Sin(2 * Math.PI * 517 * at / 48000);
+            RecordingClock clock = new RecordingClock();
+            clock.Start(began);
+            int now = 0, next = 0;
+            SoundMixer mixer = new SoundMixer { Clock = clock, Now = () => began + now * 10000L };
+            float[] piece = new float[block * 2], read = new float[96000];
+            float[] heard = new float[length * 48];
+            long sent = 0;
+            for (; now < length; now++)
+            {
+                if (now % 10 == 0 && (now < 5000 || now >= 5000 + stands))
+                {
+                    long due = Math.Max(sent, now * 48L - late);
+                    if (due == sent) mixer.Tell(now * 48L);
+                    else mixer.Read(sent, (int)(due - sent), read, now * 48L);
+                    for (int i = 0; i < due - sent; i++) heard[sent + i] = read[2 * i];
+                    sent = due;
+                }
+                for (; comes(next) <= now; next++)
+                {
+                    for (int i = 0; i < block; i++) piece[2 * i] = piece[2 * i + 1] = (float)tone(next * (long)block + i);
+                    mixer.Computer(piece, block, 2, says(next));
+                }
+            }
+            int missing = 0;
+            for (int i = 48000; i < sent; i++)
+            {
+                // A moment of silence, not the tone passing through zero
+                bool isSilent = heard[i] == 0 && (heard[i - 1] == 0 || heard[Math.Min(i + 1, sent - 1)] == 0);
+                if (isSilent) missing++;
+                else if (isExact ? Math.Abs(heard[i] - tone(i)) > 0.0001 : Math.Abs(heard[i]) > 0.2001) return 100;
+            }
+            return missing / 48000.0;
+        }
+
+        /// <summary>Waits so long from now on, by the clock of the recording: whatever came before may have taken longer than usual.</summary>
+        static void Pass(RecordingSession s, double seconds)
+        {
+            Wait(s, s.Clock.Length / (double)RecordingClock.Second + seconds);
         }
 
         /// <summary>A recording that is streamed, to nobody: the music is left out of the stream and stays in the recording.</summary>
@@ -585,34 +664,42 @@ namespace Kadraj.App
                     lock (sent) sent.CopyTo(sent.Count - last.Length, last, 0, last.Length);
                     return MediaTest.Strength(last, pitch);
                 };
-                double game = level(440), music = level(880);
+                // Sound that finds its place again is a little higher or lower meanwhile: half a second of it is no longer one
+                // tone, but each tenth is.
+                Func<double, double> clear = delegate(double pitch)
+                {
+                    float[] last = new float[24000 * 2];
+                    lock (sent) sent.CopyTo(sent.Count - last.Length, last, 0, last.Length);
+                    return Enumerable.Range(0, 5).Select(i => MediaTest.Strength(last.Skip(i * 9600).Take(9600).ToArray(), pitch)).OrderBy(x => x).ElementAt(2);
+                };
+                double game = clear(440), music = level(880);
                 // A computer that is busy with something else leaves gaps now and then.
                 for (int i = 0; i < 8 && game <= 0.15; i++)
                 {
-                    Wait(s, s.Clock.Length / (double)RecordingClock.Second + 0.5);
-                    game = level(440);
+                    Pass(s, 0.5);
+                    game = clear(440);
                     music = Math.Max(music, level(880));
                 }
                 Check(game > 0.15 && music < 0.001, "müzik yayında yok, oyun var: " + game.ToString("0.000") + ", " + music.ToString("0.0000"));
                 Check(heard.All.Length == 2 && heard.All.All(h => h.Plays), "ikisi de masadaki listede");
                 heard.Set("müzik", true);
                 heard.Set("oyun", false);
-                Wait(s, 5);
+                Pass(s, 2);
                 game = level(440);
-                music = level(880);
-                for (int i = 0; i < 8 && music <= 0.15; i++)
+                music = clear(880);
+                for (int i = 0; i < 8 && (game >= 0.001 || music <= 0.15); i++)
                 {
-                    Wait(s, s.Clock.Length / (double)RecordingClock.Second + 0.5);
-                    game = Math.Max(game, level(440));
-                    music = level(880);
+                    Pass(s, 0.5);
+                    game = level(440);
+                    music = clear(880);
                 }
                 Check(game < 0.001 && music > 0.15, "değiştirince yer değiştiriyorlar: " + game.ToString("0.0000") + ", " + music.ToString("0.000"));
                 Check(pictures > 8 && wide == 320 && high == 180, "küçük görüntü geliyor: " + pictures + " kez, " + wide + " × " + high);
                 Check(worst < 3, "gönderilenle aynı: ortalama renk farkı en çok " + worst.ToString("0.0"));
                 mirror.Rows = 0;
-                Wait(s, 5.2);
+                Pass(s, 0.2);
                 int until = pictures;
-                Wait(s, 5.8);
+                Pass(s, 0.6);
                 Check(pictures == until, "masa kapanınca duruyor");
                 RecordingResult r = s.Finish();
                 Exception problem = r.Project == null ? null : store.Save(r.Project);
@@ -635,7 +722,7 @@ namespace Kadraj.App
         {
             Console.WriteLine("Yayın sürerken yalnızca son saniyeler");
             ProjectStore store = new ProjectStore(Path.Combine(folder, "library"));
-            Pretend(Tone("l.m4a", 440, 0.2, 0, 20, 20), Tone("m.m4a", 880, 0.2, 0, 20, 20));
+            Pretend(Tone("l.m4a", 440, 0.2, 0, 45, 45), Tone("m.m4a", 880, 0.2, 0, 45, 45));
             RecordingSession.Listened = () => List("1|Oyun", "2|Müzik");
             TestWindow window = TestWindow.Open(0, false, !ShotTest.IsOnGitHub);
             try
@@ -656,13 +743,13 @@ namespace Kadraj.App
                 RecordingStatus status = s.Poll();
                 for (int i = 0; i < 10 && status.Kept < 2.9; i++)
                 {
-                    Wait(s, s.Clock.Length / (double)RecordingClock.Second + 0.5);
+                    Pass(s, 0.5);
                     status = s.Poll();
                 }
                 Check(status.IsKeeping && status.Kept >= 2.9 && status.Live != null, "son saniyeler saklanıyor: " + status.Kept.ToString("0.0"));
                 Clip(s, store, "yayın sürerken klip");
                 int sent = drawn;
-                for (int i = 0; i < 10 && drawn <= sent + 5; i++) Wait(s, s.Clock.Length / (double)RecordingClock.Second + 0.5);
+                for (int i = 0; i < 10 && drawn <= sent + 5; i++) Pass(s, 0.5);
                 Check(drawn > sent + 5 && s.Live != null, "klipten sonra yayın sürüyor: " + (drawn - sent) + " görüntü");
                 Stopwatch time = Stopwatch.StartNew();
                 RecordingResult end = s.EndLive();
@@ -679,6 +766,13 @@ namespace Kadraj.App
 
         static void Clip(RecordingSession s, ProjectStore store, string what)
         {
+            // A computer that was busy with something else gets a second chance to be fast, and only for that.
+            if (!Clip(s, store, what, false)) Clip(s, store, what + ", ikinci kez", true);
+        }
+
+        /// <returns>false: it is all right, but took too long</returns>
+        static bool Clip(RecordingSession s, ProjectStore store, string what, bool isLast)
+        {
             Guid id = Guid.NewGuid();
             Stopwatch time = Stopwatch.StartNew();
             s.Hold();
@@ -686,10 +780,12 @@ namespace Kadraj.App
             s.LetGo();
             Exception problem = store.Save(clip.Project);
             clip.Close(problem == null);
-            Check(problem == null && clip.Project.Duration > 2 && clip.Project.Sounds.Count == 2 && time.ElapsedMilliseconds < 8000,
-                what + ": " + clip.Project.Duration.ToString("0.0") + " sn, " + clip.Project.Sounds.Count + " program, " + time.ElapsedMilliseconds + " ms " + problem);
+            long took = time.ElapsedMilliseconds;
+            Check(problem == null && clip.Project.Duration > 2 && clip.Project.Sounds.Count == 2 && (took < 8000 || !isLast),
+                what + ": " + clip.Project.Duration.ToString("0.0") + " sn, " + clip.Project.Sounds.Count + " program, " + took + " ms " + problem);
             string music = clip.Project.Sounds.Where(p => p.Name == "Müzik").Select(p => p.File).FirstOrDefault();
             Check(music != null && Strength(Path.Combine(store.FolderOf(clip.Project), music), 880, 0.5, 1.5) > 0.15, "yayından çıkarılan müzik klipte duyuluyor");
+            return took < 8000;
         }
 
         static double Mean(byte[] bgra)

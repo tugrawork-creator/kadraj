@@ -126,6 +126,7 @@ namespace Kadraj.Live
             delay = (long)(Maths.Sane(settings.Delay, least, LiveSettings.LongestDelay, least) * Second);
             zooms = new LiveZooms(look.ZoomSettings, delay / (double)Second);
             mixer.Sounds = settings.Sounds;
+            mixer.Clock = clock;
             this.clock = clock;
             this.look = look;
             this.settings = settings;
@@ -638,6 +639,8 @@ namespace Kadraj.Live
         long read;
         /// <summary>Where the stream is, in samples; given with every Read.</summary>
         long streamNow;
+        /// <summary>When that was, in samples of the computer's clock: whoever mixes may be late as well.</summary>
+        long told = long.MaxValue;
 
         sealed class Source
         {
@@ -651,13 +654,25 @@ namespace Kadraj.Live
             public int Delay;
             /// <summary>How loud it is right now; -1: it has not been heard yet.</summary>
             public float Loud = -1;
+            /// <summary>Up to here it has written: it is never heard twice at once.</summary>
+            public long Filled;
+            /// <summary>So long after it was over a piece of it comes if nothing holds it up, in samples; and when the last one came.</summary>
+            public long Late, Came;
         }
 
         /// <summary>What is switched on or off takes so many samples for it: a step would click.</summary>
         const int Turning = AudioEncoder.Rate / 100;
 
+        /// <summary>What comes so much later than usual was held up: the computer had no time for it.</summary>
+        const int Held = AudioEncoder.Rate / 20;
+
         /// <summary>Who is heard; null: everybody. Before the first sound.</summary>
         public LiveSounds Sounds;
+
+        /// <summary>That of the recording, by which the sound says when it was heard; null: nobody knows. Before the first sound.</summary>
+        public RecordingClock Clock;
+        /// <summary>For tests, in which time passes as they like</summary>
+        internal Func<long> Now = () => RecordingClock.Now;
 
         /// <summary>The voice waits so long for somebody whose mouth can only move after it was heard (seconds). Before the first sound.</summary>
         public double VoiceDelay { set { lock (gate) microphone.Delay = (int)(value * AudioEncoder.Rate); } }
@@ -665,29 +680,33 @@ namespace Kadraj.Live
         /// <summary>All that the computer plays: heard as long as no program is left out.</summary>
         public void Computer(float[] samples, int frames, int channels, long position)
         {
-            Add(samples, frames, channels, computer, Sounds == null || !Sounds.IsApart);
+            Add(samples, frames, channels, position, computer, Sounds == null || !Sounds.IsApart);
         }
 
         /// <summary>One program by itself: heard in place of all of them, if it may be.</summary>
         /// <param name="who">Always the same one for the same source</param>
         /// <param name="key">See LiveSounds.Hears</param>
-        public void Program(object who, string key, float[] samples, int frames)
+        public void Program(object who, string key, float[] samples, int frames, long position)
         {
             Source s;
             lock (gate) if (!programs.TryGetValue(who, out s)) programs[who] = s = new Source();
-            Add(samples, frames, 2, s, Sounds != null && Sounds.IsApart && Sounds.Hears(key));
+            Add(samples, frames, 2, position, s, Sounds != null && Sounds.IsApart && Sounds.Hears(key));
         }
 
         public void Microphone(float[] samples, int frames, int channels, long position)
         {
-            Add(samples, frames, channels, microphone, Sounds == null || !Sounds.IsMicrophoneOff);
+            Add(samples, frames, channels, position, microphone, Sounds == null || !Sounds.IsMicrophoneOff);
         }
 
         /// <summary>How far the computer's sound and the microphone are ahead of the stream, in milliseconds.</summary>
         public double ComputerAhead { get { lock (gate) return computer.Ahead * 1000 / AudioEncoder.Rate; } }
         public double MicrophoneAhead { get { lock (gate) return microphone.Ahead * 1000 / AudioEncoder.Rate; } }
 
-        void Add(float[] samples, int frames, int channels, Source s, bool isHeard)
+        /// <summary>100 ns in samples</summary>
+        static long Samples(long time) { return time * 3 / 625; }
+
+        /// <param name="position">When it began to sound, by Clock; 0 or less: nobody knows</param>
+        void Add(float[] samples, int frames, int channels, long position, Source s, bool isHeard)
         {
             float loud = isHeard ? 1 : 0;
             float[] ring = s == microphone ? this.ring : others;
@@ -700,8 +719,24 @@ namespace Kadraj.Live
                     s.At = -1;
                     return;
                 }
+                long now = streamNow, held = 0;
+                if (Clock != null)
+                {
+                    // The stream goes on while nobody mixes.
+                    long time = Now(), wall = Samples(time);
+                    if (wall - told > Held) now += wall - told;
+                    if (position > 0)
+                    {
+                        // After a moment without time for it, everything that waited comes at once: each piece belongs where
+                        // it sounded. What is late again and again, at its usual pace, was not held up: such is its device.
+                        long late = Samples(Clock.Position(time) - position) - frames;
+                        s.Late = Math.Min(late, s.Late + (wall - s.Came < frames ? 0 : frames));
+                        s.Came = wall;
+                        if (late - s.Late > Held) held = late - s.Late;
+                    }
+                }
                 // A piece arrives when it is over; it began this much before.
-                long due = streamNow - frames + s.Delay, ahead = s.At - due;
+                long due = now - held - frames + s.Delay, ahead = s.At - due;
                 if (s.At < 0 || Math.Abs(ahead) > AudioEncoder.Rate / 10)
                 {
                     s.At = due;
@@ -723,7 +758,8 @@ namespace Kadraj.Live
                 double pace = more == 0 ? 1 : (frames - 1) / (double)(count - 1);
                 for (int j = 0; j < count; j++, s.At++)
                 {
-                    if (s.At < read || s.At >= read + Frames) continue;   // too late: that part was sent already
+                    // Too late: that part was sent already. Or it is there already.
+                    if (s.At < read || s.At < s.Filled || s.At >= read + Frames) continue;
                     float left, right;
                     if (more == 0)
                     {
@@ -744,6 +780,7 @@ namespace Kadraj.Live
                     int slot = (int)(s.At % Frames) * 2;
                     ring[slot] += left;
                     ring[slot + 1] += right;
+                    s.Filled = s.At + 1;
                 }
             }
         }
@@ -751,7 +788,11 @@ namespace Kadraj.Live
         /// <summary>Where the stream is, while nothing is read yet.</summary>
         public void Tell(long streamSample)
         {
-            lock (gate) streamNow = streamSample;
+            lock (gate)
+            {
+                streamNow = streamSample;
+                told = Samples(Now());
+            }
         }
 
         /// <summary>Takes frames from "from" on, interleaved stereo, and clears them.</summary>
@@ -761,6 +802,7 @@ namespace Kadraj.Live
             lock (gate)
             {
                 streamNow = streamSample;
+                told = Samples(Now());
                 for (int i = 0; i < frames; i++)
                 {
                     int slot = (int)((from + i) % Frames) * 2;
