@@ -8,6 +8,7 @@ using System.Windows.Media;
 using Kadraj.App;
 using Kadraj.Design;
 using Kadraj.Direction;
+using Kadraj.Export;
 using Kadraj.Highlights;
 using Kadraj.Library;
 using Kadraj.Models;
@@ -30,6 +31,8 @@ namespace Kadraj.Editor
         bool isSubtitling, isOwnSpeech;
         /// <summary>What is said about the last thing (ownWords) is that nothing has come of it.</summary>
         bool hasFailed;
+        /// <summary>ownWords also says that a part of the video has not been written down yet.</summary>
+        bool tellsOfRest;
         /// <summary>A clip is being written into the library. It is counted in HighlightClips.Making, so Kadraj does not quit now.</summary>
         bool isWriting;
 
@@ -47,6 +50,7 @@ namespace Kadraj.Editor
         {
             ownWords = words;
             hasFailed = words != null;
+            tellsOfRest = false;
         }
 
         static SubtitleDesign ChosenLook
@@ -269,11 +273,28 @@ namespace Kadraj.Editor
                 else Fail(Model.Speech.Problem);
                 if (ownWords != null) Ui.Announce(this, ownWords);
             }
+            // The user has had the rest written down, as they were told: what was said about it is not true any more.
+            if (tellsOfRest && Model.Speech.Missing.Count == 0) Fail(null);
             Expire();
         }
 
         void ShowSubtitles()
         {
+            // The first word that the video still has: somebody who has asked for subtitles wants to see one.
+            SpokenWord first = Array.Find(Model.Speech.Spoken.Words, w => Project.Clips.Exists(c => w.Middle >= c.SourceStart && w.Middle < c.SourceEnd));
+            // Where nobody has listened, somebody may speak all the same.
+            string rest = Model.Speech.Missing.Count == 0 ? null
+                : " " + Text.Get("Videonun bir bölümü henüz yazıya dökülmedi, orada altyazı çıkmaz. Yazı sekmesinde Metin'i aç, “Eksikleri Yazıya Dök”e bas.");
+            if (!SubtitleFile.HasLines(Project, Model.Speech.Spoken))
+            {
+                // Nothing is changed: undo would have a step that nobody has seen.
+                Fail(rest != null ? Text.Get("Şimdilik gösterilecek altyazı yok.") + rest + (Project.Subtitles.Visible ? "" : " " + Text.Get("Sonra yeniden “Altyazı Ekle”ye bas."))
+                    : first != null ? Text.Get("Videodaki sözlerin hepsi kesilmiş ya da iki kattan hızlı oynatılıyor.")
+                    : Text.Get("Videonun bu bölümünde konuşma duyulmadı, o yüzden gösterilecek altyazı yok."));
+                tellsOfRest = rest != null;
+                Expire();
+                return;
+            }
             SubtitleDesign look = ChosenLook;
             Project before = Project;
             Change(Text.Get("Altyazı Ekle"), delegate(Project p)
@@ -282,10 +303,10 @@ namespace Kadraj.Editor
                 SubtitlePage.SetVisible(p, true);
             }, false);
             applied = Project != before ? Project : null;
-            // Somebody who has asked for them wants to see one.
-            SpokenWord first = Array.Find(Model.Speech.Spoken.Words, w => Project.Clips.Exists(c => w.Middle >= c.SourceStart && w.Middle < c.SourceEnd));
             if (applied != null && first != null && !Array.Exists(Model.Speech.Spoken.Words, w => Model.ShownSource >= w.Start && Model.ShownSource < w.End)) Model.Seek(Model.Map.NearestOutputTime(first.Middle));
             ownWords = applied != null ? Text.Get("Altyazı eklendi. Yanlış yazılan sözleri Yazı sekmesinde düzeltebilirsin.") : Text.Get("Altyazı zaten videoda.");
+            ownWords += rest;
+            tellsOfRest = rest != null;
             Expire();
         }
 

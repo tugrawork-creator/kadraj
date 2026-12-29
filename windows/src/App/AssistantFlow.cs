@@ -1006,7 +1006,82 @@ namespace Kadraj.App
             Check(m.Project.Subtitles.Visible, "pencere kalınca ekleniyor");
             m.Undo();
             Wait(80);
+            AddingWithGaps(w);
             Check(minds.All.Count == 0, "bunlar için kimseye bir şey sorulmadı");
+        }
+
+        /// <summary>Subtitles for a video of which a part was never written down, or in which nobody speaks. The text is there already.</summary>
+        static void AddingWithGaps(EditorWindow w)
+        {
+            Console.WriteLine("Panel: altyazı, metni eksik ya da sözsüz videoda");
+            EditorModel m = w.Model;
+            AssistantPage page = w.Inspector.Assistant;
+            SpokenText whole = m.Speech.Spoken;
+            Action<double, double, double, bool> keep = delegate(double from, double to, double speed, bool isShown)
+            {
+                m.Update("Sınama", delegate(Project p)
+                {
+                    p.Clips = new List<Clip> { new Clip { SourceStart = from, SourceEnd = to, Speed = speed } };
+                    p.Subtitles.Visible = isShown;
+                }, false);
+                Wait(80);
+            };
+            string added = Text.Get("Altyazı eklendi. Yanlış yazılan sözleri Yazı sekmesinde düzeltebilirsin."), already = Text.Get("Altyazı zaten videoda."),
+                rest = " " + Text.Get("Videonun bir bölümü henüz yazıya dökülmedi, orada altyazı çıkmaz. Yazı sekmesinde Metin'i aç, “Eksikleri Yazıya Dök”e bas."),
+                nothing = Text.Get("Şimdilik gösterilecek altyazı yok.") + rest, again = " " + Text.Get("Sonra yeniden “Altyazı Ekle”ye bas."),
+                silent = Text.Get("Videonun bu bölümünde konuşma duyulmadı, o yüzden gösterilecek altyazı yok."), fast = Text.Get("Videodaki sözlerin hepsi kesilmiş ya da iki kattan hızlı oynatılıyor.");
+            Func<string, bool> says = words => All<TextBlock>(page).Any(t => t.IsVisible && t.Text == words);
+            // Presses the button; true if that has changed nothing and left nothing for undo.
+            Func<bool> leavesAlone = delegate
+            {
+                Project before = m.Project;
+                string step = m.UndoTitle;
+                Press(Button(page, "Altyazı Ekle"));
+                Wait(80);
+                return m.Project == before && m.UndoTitle == step && !Has(page, "Geri Al") && Tells(w, Text.Get("Olmadı"));
+            };
+
+            // Somebody speaks at 12, 26 and 34 seconds; until 20 the text knows about it.
+            keep(0, m.Project.Duration, 1, false);
+            Transcript part = new Transcript { Language = "tr", Covered = { new Passage { Start = 0, End = 20 } }, Sentences = { new SpokenSentence { Words = { new SpokenWord { Text = "Merhaba", Start = 12, End = 12.4 } } } } };
+            part.WasRead();
+            m.Speech.Pretend(new SpokenText(part, m.Project.Duration));
+            Press(Button(page, "Altyazı Ekle"));
+            Wait(80);
+            Check(m.Project.Subtitles.Visible && says(added + rest) && Has(page, "Geri Al") && !m.Speech.IsRunning, "eklendi, dökülmemiş bölüm söyleniyor");
+            ShootAssistant(w, "subtitled-partly");
+            Press(Button(page, "Altyazı Ekle"));
+            Wait(80);
+            Check(m.Project.Subtitles.Visible && says(already + rest), "zaten videoda, dökülmemiş bölüm yine söyleniyor");
+            keep(22, 30, 1, false);
+            Check(leavesAlone() && !m.Project.Subtitles.Visible && says(nothing + again), "yalnızca dökülmemiş bölüm: konuşma yok demiyor, altyazıyı açmıyor");
+            ShootAssistant(w, "subtitled-nothing-yet");
+            keep(22, 30, 1, true);
+            Check(leavesAlone() && m.Project.Subtitles.Visible && says(nothing), "altyazı açıksa açık kalıyor");
+            m.Speech.Start("tr", m.Speech.Missing);
+            Check(WaitFor(() => !m.Speech.IsRunning, 30000) && m.Speech.Missing.Count == 0 && m.Speech.Spoken.Words.Length > 1, "eksik bölüm döküldü " + m.Speech.Problem);
+            Wait(80);
+            Check(!says(nothing) && Has(page, "Bana Hazır Klip Yap"), "dökülünce artık eksik demiyor");
+            Press(Button(page, "Altyazı Ekle"));
+            Wait(80);
+            Check(says(already), "eksik kalmayınca yalnızca zaten videoda");
+
+            m.Speech.Pretend(whole);
+            keep(2, 10, 1, false);
+            Check(m.Speech.Missing.Count == 0 && leavesAlone() && !m.Project.Subtitles.Visible && says(silent), "konuşma olmayan bölümde altyazı eklendi demiyor");
+            ShootAssistant(w, "subtitled-silent");
+            keep(2, 10, 1, true);
+            Check(leavesAlone() && m.Project.Subtitles.Visible && says(silent), "orada altyazı açıksa açık kalıyor");
+            keep(10, 20, 4, false);
+            Check(leavesAlone() && !m.Project.Subtitles.Visible && says(fast), "okunamayacak kadar hızlıysa nedeni o");
+            // A finished clip of a moment without speech has a text without a word.
+            Transcript empty = new Transcript { Language = "tr", Covered = { new Passage { Start = 0, End = m.Project.Duration } } };
+            empty.WasRead();
+            m.Speech.Pretend(new SpokenText(empty, m.Project.Duration));
+            keep(0, m.Project.Duration, 1, false);
+            Check(leavesAlone() && !m.Project.Subtitles.Visible && says(silent), "tek sözü olmayan metinle de");
+            m.Speech.Pretend(whole);
+            Wait(80);
         }
 
         static void Closing(EditorWindow w, Action<int> answerWith, List<string> questions)
