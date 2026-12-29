@@ -419,7 +419,10 @@ who may be seen, not a list of what is dangerous: a program that nobody has thou
   lines of text without reading them: what looks like text and cannot be read is hidden as well.
 - A page is read when it has changed (`TileMap` compares tiles of 32 points), in three pieces at the same time. While it is
   scrolled every picture is another one; then rows of points are found again, and the covers go along with what they lie on.
-  What nobody has read yet is blurred. Films and games in full screen are not read.
+  What nobody has read yet is blurred. Films and games in full screen are not read. When a game gives way to a window
+  that is read, that window is in the picture before Windows tells of it, and it is still there for a moment when the game has
+  come back: meanwhile its whole place is blurred in the stream (`StreamShield.Overlooked`), unless it is the game itself that
+  fills the display again right after.
   A line that touched the edge of the page when it was read, or was only partly there, counts as unread: it was read wrong, and
   nobody would look at it again. A line on the border of two pieces belongs to both. For a picture that nobody had time to look
   at, the covers go all the way between the ones before and after it, and where nobody can tell how far a page was scrolled

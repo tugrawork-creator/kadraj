@@ -123,6 +123,8 @@ namespace Kadraj.Shield
         const long Second = RecordingClock.Second;
         /// <summary>A window that closes fades away for a while, and one that opens is in the picture before one hears of it.</summary>
         const long Fading = Second / 2, Coming = Second / 5;
+        /// <summary>A game that is somehow else on the display and fills it again within this time has only changed its mode.</summary>
+        const long Flicker = Second / 2;
         /// <summary>So often Windows is asked, and so long nobody may ask before that counts as not knowing.</summary>
         const int Often = 40;
         /// <summary>After something went wrong, before it is tried again (milliseconds)</summary>
@@ -188,6 +190,8 @@ namespace Kadraj.Shield
         volatile bool isRead;
         volatile int covered;
         readonly List<View> views = new List<View>();
+        /// <summary>By which view it was decided what is read in the pictures that wait, each with its time. For the thread of the pictures.</summary>
+        readonly Queue<KeyValuePair<long, View>> decided = new Queue<KeyValuePair<long, View>>();
         readonly Thread thread;
         readonly ManualResetEvent stop = new ManualResetEvent(false);
         volatile ShieldStatus status = new ShieldStatus();
@@ -399,6 +403,9 @@ namespace Kadraj.Shield
             if (t == null || !rules.ReadsTexts || isRead) return;
             View v;
             lock (views) v = views.Count > 0 ? views[views.Count - 1] : null;
+            // Which one it was cannot be told from the times later: a view has begun a while before anybody knows it.
+            decided.Enqueue(new KeyValuePair<long, View>(time, v));
+            while (decided.Peek().Key < time - Memory) decided.Dequeue();
             t.Look(screen, picture, time, times, v == null ? null : NotToRead(v));
         }
 
@@ -415,9 +422,51 @@ namespace Kadraj.Shield
             List<Area> all = new List<Area>();
             bool isAll = true;
             foreach (SeenPart p in v.Parts)
-                if (p.IsAllowed && (v.Game == null || p.Program != v.Game)) isAll = false;
+                if (IsToRead(v, p)) isAll = false;
                 else all.Add(v.In(p.Place));
             return isAll ? null : all;
+        }
+
+        static bool IsToRead(View v, SeenPart p)
+        {
+            return p.IsAllowed && (v.Game == null || p.Program != v.Game);
+        }
+
+        /// <summary>
+        /// Where a picture was taken for the game, which nobody reads, although another window is seen there a moment later or was
+        /// right before. That one may still be in the picture, or be there before one hears of it, and nobody has read this
+        /// picture: the whole place has to be blurred.
+        /// </summary>
+        List<Area> Overlooked(long time)
+        {
+            List<Area> all = new List<Area>();
+            View then = decided.LastOrDefault(d => d.Key == time).Value;
+            if (then == null || then.Game == null) return all;
+            lock (views)
+                for (int i = 0; i < views.Count; i++)
+                {
+                    View v = views[i];
+                    if (v.Until < time - Fading) continue;
+                    // Between two looks it was one or the other, however long that took.
+                    if (v.From > time + Coming && (i == 0 || views[i - 1].Until >= time)) break;
+                    foreach (SeenPart p in v.Parts)
+                    {
+                        if (!IsToRead(v, p) || p.Program == then.Game && FillsAgain(then.Game, i)) continue;
+                        foreach (SeenPart g in then.Parts)
+                        {
+                            Area both = v.In(p.Place).Intersect(then.In(g.Place));
+                            if (g.Program == then.Game && !both.IsEmpty) all.Add(both);
+                        }
+                    }
+                }
+            return all;
+        }
+
+        /// <summary>Whether a game that does not fill the display in one of the views does so again right after it. If not, it is a window like others from then on, and is read.</summary>
+        bool FillsAgain(string game, int view)
+        {
+            for (int i = view + 1; i < views.Count && views[i].From - views[view].From <= Flicker; i++) if (views[i].Game == game) return true;
+            return false;
         }
 
         /// <summary>What must not be seen in a picture of this moment, in fractions of it. False: that is everything, or nearly.</summary>
@@ -456,6 +505,13 @@ namespace Kadraj.Shield
             if (!Hidden(time, places)) return false;
             TextWatch t = rules.ReadsTexts ? texts : null;
             Fog fog = t == null ? null : Texts(t, time, places);
+            // Only for the stream: what the recording has to cover was noted before.
+            if (t != null)
+                foreach (Area a in Overlooked(time))
+                {
+                    if (fog == null) fog = new Fog(picture.Width, picture.Height);
+                    fog.Fill(a);
+                }
             covered = t == null ? 0 : t.Newest().Count(p => p.Kind != PrivateKind.Unread);
             bool isCovered = places.Count > 0 && painter.Cover(picture, places);
             if (fog != null) painter.Blur(picture, fog, isCovered);
