@@ -64,10 +64,18 @@ namespace Kadraj.Live
         internal Gpu Gpu { get { return gpu; } }
         /// <summary>For tests: the sound as it is sent, frames of it and the number of the first one. On the thread of the sound.</summary>
         internal Action<float[], int, long> Mixed;
+        /// <summary>For tests: every packet of the encoder, on its thread. As long as this takes, the encoder hangs.</summary>
+        internal Action<Packet> Encoded;
         readonly Stopwatch time = new Stopwatch();
         readonly Thread pictures, sound;
         readonly object cameraGate = new object();
         readonly LiveZooms zooms;
+        /// <summary>Null: the stream has none.</summary>
+        readonly CameraCapture camera;
+        /// <summary>When the stream began to wait for its pictures, 100 ns (RecordingClock.Now)</summary>
+        readonly long cameraSince;
+        /// <summary>When its last picture came; the same before the first one. With cameraGate.</summary>
+        long cameraAt;
         CameraPreview cameraFeed;
         VideoPicture cameraPicture;
         Surface cameraUpload;
@@ -80,6 +88,8 @@ namespace Kadraj.Live
         int cameraWidth, cameraHeight;
         bool cameraFresh;
         volatile bool stopping;
+        /// <summary>There will be no more pictures, see Tend.</summary>
+        volatile bool isStuck;
 
         public LiveOutputs Output { get { return output; } }
         /// <summary>The computer's sound and the microphone go here (their Listener).</summary>
@@ -155,6 +165,7 @@ namespace Kadraj.Live
                 {
                     output.AddVideo(p);
                     Replay.Keep(p);
+                    if (Encoded != null) Encoded(p);
                 });
                 HasTakenBack();
                 renderer = new FrameRenderer(gpu);
@@ -173,7 +184,12 @@ namespace Kadraj.Live
                 Project still = Piece(look, 2, 0, null);
                 still.CameraStyle.Visible = false;
                 pauseScene = new Scene(still, new RecordingEvents(), settings.Width, settings.Height);
-                if (camera != null && look.ShowsCameraFilm) cameraFeed = new CameraPreview(camera, 720, OnCamera);
+                if (camera != null && look.ShowsCameraFilm)
+                {
+                    this.camera = camera;
+                    cameraAt = cameraSince = RecordingClock.Now;
+                    cameraFeed = new CameraPreview(camera, 720, OnCamera);
+                }
             }
             catch
             {
@@ -234,7 +250,32 @@ namespace Kadraj.Live
                 cameraWidth = width;
                 cameraHeight = height;
                 cameraFresh = true;
+                cameraAt = RecordingClock.Now;
             }
+        }
+
+        /// <summary>The camera has had nothing for this moment for a while, or has failed: its last picture would stay there like a frozen face.</summary>
+        /// <param name="shown">Its picture that belongs to the moment; null: there is none, or no delay</param>
+        bool IsCameraGone(long moment, PictureDelay.Moment shown)
+        {
+            if (camera == null) return false;
+            // Asked first: it fails after its last picture.
+            bool hasFailed = camera.Failure != 0;
+            long last;
+            lock (cameraGate) last = cameraAt;
+            // With a delay, what came before it failed is still to be sent.
+            if (hasFailed && moment > last) return true;
+            if (delay > 0) last = shown != null ? shown.Time : cameraSince;
+            return moment - last > Recorder.RecordingSession.LostAfter;
+        }
+
+        /// <summary>
+        /// Ends the stream as failed if no more pictures can be made: the sound alone would keep it going, and the viewers would look
+        /// at the last picture for good. Does not wait for the end. To be called now and then, but not on the thread of the pictures.
+        /// </summary>
+        public void Tend()
+        {
+            if (isStuck) output.Abandon(Text.Get("Kadraj yayının görüntüsünü hazırlayamadı."));
         }
 
         long StreamTime { get { return RecordingClock.Time(time.ElapsedTicks); } }
@@ -246,7 +287,8 @@ namespace Kadraj.Live
             Scene scene = null;
             RecordingEvents events = null;
             double start = 0;
-            bool wasAway = false;
+            bool wasAway = false, wasCameraGone = false;
+            long refusedAt = 0, refusedFor = 0;
             try
             {
                 while (!stopping)
@@ -270,7 +312,7 @@ namespace Kadraj.Live
 
                     // From here on "now" is the moment that is sent, and what the screen shows by now only waits.
                     long moment = RecordingClock.Now - delay;
-                    PictureDelay.Moment shown = null;
+                    PictureDelay.Moment shown = null, face = null;
                     if (delay > 0)
                     {
                         if (clock != null && clock.IsPaused) Interlocked.Exchange(ref gone, moment + delay);
@@ -278,7 +320,8 @@ namespace Kadraj.Live
                         now -= delay;
                         if (now < 0) continue;
                         shown = screens.At(moment + interval / 2);
-                        cameraPicture = Waiting(cameras, moment + interval / 2);
+                        face = cameras.At(moment + interval / 2);
+                        cameraPicture = face == null ? null : face.Picture;
                         if (shown == null) continue;
                         screenPicture = shown.Picture;
                     }
@@ -287,8 +330,10 @@ namespace Kadraj.Live
                     bool paused = clock != null && (clock.IsPaused || delay > 0 && (!isRunning || moment <= Interlocked.Read(ref gone)));
                     bool away = !paused && Shield != null && !Shield.Cover(shown.Picture, shown.Time);
                     if (paused && Shield != null && shown.IsRead) Shield.Pass(shown.Time);
-                    if (away != wasAway) scene = null;
+                    bool isCameraGone = IsCameraGone(moment, face);
+                    if (away != wasAway || isCameraGone != wasCameraGone) scene = null;
                     wasAway = away;
+                    wasCameraGone = isCameraGone;
                     if (!paused && (scene == null || now - lastScene >= Second / 10))
                     {
                         start = Math.Max(0, seconds - Memory);
@@ -304,7 +349,9 @@ namespace Kadraj.Live
                         if (away) events = new RecordingEvents();
                         if (Character != null && figure.IsReady) events.Motion = Character;
                         Project piece = Piece(look, seconds - start + 1, start, away ? null : zooms);
-                        if (Director != null) Director.AddTo(piece, start, piece.Duration);
+                        // The director goes on for the recording. But the place of a camera that shows nothing would be empty.
+                        if (isCameraGone) piece.CameraStyle.Visible = false;
+                        else if (Director != null) Director.AddTo(piece, start, piece.Duration);
                         scene = new Scene(piece, events, settings.Width, settings.Height);
                         lastScene = now;
                     }
@@ -313,8 +360,14 @@ namespace Kadraj.Live
                     if (f == null)
                     {
                         Skipped++;
+                        // The encoder has not been done with any picture for so long that it does not wait for its driver any longer
+                        // itself. One long gap counts little: the computer may have slept in between.
+                        if (refusedAt != 0) refusedFor += Math.Min(now - refusedAt, 2 * Second);
+                        refusedAt = now;
+                        if (refusedFor > VideoEncoder.Patience * 10000L) isStuck = true;
                         continue;
                     }
+                    refusedAt = refusedFor = 0;
                     if (HasTakenBack() || paused || away)
                     {
                         // With a delay the end of a pause is known before it is sent.
@@ -362,6 +415,17 @@ namespace Kadraj.Live
             catch (Exception e)
             {
                 CrashLog.Write(e);
+                if (stopping) return;
+                isStuck = true;
+                try
+                {
+                    // As with any stream that has failed: otherwise the recording would hide all that nobody looks at from now on.
+                    if (Shield != null) Shield.EndReading();
+                }
+                catch (Exception again)
+                {
+                    CrashLog.Write(again);
+                }
             }
         }
 

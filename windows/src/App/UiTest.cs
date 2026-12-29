@@ -518,6 +518,20 @@ namespace Kadraj.App
             Check(store.Folders().Count == folders, "geride klasör kalmadı");
             Check(library.IsVisible, "kütüphane geri geldi");
 
+            Console.WriteLine("Kısayolla başlat, geri sayım biterken vazgeç");
+            bool wasRecording = false;
+            Action watch = delegate { wasRecording |= Coordinator.Phase == RecordingPhase.Recording; };
+            Coordinator.PhaseChanged += watch;
+            RecordingSession.Beginning = delegate { library.Dispatcher.Invoke((Action)Coordinator.Toggle); };
+            Coordinator.Toggle();
+            Reaches(RecordingPhase.Countdown);
+            Reaches(RecordingPhase.Idle);
+            RecordingSession.Beginning = null;
+            Coordinator.PhaseChanged -= watch;
+            Check(!wasRecording, "kayıt başlamadı");
+            Check(store.Folders().Count == folders, "geride klasör kalmadı");
+            Check(library.IsVisible, "kütüphane geri geldi");
+
             Console.WriteLine("Kısayolla başlat, kaydı sil");
             Coordinator.Toggle();
             Reaches(RecordingPhase.Recording);

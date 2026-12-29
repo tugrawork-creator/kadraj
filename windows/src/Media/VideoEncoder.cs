@@ -103,7 +103,7 @@ namespace Kadraj.Media
         long lastEvent = -1;
         readonly Stopwatch clock = Stopwatch.StartNew();
         /// <summary>The driver has crashed if its encoder says nothing for so many milliseconds although it has work.</summary>
-        const int Patience = 10000;
+        internal const int Patience = 10000;
         Exception failure;
         /// <summary>Bits a second that somebody asked for and the encoder does not know yet; 0: none.</summary>
         long wantedRate;

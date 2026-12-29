@@ -271,7 +271,9 @@ namespace Kadraj.Recorder
     /// </summary>
     sealed class RecordingSession : IDisposable
     {
-        const long Second = RecordingClock.Second, LostAfter = 3 * Second;
+        const long Second = RecordingClock.Second;
+        /// <summary>A camera or microphone that gives nothing for so long is lost, for the stream as well (LiveSession).</summary>
+        internal const long LostAfter = 3 * Second;
         internal static long SilentAfter = 30 * Second;
         /// <summary>Below that a sample is nothing.</summary>
         internal const float Heard = 0.0001f;
@@ -557,6 +559,8 @@ namespace Kadraj.Recorder
             LiveSession l = live;
             if (l != null)
             {
+                // Nobody may have looked since its pictures stopped.
+                l.Tend();
                 LiveOutputs o = l.Output;
                 result.LiveBegan = o.Began;
                 result.LiveProblem = o.Failure;
@@ -597,10 +601,14 @@ namespace Kadraj.Recorder
             LiveDirector.Keep(parts, p, from);
         }
 
+        /// <summary>For the automatic tests: what happens while a recording begins, on that thread.</summary>
+        internal static Action Beginning;
+
         /// <summary>From this moment on everything is recorded.</summary>
         public void Begin()
         {
             Clock.Start(RecordingClock.Now);
+            if (Beginning != null) Beginning();
             if (film != null) film.Begin();
             if (cameraFile != null) cameraFile.Begin();
             // A game keeps its mouse and its keys to itself: nobody listens to them, which also costs nothing.
@@ -738,6 +746,7 @@ namespace Kadraj.Recorder
                     }
                     else
                     {
+                        l.Tend();
                         LiveOutputs o = l.Output;
                         s.Live = o.State;
                         s.LiveParts = o.Parts;

@@ -85,6 +85,11 @@ namespace Kadraj.Live
         internal static long QuickEnd = 5 * RecordingClock.Second;
         /// <summary>A service that had the stream and does not take it back for so long will not take it back.</summary>
         internal static long MostRefused = 180 * RecordingClock.Second;
+        /// <summary>
+        /// A service that has been away for so long when the stream ends did not get it to the end. A shorter break would have
+        /// mended itself, or the user has ended the stream on the page of the service first.
+        /// </summary>
+        internal static long LongAway = 30 * RecordingClock.Second;
         /// <summary>Longest pauses between two attempts (ms), before the stream ever began and afterwards</summary>
         const int LongestFirst = 4000, Longest = 15000;
         /// <summary>A stream that could not begin for so long will not begin by waiting: the user should hear why.</summary>
@@ -93,6 +98,10 @@ namespace Kadraj.Live
         volatile bool wantsKey = true;
         volatile LiveState state = LiveState.Connecting;
         volatile string problem;
+        /// <summary>Why nothing more comes from Kadraj itself (Abandon); null: it goes on. Then it does not matter how the connection is.</summary>
+        volatile string abandoned;
+        /// <summary>When the connection was lost the last time, 100 ns (RecordingClock.Now); 0: never.</summary>
+        long awaySince;
         RtmpClient client;
         // Only for the worker
         bool wasHeld, hasSent;
@@ -108,9 +117,11 @@ namespace Kadraj.Live
         long sentBefore;
         /// <summary>How far the stream lags behind the encoders, ms.</summary>
         public long Behind { get { lock (gate) return Span(); } }
-        public LiveState State { get { return state; } }
+        public LiveState State { get { return abandoned != null ? LiveState.Failed : state; } }
         /// <summary>The service's own words when it refused, or why the connection was lost.</summary>
-        public string Problem { get { return problem; } }
+        public string Problem { get { return abandoned ?? problem; } }
+        /// <summary>The service had the stream, but has been away for a while now (LongAway).</summary>
+        public bool IsAway { get { return State == LiveState.Reconnecting && RecordingClock.Now - Interlocked.Read(ref awaySince) >= LongAway; } }
 
         /// <summary>
         /// True until a key picture went out after a start, a reconnect or dropped pictures; reading it does not reset it.
@@ -202,6 +213,19 @@ namespace Kadraj.Live
             }
         }
 
+        /// <summary>There is nothing more to send: the stream ends as failed, whatever the connection does. Any thread; does not wait for it.</summary>
+        public void Abandon(string why)
+        {
+            lock (gate)
+            {
+                if (stopping) return;
+                abandoned = why;
+                stopping = true;
+                queue.Clear();
+                Monitor.PulseAll(gate);
+            }
+        }
+
         /// <summary>
         /// The service does not want the stream. Whether it is worth asking again: it had the stream before, so address and key
         /// are right, but it may not have noticed yet that the last connection is gone.
@@ -257,6 +281,8 @@ namespace Kadraj.Live
                         client.Dispose();
                         client = null;
                         Reconnects++;
+                        // One that comes back only for a moment was away all the time.
+                        if (awaySince == 0 || RecordingClock.Now - publishedAt >= QuickEnd) Interlocked.Exchange(ref awaySince, RecordingClock.Now);
                         state = LiveState.Reconnecting;
                         lock (gate) { droppingVideo = true; wantsKey = true; }
                         // Some services take a wrong key and close the connection right after: asking again and again

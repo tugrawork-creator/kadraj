@@ -817,19 +817,18 @@ namespace Kadraj.App
                 text = Text.Format("%@ İlk %@ kaydedildi ve kütüphanende.", r.Reason, Format.Words(r.Project.Duration));
                 return true;
             }
-            if (r.LiveProblem != null)
-            {
-                // The recording is fine; the stream is what has to be put right before the next one.
-                title = OfStream(r);
-                text = Text.Format("%@ Kayıt tamam ve kütüphanende.", Sentence(r.LiveProblem));
-                return true;
-            }
             if (r.CameraMissing && r.SoundMissing) { title = Text.Get("Kamera ve mikrofon kaydedilmedi"); text = Text.Get("İkisinden de bir şey alınamadı.") + rest; }
             else if (r.CameraMissing) { title = Text.Get("Kamera görüntün kaydedilmedi"); text = Text.Get("Kameradan hiç görüntü alınamadı.") + rest; }
             else if (r.SoundMissing) { title = Text.Get("Sesin kaydedilmedi"); text = Text.Get("Mikrofondan hiç ses alınamadı.") + rest; }
             else if (r.CameraCut && r.SoundCut) { title = Text.Get("Kameran ve sesin sonuna kadar kaydedilmedi"); text = Text.Get("Kamera ve mikrofon kayıt sırasında kesildi.") + rest; }
             else if (r.CameraCut) { title = Text.Get("Kamera görüntün sonuna kadar kaydedilmedi"); text = Text.Get("Kamera kayıt sırasında kesildi.") + rest; }
             else if (r.SoundCut) { title = Text.Get("Sesin sonuna kadar kaydedilmedi"); text = Text.Get("Mikrofon kayıt sırasında kesildi.") + rest; }
+            if (r.LiveProblem != null)
+            {
+                // The stream is what has to be put right before the next one. What the recording lacks is told as well.
+                text = title == null ? Text.Format("%@ Kayıt tamam ve kütüphanende.", Sentence(r.LiveProblem)) : Sentence(r.LiveProblem) + " " + Sentence(title) + " " + text;
+                title = OfStream(r);
+            }
             return title != null;
         }
     }

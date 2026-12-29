@@ -260,7 +260,7 @@ namespace Kadraj.App
         // ------------------------------------------------------------------ A stream
 
         /// <summary>A voice in "Amount": words with short pauses between them.</summary>
-        static void Voice(float[] samples, long from, double level)
+        internal static void Voice(float[] samples, long from, double level)
         {
             for (int i = 0; i < samples.Length; i++)
             {
