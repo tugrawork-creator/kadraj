@@ -109,11 +109,22 @@ namespace Kadraj.Live
         /// <summary>Which of them did not go on to the end, or did not begin; null: all went well.</summary>
         public string Failure
         {
-            get { return Told(outputs.Select(o => o.State == LiveState.Failed || !o.Began ? o.Problem ?? (o.Began ? null : Text.Get("Servise bağlanılamadı.")) : null)); }
+            get
+            {
+                return Told(outputs.Select(o => o.State == LiveState.Failed || !o.Began ? o.Problem ?? (o.Began ? null : Text.Get("Servise bağlanılamadı."))
+                    // Its Problem may still be what Windows said when the connection broke.
+                    : o.IsAway ? Text.Get("Bağlantı koptu ve yayın bitene kadar geri gelmedi.") : null));
+            }
         }
 
         /// <summary>Somebody has it to the end, although others may not.</summary>
-        public bool GoesOn { get { return outputs.Any(o => o.State != LiveState.Failed && o.Began); } }
+        public bool GoesOn { get { return outputs.Any(o => o.State != LiveState.Failed && o.Began && !o.IsAway); } }
+
+        /// <summary>There is nothing more to send: the stream ends as failed for all of them. Does not wait for it.</summary>
+        public void Abandon(string why)
+        {
+            foreach (LiveOutput o in outputs) o.Abandon(why);
+        }
 
         string Told(IEnumerable<string> problems)
         {

@@ -307,18 +307,19 @@ namespace Kadraj.Recorder
             }
             if (wantsToCancel || sourceIsGone)
             {
-                RecordingSession s = session;
-                session = null;
-                await overlays.Hide();
-                await Task.Run(delegate { s.Discard(); });
-                if (sourceIsGone && !wantsToCancel)
-                    Fail(o.CameraOnly ? Text.Get("Kameranın bağlantısı kesildi.") : o.Source.IsWindow ? Text.Get("Kaydedilecek pencere kapandı.") : Text.Get("Kaydedilecek ekranın bağlantısı kesildi."), false);
-                else SetPhase(RecordingPhase.Idle);
+                await CallOff(o);
                 return;
             }
 
             RecordingSession begun = session;
             await Task.Run(delegate { begun.Begin(); });
+            // That takes a moment, above all with a stream. What came meanwhile was only noted, and nobody looks at the notes later.
+            if (wantsToCancel || sourceIsGone)
+            {
+                SetPhase(RecordingPhase.Finishing);
+                await CallOff(o);
+                return;
+            }
             // Keeping the last seconds is something that may be forgotten: the computer may go to sleep over it. Not with viewers.
             if (!begun.IsKeeping || o.Live != null) Desktop.KeepAwake(true);
             SetPhase(RecordingPhase.Recording);
@@ -341,6 +342,20 @@ namespace Kadraj.Recorder
             Watch(begun);
             Action<string> told = LeftOut;
             if (leftOut != null && told != null) told(leftOut);
+        }
+
+        /// <summary>The user does not want it after all, or there is nothing to record: before anybody could see that it runs.</summary>
+        async Task CallOff(RecordingOptions o)
+        {
+            RecordingSession s = session;
+            bool hasFailed = s.HasFailed;
+            session = null;
+            await overlays.Hide();
+            await CleanUp(s.Discard);
+            if (sourceIsGone && !wantsToCancel)
+                Fail(hasFailed ? Text.Get("Ekran kaydı başlatılamadı.") : o.CameraOnly ? Text.Get("Kameranın bağlantısı kesildi.")
+                    : o.Source.IsWindow ? Text.Get("Kaydedilecek pencere kapandı.") : Text.Get("Kaydedilecek ekranın bağlantısı kesildi."), false);
+            else SetPhase(RecordingPhase.Idle);
         }
 
         /// <summary>A window that only shows something about the recording. If it cannot appear, the recording goes on without it.</summary>

@@ -133,8 +133,11 @@ end of a recording waits for a slow disk as long as that takes anything (`Mp4Wri
 A stream (`Live/LiveOutput`) that loses its connection connects again by itself, with growing pauses. What a service says then
 counts differently: one that has never held the stream and refuses it does so because of the key, and asking again would not
 help; one that has held it (`QuickEnd`) may only not have noticed yet that the old connection is gone, and is asked for three
-minutes. Nothing that was made while nobody was connected is sent afterwards. `--live-evil` plays all of that with services on
-this computer (`LiveReturnTest`).
+minutes. Nothing that was made while nobody was connected is sent afterwards. One that has been away for `LongAway` when the
+stream ends did not get it to the end, and the user is told so. A camera that gives nothing for as long as the recording waits
+for it (`RecordingSession.LostAfter`) is left out of the stream until it comes back; the project of the recording stays as it is.
+If no picture can be made any more, `LiveSession.Tend` ends the stream as failed, from outside the thread that makes them.
+`--live-evil` plays all of that with services on this computer (`LiveReturnTest`).
 
 ## Screenshots
 `HotKeys` or a button -> `ShotTaker` (interface thread, leads) -> `DesktopNow` and `ShotCamera` (MTA) -> `ShotPicker` ->
