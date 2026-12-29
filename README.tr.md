@@ -1,15 +1,19 @@
 <p align="center"><img src="docs/icon.png" width="128" alt="Kadraj ikonu"></p>
 <h1 align="center">Kadraj</h1>
-<p align="center">macOS ve Windows için dahili editörü olan, ücretsiz ve yerel bir ekran kaydedici.<br>
+<p align="center">Windows ve macOS için ücretsiz oyun ve ekran kaydedici; yerel bir uygulama, düzenleyicisi de içinde.<br>
 Kadraj'ı <a href="https://kadraj.space/tugra-avci">Tuğra Avcı</a> geliştiriyor · <a href="https://www.linkedin.com/in/tugravci/">LinkedIn</a> · <a href="https://x.com/growthtugra">X</a><br>
 <a href="https://kadraj.space">kadraj.space</a> · <a href="README.md">English</a></p>
 
 <p align="center"><a href="https://kadraj.space"><img src="docs/demo.webp" width="1200" alt="Kadraj ile kaydedilip düzenlenmiş bir video: gradyan arka planın önünde bir tarayıcı penceresi, arama kutusuna otomatik zoom ve köşede kamera balonu"></a></p>
 
-Kadraj ekranı, web kamerasını ve mikrofonu aynı anda kaydeder; ardından kaydı aynı uygulamada
-düzenlemeni sağlar: imleci takip eden otomatik zoom'lar, yumuşatılmış imleç, tıklama dalgaları,
-gradyan arka planlar, balon olarak ya da ekranın yanında kamera, altyazılar ve söylediklerinin metni: metinden bir
-cümleyi sildiğinde video da kesilir. MP4 ya da GIF olarak dışa aktarır.
+Kadraj, oyununu ya da ekranını sesiyle, kameranla ve mikrofonunla birlikte kaydeder; videoyu da aynı uygulamada
+bitirirsin. Oynarken istersen oyunun yalnızca son 15 ile 120 saniyesini saklar: güzel bir şey olunca tek kısayolla klibi
+kaydedersin. Kameran açıksa düzenleyicideki tek düğme klibi Shorts, Reels ya da TikTok için dikey videoya çevirir; yüzün
+üstte, oyun altta. Windows'ta kaydederken Twitch, YouTube ya da Kick'e canlı yayın da yapar.
+
+Ders ve tanıtım videoları için tıkladığın yere otomatik zoom'lar, yumuşatılmış imleç, tıklama dalgaları, gradyan arka
+planlar, balon olarak ya da ekranın yanında duran kamera, altyazılar ve söylediklerinin metni var: metinden bir cümle
+silince o yer videodan da çıkar. Videonu MP4 ya da GIF olarak dışa aktarırsın.
 
 Aynı proje dosyalarını kullanan iki yerel uygulama var. Karakterler, En İyi Anlar, ekran görüntüsü ve canlı yayın gibi bazı
 özellikler yalnızca Windows'ta; aşağıda yanlarında yazıyor. Mac uygulaması Swift ile, SwiftUI,

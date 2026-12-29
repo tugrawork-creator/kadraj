@@ -1,15 +1,19 @@
 <p align="center"><img src="docs/icon.png" width="128" alt="Kadraj icon"></p>
 <h1 align="center">Kadraj</h1>
-<p align="center">A free, native screen recorder with a built-in editor, for macOS and Windows.<br>
+<p align="center">A free, native game and screen recorder with a built-in editor, for Windows and macOS.<br>
 Made by <a href="https://kadraj.space/en/tugra-avci">Tuğra Avcı</a> · <a href="https://www.linkedin.com/in/tugravci/">LinkedIn</a> · <a href="https://x.com/growthtugra">X</a><br>
 <a href="https://kadraj.space/en">kadraj.space</a> · <a href="README.tr.md">Türkçe</a></p>
 
 <p align="center"><a href="https://kadraj.space/en"><img src="docs/demo.webp" width="1200" alt="A recording made and edited with Kadraj: a browser window on a gradient background, an automatic zoom on the search box, and the camera bubble in the corner"></a></p>
 
-Kadraj records your screen, webcam and microphone at the same time, then lets you polish the
-recording in the same app: automatic zooms that follow the cursor, a smoothed cursor, click
-ripples, gradient backgrounds, the camera as a bubble or beside the screen, subtitles, and a text of what you
-say: delete a sentence from it and the video is cut. Export to MP4 or GIF.
+Kadraj records your game or your screen with its sound, together with your camera and microphone, and you finish the video
+in the same app. While you play, it can keep just the last 15 to 120 seconds: when something good happens, one shortcut
+saves the clip. If your camera was on, one button in the editor turns it into a vertical video for Shorts, Reels or
+TikTok, with your face above and the game below. On Windows it also streams to Twitch, YouTube or Kick while it records.
+
+For tutorials and product videos there are automatic zooms where you click, a smoothed cursor, click ripples, gradient
+backgrounds, the camera as a bubble or beside the screen, subtitles, and a transcript of what you say: delete a sentence
+and it is cut from the video. Export to MP4 or GIF.
 
 There are two native apps with the same project files. The Windows app has some features of its own, such as
 characters, highlights, screenshots and live streaming; they are marked below. The Mac app is written in Swift with SwiftUI, ScreenCaptureKit and AVFoundation, and uses the Liquid Glass design language of macOS 26. The
