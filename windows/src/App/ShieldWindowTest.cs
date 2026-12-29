@@ -240,10 +240,17 @@ namespace Kadraj.App
             long start = RecordingClock.Now;
             Func<double> seconds = () => (RecordingClock.Now - start) / (double)RecordingClock.Second;
             Func<double, long> clock = t => start + (long)(t * RecordingClock.Second);
+            // When it went wrong, and when somebody looked again after that: a slow computer is late with both.
+            double broke = double.MaxValue, again = double.MaxValue;
             Func<List<SeenWindow>> windows = delegate
             {
                 double t = seconds();
-                if (t >= from && t < until) throw new InvalidOperationException("Deneme");
+                if (t >= from && t < until)
+                {
+                    if (broke == double.MaxValue) Volatile.Write(ref broke, t);
+                    throw new InvalidOperationException("Deneme");
+                }
+                if (broke != double.MaxValue && again == double.MaxValue) Volatile.Write(ref again, t);
                 return new List<SeenWindow> { new SeenWindow { Place = display, Program = "game" } };
             };
             try
@@ -251,13 +258,17 @@ namespace Kadraj.App
                 using (Gpu gpu = new Gpu())
                 using (StreamShield shield = new StreamShield(gpu, () => display, () => Area.Unit, new ShieldRules(new[] { "game" }), windows))
                 {
-                    while (seconds() < 3.4) Thread.Sleep(5);
+                    // The recording stays covered for half a second more, as if a window faded away.
+                    const double fades = 0.75;
+                    while (seconds() < Math.Min(Volatile.Read(ref again), 5) + fades + 0.3) Thread.Sleep(5);
+                    double open = again + fades;
+                    Check(again - broke < 1.6, Say("{0} ms sonra yeniden bakılıyor", (int)Math.Min((again - broke) * 1000, 9999)));
                     List<Area> now = new List<Area>();
                     bool isOpen = shield.Hidden(clock(0.95), now) && now.Count == 0, isClosed = !shield.Hidden(clock(1.7), now) && !shield.Hidden(clock(2.1), now);
                     now.Clear();
-                    Check(isOpen && isClosed && shield.Hidden(clock(3.1), now) && now.Count == 0, "bakarken bir şey ters giderse hepsi kapanıyor, düzelince geri açılıyor");
+                    Check(isOpen && isClosed && shield.Hidden(clock(open), now) && now.Count == 0, "bakarken bir şey ters giderse hepsi kapanıyor, düzelince geri açılıyor");
                     List<HiddenPlace> hidden = shield.Notes.Of(t => t - start);
-                    Check(!IsHidden(hidden, 0.95, 0.2, 0.2) && IsHidden(hidden, 1.7, 0.2, 0.2) && IsHidden(hidden, 2.1, 0.2, 0.2) && !IsHidden(hidden, 3.1, 0.2, 0.2), "kayda da öyle geçti");
+                    Check(!IsHidden(hidden, 0.95, 0.2, 0.2) && IsHidden(hidden, 1.7, 0.2, 0.2) && IsHidden(hidden, 2.1, 0.2, 0.2) && !IsHidden(hidden, open, 0.2, 0.2), "kayda da öyle geçti");
                     Check(File.Exists(CrashLog.FileName), "neden olduğu bir kez yazıldı");
                 }
             }
