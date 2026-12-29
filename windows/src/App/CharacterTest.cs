@@ -793,6 +793,9 @@ namespace Kadraj.App
 
         public static int Run()
         {
+            // A look that somebody has saved on this computer must not get into the pictures.
+            if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("KADRAJ_SETTINGS")))
+                Environment.SetEnvironmentVariable("KADRAJ_SETTINGS", Path.Combine(Path.GetTempPath(), "kadraj-character-" + Guid.NewGuid().ToString("N"), "settings.json"));
             Stopwatch clock = Stopwatch.StartNew();
             CheckVoice();
             CheckStream();
