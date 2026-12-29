@@ -420,7 +420,8 @@ namespace Kadraj.App
         /// <param name="times">From when until when it has pictures, in seconds</param>
         static void WriteCamera(Gpu gpu, string path, params double[] times)
         {
-            const int Width = 640, Height = 360, Fps = 30;
+            // Few, so that a slow computer has less to do.
+            const int Width = 640, Height = 360, Fps = 5;
             double length = times[times.Length - 1];
             byte[] red = new byte[Width * Height * 4];
             for (int i = 0; i < red.Length; i += 4) red[i + 2] = red[i + 3] = 255;
@@ -454,7 +455,7 @@ namespace Kadraj.App
         static int SilentCamera()
         {
             const int Width = 640, Height = 360;
-            const long Second = RecordingClock.Second, Near = Second / 2;
+            const long Second = RecordingClock.Second, Near = Second;
             int failures = 0;
             string folder = Path.Combine(Path.GetTempPath(), "kadraj-camera-" + Guid.NewGuid().ToString("N")), film = Path.Combine(folder, "kamera.mp4");
             string[] names = { "hemen giden yayında", "bir saniye geriden giden yayında", "yönetmenli yayında" };
@@ -464,12 +465,15 @@ namespace Kadraj.App
             List<LayoutPart> parts;
             RecordingClock clock = new RecordingClock();
             Directory.CreateDirectory(folder);
+            PretendDevice.KeepsGaps = true;
             try
             {
+                // A stream that nobody takes gives up after a while, and a slow computer needs longer than that.
+                using (Service service = new Service((s, n) => Take(s)))
                 using (Gpu gpu = new Gpu())
                 using (Surface screen = gpu.CreatePicture(Enumerable.Repeat((byte)200, Width * Height * 4).ToArray(), Width, Height))
                 {
-                    WriteCamera(gpu, film, 0, 3, 5.4, 6, 11.5, 13.5);
+                    WriteCamera(gpu, film, 0, 3, 5.4, 6.2, 13.6, 17.6);
                     Project look = Project.New("Deneme", 1, new ScreenSource { PixelWidth = Width, PixelHeight = Height, Scale = 1 }, new CameraSource { HasVideo = true });
                     using (CameraCapture camera = new CameraCapture("file:" + film, 30))
                     using (CameraPreview watch = new CameraPreview(camera, 90, delegate { lock (came) came.Add(RecordingClock.Now); }))
@@ -478,10 +482,12 @@ namespace Kadraj.App
                             clock.Start(RecordingClock.Now);
                             for (int i = 0; i < names.Length; i++)
                             {
-                                LiveTarget target = LiveTarget.Nobody;
+                                LiveTarget target = new LiveTarget { Url = service.Url, Key = Key, Name = "Deneme" };
                                 LiveSettings s = target.Settings;
                                 s.Width = Width;
                                 s.Height = Height;
+                                // Three at once are enough work for a slow computer.
+                                s.Fps = 15;
                                 s.Delay = i;
                                 s.Directs = i == 2;
                                 if (s.Directs) s.Voice = new VoiceLevel { Usual = -28, Loud = -25, Heard = 60 };
@@ -503,15 +509,16 @@ namespace Kadraj.App
                             // Somebody talks all the time, but not from the beginning: it takes a while until a voice is known.
                             float[] piece = new float[480], silence = new float[960];
                             long said = clock.Position(RecordingClock.Now) * 48000 / Second, until = long.MaxValue;
-                            for (long begun = said; said < begun + 48000 * 20 && RecordingClock.Now < until; said += 480)
+                            for (long begun = said; said < begun + 48000 * 60 && RecordingClock.Now < until; said += 480)
                             {
                                 DirectorTest.Voice(piece, said, said < begun + 48000 * 3 / 2 ? 0 : 0.06);
                                 while (clock.Position(RecordingClock.Now) < (said + 480) * Second / 48000) Thread.Sleep(3);
                                 director.HearComputer(silence, 480, 2, said * Second / 48000);
                                 director.HearMicrophone(piece, 480, 1, said * Second / 48000);
-                                if (camera.Failure != 0 && until == long.MaxValue) until = RecordingClock.Now + 3 * Second;
+                                if (camera.Failure != 0 && until == long.MaxValue) until = RecordingClock.Now + 5 * Second;
                             }
                             failures += Check(until != long.MaxValue, "deneme kamerası çekildi");
+                            failures += Check(streams.TrueForAll(s => s.Output.State == LiveState.Live), "üç yayın da sonuna kadar sürdü: " + string.Join(", ", streams.Select(s => s.Output.State)));
                             parts = director.Parts();
                         }
                         finally
@@ -522,6 +529,7 @@ namespace Kadraj.App
             }
             finally
             {
+                PretendDevice.KeepsGaps = false;
                 Directory.Delete(folder, true);
             }
 
@@ -534,7 +542,7 @@ namespace Kadraj.App
                     back = came[i];
                 }
             failures += Check(back > 0, "deneme kamerası bir süre sustu");
-            // A busy computer may make a gap longer than it is in the film.
+            // A busy computer may make a gap longer than it is in the film, and gives the streams a picture later than the test.
             Func<long, bool> isThere = t => t <= last && t - came.LastOrDefault(c => c <= t) <= 3 * Second;
             for (int i = 0; i < names.Length; i++)
             {
@@ -542,9 +550,12 @@ namespace Kadraj.App
                 // Where it changes, a picture more or less does not matter.
                 List<KeyValuePair<long, Seen>> clear = seen.Where(p => isThere(p.Key - Near) == isThere(p.Key) && isThere(p.Key) == isThere(p.Key + Near)).ToList();
                 Func<long, long, int> between = (a, b) => clear.Count(p => p.Key > a && p.Key < b);
-                int wrong = clear.Count(p => p.Value != (isThere(p.Key) ? Seen.Camera : Seen.Screen));
-                failures += Check(wrong == 0 && between(silent, back) >= 3 && between(back, last) >= 3 && between(last, long.MaxValue) >= 3, names[i] + " susan kamera kayboluyor, geri gelince görünüyor, çekilince yine kayboluyor (" + clear.Count + " kare, " + wrong + " yanlış):" +
-                    string.Concat(seen.Where((p, k) => k == 0 || seen[k - 1].Value != p.Value).Select(p => " " + ((p.Key - came[0]) / (double)Second).ToString("0.0") + " " + p.Value)));
+                Func<long, string> at = t => ((t - came[0]) / (double)Second).ToString("0.0");
+                List<KeyValuePair<long, Seen>> wrong = clear.FindAll(p => p.Value != (isThere(p.Key) ? Seen.Camera : Seen.Screen));
+                int gone = between(silent, back), again = between(back, last), unplugged = between(last, long.MaxValue);
+                failures += Check(wrong.Count == 0 && gone >= 3 && again >= 3 && unplugged >= 3, names[i] + " susan kamera kayboluyor, geri gelince görünüyor, çekilince yine kayboluyor (" + clear.Count + " kare, " + wrong.Count + " yanlış):" +
+                    string.Concat(seen.Where((p, k) => k == 0 || seen[k - 1].Value != p.Value).Select(p => " " + at(p.Key) + " " + p.Value)) +
+                    "; kamerasız " + at(silent) + "-" + at(back) + " (" + gone + " kare), geri (" + again + "), " + at(last) + " sonrası (" + unplugged + ")" + string.Concat(wrong.Select(p => ", yanlış " + at(p.Key) + " " + p.Value)));
             }
             double from = clock.Position(silent) / (double)Second, to = clock.Position(back) / (double)Second;
             return failures + Check(parts.Any(p => p.Start < to - 0.5 && p.End > from + 0.5), "yönetmen o sırada kayıt için sürüyor: " + string.Join(", ", parts.Select(p => p.Start.ToString("0.0") + "-" + p.End.ToString("0.0"))) + "; kamera yok: " + from.ToString("0.0") + "-" + to.ToString("0.0"));

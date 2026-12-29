@@ -12,6 +12,11 @@ namespace Kadraj.Capture
     static class PretendDevice
     {
         const string Prefix = "file:";
+        /// <summary>
+        /// A camera that a slow computer cannot keep up with gives the rest of its film later. Otherwise it catches up, and what has
+        /// come late fills the time in which the film has no pictures.
+        /// </summary>
+        internal static bool KeepsGaps;
 
         public static bool IsAllowed;
 

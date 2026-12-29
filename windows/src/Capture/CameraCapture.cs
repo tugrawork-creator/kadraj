@@ -285,6 +285,7 @@ namespace Kadraj.Capture
             if (fileStart == 0) fileStart = RecordingClock.Now - time;
             long early = fileStart + time - RecordingClock.Now;
             if (early > 0) Thread.Sleep((int)(early / 10000));
+            else if (PretendDevice.KeepsGaps) fileStart -= early;
         }
 
         void Take(int status, uint flags, IMFSample sample)
