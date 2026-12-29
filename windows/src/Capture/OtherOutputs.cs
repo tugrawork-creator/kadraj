@@ -110,15 +110,15 @@ namespace Kadraj.Capture
             foreach (uint process in usual.Players.Keys) if (!isVoice(process)) c.Players.Add(process);
 
             List<Output> heard = new List<Output> { usual }, others = all.FindAll(o => o != usual && !IsMicrophone(o));
-            Func<Output, bool> isSibling = o => o.Card.Length > 0 && o.Card == usual.Card;
+            // Of the same card, or another channel of the same mixer: each input of Voicemeeter can have a card of its own.
+            Regex own = usual.IsMadeUp ? MakerOf(usual) : null;
+            Func<Output, bool> isSibling = o => o.Card.Length > 0 && o.Card == usual.Card || own != null && o.IsMadeUp && MakerOf(o) == own;
             // What is played there comes to an output that is heard anyway, or nobody knows where it comes to.
             Func<Output, bool> isRepeated = delegate(Output o)
             {
                 if (!o.IsMadeUp || isSibling(o)) return false;
                 Regex maker = MakerOf(o);
                 if (maker == null) return true;
-                // Two channels of one mixer: neither comes to the other one.
-                if (usual.IsMadeUp && MakerOf(usual) == maker) return false;
                 List<Output> there = all.FindAll(x => x != o && x.Card != o.Card && !IsMicrophone(x) && x.HasPlayer(isOf(maker)));
                 return there.Count == 0 || there.Exists(heard.Contains);
             };
@@ -128,6 +128,7 @@ namespace Kadraj.Capture
             {
                 heard.Add(o);
                 c.Devices.Add(o.Id);
+                c.Chats.RemoveAll(chat => o.HasPlayer(p => p == chat, true));
                 foreach (uint process in o.Players.Keys) if (!isEither(process) && !c.Players.Contains(process)) c.Players.Add(process);
             };
             foreach (Output o in others) if (isSibling(o) && !BuiltIn.IsMatch(o.Bus) && !o.HasPlayer(isEither, true)) listen(o);

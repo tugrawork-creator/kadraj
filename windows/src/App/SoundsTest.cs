@@ -132,6 +132,7 @@ namespace Kadraj.App
             headset = Place("Headset", "USB Audio", usb, "7*");
             check(Chosen(speakers, speakers, speakers, headset), "Headset||1,3,7", "sohbetin açtığı tarayıcı hoparlörde çalarken iki kez duyulmuyor");
             check(Chosen(speakers, speakers, speakers, Place("Headset", "USB Audio", usb, "7*", "1*")), "Headset||1,3,7", "kulaklıkta başkaları çalarken de");
+            check(Chosen(speakers, speakers, speakers, Place("Headset", "USB Audio", usb, "2*", "7*")), "Headset||1,2,3,7", "orada ikinci bir sohbet varken de");
             speakers = Place("Speakers", "Realtek", hd, "1*");
             headset = Place("Headphones", "Yeti Stereo Microphone", usb, "2*");
             check(Chosen(speakers, headset, speakers, headset), "Headphones||1,2", "mikrofonun kulaklık girişi bir mikrofon sayılmıyor");
@@ -168,6 +169,7 @@ namespace Kadraj.App
             check(Chosen(vaio, second, vaio, second, head), "Voicemeeter Aux Input||1,2", "Voicemeeter'in iki girişi");
             check(Chosen(head, second, vaio, second, head), "||6", "Voicemeeter'in çıktığı kulaklık varsayılansa yalnızca o");
             check(Chosen(vaio, second, vaio, second, Place("Headset", "USB Audio", usb)), "Voicemeeter Aux Input||1,2", "Voicemeeter Windows'u atlayıp (ASIO) çalarken de iki girişi");
+            check(Chosen(vaio, vaio, vaio, Place("Voicemeeter Aux Input", "VB-Audio Voicemeeter AUX VAIO", root, "3*"), head), "Voicemeeter Aux Input||1,3", "müzik öteki girişinde");
             // Nobody here knows the program that plays the default output once more on the headphones.
             OtherOutputs.Output unknown = Place("Speakers", "Yeni Karıştırıcı", root, "1*");
             head = Place("Headset", "USB Audio", usb, "13*");
