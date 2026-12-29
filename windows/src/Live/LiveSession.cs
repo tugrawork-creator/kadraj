@@ -698,7 +698,7 @@ namespace Kadraj.Live
         readonly float[] ring = new float[Frames * 2], others = new float[Frames * 2];
         readonly object gate = new object();
         readonly Source computer = new Source(), microphone = new Source();
-        /// <summary>By what they are called with, see Program.</summary>
+        /// <summary>By what they are called with, see Program and Other.</summary>
         readonly Dictionary<object, Source> programs = new Dictionary<object, Source>();
         long read;
         /// <summary>Where the stream is, in samples; given with every Read.</summary>
@@ -747,14 +747,26 @@ namespace Kadraj.Live
             Add(samples, frames, channels, position, computer, Sounds == null || !Sounds.IsApart);
         }
 
+        /// <summary>What it plays on another output (OtherOutputs): heard together with Computer.</summary>
+        /// <param name="who">Always the same one for the same source</param>
+        public void Other(object who, float[] samples, int frames, int channels, long position)
+        {
+            Add(samples, frames, channels, position, Of(who), Sounds == null || !Sounds.IsApart);
+        }
+
+        Source Of(object who)
+        {
+            Source s;
+            lock (gate) if (!programs.TryGetValue(who, out s)) programs[who] = s = new Source();
+            return s;
+        }
+
         /// <summary>One program by itself: heard in place of all of them, if it may be.</summary>
         /// <param name="who">Always the same one for the same source</param>
         /// <param name="key">See LiveSounds.Hears</param>
         public void Program(object who, string key, float[] samples, int frames, long position)
         {
-            Source s;
-            lock (gate) if (!programs.TryGetValue(who, out s)) programs[who] = s = new Source();
-            Add(samples, frames, 2, position, s, Sounds != null && Sounds.IsApart && Sounds.Hears(key));
+            Add(samples, frames, 2, position, Of(who), Sounds != null && Sounds.IsApart && Sounds.Hears(key));
         }
 
         public void Microphone(float[] samples, int frames, int channels, long position)

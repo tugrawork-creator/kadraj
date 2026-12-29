@@ -38,6 +38,9 @@ namespace Kadraj.App
         {
             SoundsTest.folder = folder;
             Directory.CreateDirectory(folder);
+            Outputs();
+            Blended();
+            Everywhere();
             Listened();
             AskedAgain();
             Lowered();
@@ -50,9 +53,221 @@ namespace Kadraj.App
             HeldUp();
             Streamed();
             StreamedAndKept();
+            RealOutput();
             Real();
             Console.WriteLine(problems == 0 ? "TÜMÜ GEÇTİ" : problems + " SORUN");
             return problems == 0 ? 0 : 1;
+        }
+
+        // ------------------------------------------------------------------ Several outputs
+
+        static OtherOutputs.Output Place(string id, string card, params string[] players)
+        {
+            OtherOutputs.Output o = new OtherOutputs.Output { Id = id, Name = id + " (" + card + ")", Card = card };
+            foreach (string p in players) o.Players[uint.Parse(p.TrimEnd('*'))] = p.EndsWith("*");
+            return o;
+        }
+
+        /// <summary>A star: that one plays right now.</summary>
+        static string Chosen(string first, string forChats, params OtherOutputs.Output[] all)
+        {
+            Dictionary<uint, string> names = new Dictionary<uint, string>
+            {
+                { 1, "game.exe" }, { 2, "discord.exe" }, { 3, "browser.exe" }, { 4, "audiodg.exe" }, { 5, "steelseriessonar.exe" }, { 6, "voicemeeter8x64.exe" }, { 7, "ts3client_win64.exe" }
+            };
+            OtherOutputs.Choice c = OtherOutputs.Choose(all.ToList(), first, forChats, delegate(uint p) { string n; return names.TryGetValue(p, out n) ? n : null; });
+            return string.Join(",", c.Devices) + "|" + string.Join(",", c.Chats) + "|" + string.Join(",", c.Players.OrderBy(p => p));
+        }
+
+        static void Outputs()
+        {
+            Console.WriteLine("Hangi çıkışlar dinleniyor");
+            const string sonar = "SteelSeries Sonar Virtual Audio Device";
+            OtherOutputs.Output game = Place("Sonar - Gaming", sonar, "1*", "2"), chat = Place("Sonar - Chat", sonar, "2*"), media = Place("Sonar - Media", sonar, "3*", "2"), aux = Place("Sonar - Aux", sonar),
+                voice = Place("Sonar - Microphone", sonar, "5*"), head = Place("Headphones", "Arctis", "4*", "5");
+            string s = Chosen(game.Id, chat.Id, head, aux, chat, media, voice, game);
+            Check(s == "Sonar - Aux,Sonar - Chat,Sonar - Media||1,2,3", "karıştırıcıda oyun, sohbet ve müzik; mikrofonun kendi sesi ve hepsinin karıştığı kulaklık değil: " + s);
+            s = Chosen(head.Id, chat.Id, head, aux, chat, media, voice, game);
+            Check(s == "||4,5", "karışmış ses dinlenirken ötekiler ikinci kez eklenmiyor: " + s);
+            s = Chosen(game.Id, head.Id, Place("Headphones", "Arctis", "4*", "2*"), game);
+            Check(s == "|2|1,2", "sohbet, karışmış sesin çıktığı kulaklıkta: yalnızca sohbetin kendisi: " + s);
+            s = Chosen("Speakers", "Headset", Place("Speakers", "Realtek", "1*"), Place("Headset", "USB", "2*"));
+            Check(s == "Headset||1,2", "Windows'un iletişim için ayırdığı kulaklık: " + s);
+            s = Chosen("Speakers", "Speakers", Place("Speakers", "Realtek", "1*"), Place("Headset", "USB", "7*", "3*"));
+            Check(s == "|7|1,7", "sohbetin içinde seçilmiş başka bir çıkıştan yalnızca sohbet: " + s);
+            s = Chosen("Speakers", "Speakers", Place("Speakers", "Realtek", "1*", "2*"), Place("Headset", "USB", "2*"));
+            Check(s == "||1,2", "iki yerde birden çalan sohbet iki kez duyulmuyor: " + s);
+            s = Chosen("Speakers", "Speakers", Place("Speakers", "Realtek", "1*"), Place("Headset", "USB", "2"));
+            Check(s == "||1", "susan sohbet için bir şey açılmıyor: " + s);
+            s = Chosen("Speakers", "CABLE Input", Place("Speakers", "Realtek", "1*"), Place("CABLE Input", "VB-Audio Virtual Cable", "2*"));
+            Check(s == "||1", "başkaları için mikrofon olan bir çıkış dinlenmiyor: " + s);
+            s = Chosen("VAIO", "Headset", Place("VAIO", "Voicemeeter VAIO", "1*"), Place("Headset", "USB", "6*"));
+            Check(s == "||1", "adı bilinen öteki karıştırıcılar da ayırt ediliyor: " + s);
+            s = Chosen("Speakers", "Speakers", Place("Speakers", "", "1*"), Place("Headset", "", "3*"));
+            Check(s == "||1", "kartının adı bilinmeyenler bir sayılmıyor: " + s);
+            Check(Chosen(null, null) == "||" && Chosen("yok", "yok", game) == "||", "çıkışı olmayan bilgisayar");
+
+            // Of this computer only numbers are said.
+            Stopwatch watch = Stopwatch.StartNew();
+            string first, talks;
+            int count = 0;
+            for (int i = 0; i < 20; i++) count = CoreAudio.Outputs(out first, out talks).Count;
+            Console.WriteLine("  Bu bilgisayar: " + count + " çıkış, bakması " + (watch.Elapsed.TotalMilliseconds / 20).ToString("0.0") + " ms");
+            Check(watch.Elapsed.TotalMilliseconds / 20 < 60 || ShotTest.IsOnGitHub, "bakmak oyunu yavaşlatmıyor");
+        }
+
+        const long Base = 5000 * RecordingClock.Second;
+
+        /// <summary>What a SoundBlend gives, put where it says that it belongs.</summary>
+        sealed class Film
+        {
+            public readonly float[] Samples = new float[48000 * 30];
+            public int Pieces, Overlaps, Holes;
+            public long End = -1, First = -1;
+
+            public void Write(float[] samples, int frames, long time, bool jumped)
+            {
+                long at = (time - Base) * 3 / 625;
+                if (End >= 0 && at < End - 1) Overlaps++;
+                if (End >= 0 && at > End + 1) Holes++;
+                if (First < 0) First = at;
+                for (int i = 0; i < frames; i++) if (at + i >= 0 && at + i < Samples.Length) Samples[at + i] += samples[i * 2];
+                End = at + frames;
+                Pieces++;
+            }
+
+            public double Strength(double pitch, double from, double length)
+            {
+                double a = 0, b = 0;
+                int n = (int)(length * 48000), start = (int)(from * 48000);
+                for (int i = 0; i < n; i++)
+                {
+                    a += Samples[start + i] * Math.Sin(2 * Math.PI * pitch * (start + i) / 48000);
+                    b += Samples[start + i] * Math.Cos(2 * Math.PI * pitch * (start + i) / 48000);
+                }
+                return Math.Sqrt(a * a + b * b) * 2 / n;
+            }
+        }
+
+        /// <summary>Somebody who plays a tone: each piece of 10 ms comes when it is over, and as late as he is.</summary>
+        sealed class Player
+        {
+            public object Who;
+            public double Pitch, Loud, From, Until, Late;
+            /// <summary>During this time nothing is handed over; it comes all at once afterwards.</summary>
+            public double HeldFrom = 99, HeldUntil = 99;
+            /// <summary>So many samples too many in a second.</summary>
+            public double Fast;
+            public int Sent;
+        }
+
+        static Film Blend(double length, params Player[] players)
+        {
+            Film film = new Film();
+            long now = Base;
+            SoundBlend blend = new SoundBlend(film.Write) { Now = () => now };
+            for (int ms = 0; ms < length * 1000; ms++)
+            {
+                now = Base + ms * 10000L;
+                foreach (Player p in players)
+                {
+                    double t = ms / 1000.0;
+                    if (t >= p.HeldFrom && t < p.HeldUntil) continue;
+                    while (true)
+                    {
+                        double begins = p.From + p.Sent * 0.01, pace = 1 + p.Fast / 48000;
+                        if (begins + 0.01 + p.Late > t || begins + 0.01 > p.Until) break;
+                        float[] piece = new float[480 * 2];
+                        for (int i = 0; i < 480; i++) piece[i * 2] = piece[i * 2 + 1] = (float)(Math.Sin(2 * Math.PI * p.Pitch * (begins + i / 48000.0 * pace)) * p.Loud);
+                        long time = Base + (long)Math.Round(begins * 1e7);
+                        if (p.Who == null) blend.Usual(piece, 480, time, false);
+                        else blend.Other(p.Who, piece, 480, time, false);
+                        p.Sent++;
+                    }
+                }
+                if (ms % 250 == 0) blend.Tend();
+            }
+            blend.Finish();
+            return film;
+        }
+
+        static void Blended()
+        {
+            Console.WriteLine("Birden çok çıkış tek ses oluyor");
+            Film f = Blend(4, new Player { Pitch = 440, Loud = 0.3, Until = 4 });
+            Check(f.Pieces >= 399 && f.Overlaps == 0 && f.Holes == 0 && Math.Abs(f.Strength(440, 1, 2) - 0.3) < 0.001, "tek çıkış olduğu gibi geçiyor: " + f.Pieces + " parça");
+
+            f = Blend(8, new Player { Pitch = 440, Loud = 0.3, Until = 8 }, new Player { Who = "chat", Pitch = 1000, Loud = 0.2, From = 2.003, Until = 5, Late = 0.012 });
+            Check(f.Overlaps == 0 && f.Holes == 0, "arada başlayan ve biten sohbet boşluk ya da üst üste binme bırakmıyor: " + f.Overlaps + ", " + f.Holes);
+            Check(Math.Abs(f.Strength(440, 0.5, 7) - 0.3) < 0.002, "oyunun sesi hiç eksilmiyor: " + f.Strength(440, 0.5, 7).ToString("0.0000"));
+            Check(Math.Abs(f.Strength(1000, 2.1, 2.8) - 0.2) < 0.002 && f.Strength(1000, 0.5, 1.4) < 0.001 && f.Strength(1000, 5.1, 2) < 0.001, "sohbet kendi yerinde: " + f.Strength(1000, 2.1, 2.8).ToString("0.0000"));
+            // What the film had already when the chat began stays as it is: the chat waits for nobody then, but comes a moment late.
+            Check(Math.Abs(f.Strength(1000, 2.025, 0.05) - 0.2) < 0.01, "ilk hecesi de, 20 ms'den sonra: " + f.Strength(1000, 2.025, 0.05).ToString("0.000"));
+
+            f = Blend(6, new Player { Who = "chat", Pitch = 1000, Loud = 0.2, From = 1, Until = 4 });
+            Check(Math.Abs(f.Strength(1000, 1.1, 2.8) - 0.2) < 0.002, "oyun susarken sohbet tek başına");
+
+            f = Blend(6, new Player { Pitch = 440, Loud = 0.3, Until = 6, HeldFrom = 3, HeldUntil = 3.6 }, new Player { Who = "chat", Pitch = 1000, Loud = 0.2, From = 0.5, Until = 6 });
+            Check(f.Overlaps == 0 && f.Holes == 0 && Math.Abs(f.Strength(440, 2.8, 1) - 0.3) < 0.002 && Math.Abs(f.Strength(1000, 2.8, 1) - 0.2) < 0.002, "bilgisayar yarım saniye yetişemeyince hiçbiri eksilmiyor: "
+                + f.Strength(440, 2.8, 1).ToString("0.000") + ", " + f.Strength(1000, 2.8, 1).ToString("0.000"));
+
+            f = Blend(6, new Player { Pitch = 440, Loud = 0.9, Until = 6 }, new Player { Who = "chat", Pitch = 1000, Loud = 0.9, From = 1, Until = 3 });
+            float loudest = f.Samples.Max(v => Math.Abs(v));
+            Check(loudest <= 1 && f.Strength(440, 1.5, 1) > 0.45 && Math.Abs(f.Strength(440, 5, 0.9) - 0.9) < 0.01, "ikisi birden çok yüksekken bozulmuyor, sonra eski düzeyine dönüyor: " + loudest.ToString("0.00") + ", " + f.Strength(440, 5, 0.9).ToString("0.00"));
+
+            f = Blend(25, new Player { Pitch = 440, Loud = 0.3, Until = 25 }, new Player { Who = "chat", Pitch = 1000, Loud = 0.2, From = 0.5, Until = 24, Fast = 20 });
+            Check(f.Overlaps == 0 && f.Holes == 0 && f.Strength(1000, 20, 0.5) > 0.19, "saati biraz başka işleyen aygıt da yerinde kalıyor");
+
+            f = Blend(12, new Player { Pitch = 440, Loud = 0.3, Until = 2 }, new Player { Pitch = 440, Loud = 0.3, From = 6, Until = 11 }, new Player { Who = "chat", Pitch = 1000, Loud = 0.2, From = 1, Until = 11 });
+            Check(Math.Abs(f.Strength(440, 6, 0.05) - 0.3) < 0.02 && Math.Abs(f.Strength(440, 7, 3) - 0.3) < 0.002, "sessizlikten sonra oyunun ilk sesi kesilmiyor: " + f.Strength(440, 6, 0.05).ToString("0.000"));
+        }
+
+        /// <summary>A recording's sound from made-up outputs, one of which appears and goes away while it runs.</summary>
+        static void Everywhere()
+        {
+            Console.WriteLine("Çıkışlar kayıt sürerken geliyor ve gidiyor");
+            string game = Tone("usual.wav.m4a", 440, 0.3, 0, 9, 9), chat = Tone("chat.wav.m4a", 1000, 0.2, 0, 9, 9);
+            OtherOutputs.Choice choice = new OtherOutputs.Choice();
+            Func<OtherOutputs.Choice> look = OtherOutputs.Look;
+            int opened = 0;
+            try
+            {
+                OtherOutputs.Look = () => choice;
+                ComputerSound.OpenUsual = receiver => SoundCapture.Microphone("file:" + game, 2, receiver);
+                ComputerSound.OpenDevice = delegate(string id, SoundCapture.Receiver receiver)
+                {
+                    opened++;
+                    return SoundCapture.Microphone("file:" + (id == "bozuk" ? Path.Combine(folder, "yok.wav") : chat), 2, receiver);
+                };
+                string path = Path.Combine(folder, "everywhere.m4a");
+                int usual = 0, others = 0;
+                RecordingClock clock = new RecordingClock();
+                using (MovieFile file = new MovieFile(path, null, null, 2, 192000))
+                {
+                    clock.Start(RecordingClock.Now);
+                    using (new ComputerSound((s, frames, time, jumped) => file.WriteSound(s, 0, frames, clock.Position(time), jumped), delegate { usual++; }, delegate { others++; }))
+                    {
+                        Thread.Sleep(1200);
+                        choice = new OtherOutputs.Choice { Devices = new List<string> { "Chat", "bozuk" } };
+                        Thread.Sleep(3500);
+                        choice = new OtherOutputs.Choice();
+                        Thread.Sleep(3300);
+                    }
+                    clock.Stop(RecordingClock.Now);
+                    file.Finish(clock.Position(long.MaxValue));
+                }
+                double before = Strength(path, 1000, 0.3, 0.7), during = Strength(path, 1000, 2.7, 1.5), after = Strength(path, 1000, 6.2, 1.2), whole = Strength(path, 440, 0.5, 6.5);
+                Check(before < 0.005 && during > 0.18 && during < 0.22 && after < 0.005, "sohbet yalnızca çıkışı dinlenirken: " + before.ToString("0.000") + ", " + during.ToString("0.000") + ", " + after.ToString("0.000"));
+                Check(whole > 0.28 && whole < 0.32, "oyun baştan sona: " + whole.ToString("0.000"));
+                Check(usual > 600 && others > 250 && others < 480, "yayın ikisini de ayrı ayrı ve beklemeden alıyor: " + usual + ", " + others);
+                Check(opened == 2, "açılmayan çıkış sürekli denenmiyor: " + opened);
+            }
+            finally
+            {
+                OtherOutputs.Look = look;
+                ComputerSound.OpenUsual = SoundCapture.Computer;
+                ComputerSound.OpenDevice = SoundCapture.Output;
+            }
         }
 
         // ------------------------------------------------------------------ Made-up programs
@@ -807,13 +1022,14 @@ namespace Kadraj.App
         // ------------------------------------------------------------------ Windows itself
 
         /// <summary>Another process that plays a tone nobody hears, and says when its beginning reached the device.</summary>
-        public static int Play(double pitch, double silent)
+        /// <param name="device">See SoundOutput</param>
+        public static int Play(double pitch, double silent, string device = null)
         {
             long at = 0, first = (long)(silent * 48000);
             using (SoundOutput output = new SoundOutput(delegate(float[] buffer, int frames)
             {
                 for (int i = 0; i < frames; i++, at++) buffer[i * 2] = buffer[i * 2 + 1] = (float)(at < first ? 0 : Math.Sin(2 * Math.PI * pitch * (at - first) / 48000) * Quiet);
-            }))
+            }, device))
             {
                 if (!output.WaitUntilOpen(5000)) return 3;
                 // Somebody may be on the phone while this runs.
@@ -827,12 +1043,60 @@ namespace Kadraj.App
             return 0;
         }
 
-        static Process Start(double pitch, double silent)
+        static Process Start(double pitch, double silent, string device = "")
         {
-            return Process.Start(new ProcessStartInfo(typeof(SoundsTest).Assembly.Location, "--sounds-play " + pitch.ToString(CultureInfo.InvariantCulture) + " " + silent.ToString(CultureInfo.InvariantCulture))
+            return Process.Start(new ProcessStartInfo(typeof(SoundsTest).Assembly.Location, "--sounds-play " + pitch.ToString(CultureInfo.InvariantCulture) + " " + silent.ToString(CultureInfo.InvariantCulture) + " " + device)
             {
                 UseShellExecute = false, RedirectStandardOutput = true, CreateNoWindow = true
             });
+        }
+
+        /// <summary>
+        /// An output that Windows does not use by default, of the same card, where nobody plays: whoever plays something there is not
+        /// listened to by a test.
+        /// </summary>
+        static void RealOutput()
+        {
+            Console.WriteLine("Windows'un öteki çıkışı");
+            string first, forChats;
+            List<OtherOutputs.Output> all = CoreAudio.Outputs(out first, out forChats);
+            OtherOutputs.Output usual = all.Find(o => o.Id == first);
+            List<string> heard = OtherOutputs.Look().Devices;
+            OtherOutputs.Output other = usual == null ? null : all.Find(o => heard.Contains(o.Id) && o.Card == usual.Card && !o.Players.ContainsValue(true));
+            if (other == null)
+            {
+                Console.WriteLine("  Bu bilgisayarda kimsenin çalmadığı ikinci bir çıkış yok");
+                return;
+            }
+            using (Process chat = Start(660, 0.5, other.Id))
+            {
+                try
+                {
+                    if (chat.StandardOutput.ReadLine() == null)
+                    {
+                        Console.WriteLine("  O çıkış açılmadı");
+                        return;
+                    }
+                    List<float> samples = new List<float>();
+                    bool isAlone = !CoreAudio.Outputs(out first, out forChats).Find(o => o.Id == other.Id).Players.Any(p => p.Value && p.Key != chat.Id);
+                    if (!isAlone) return;
+                    using (SoundCapture c = SoundCapture.Output(other.Id, delegate(float[] s, int frames, long time, bool jumped) { lock (samples) for (int i = 0; i < frames * 2; i++) samples.Add(s[i]); }))
+                    {
+                        Check(c.WaitUntilOpen(5000), "açılıyor: 0x" + c.Failure.ToString("X8"));
+                        Thread.Sleep(2500);
+                        Check(c.Failure == 0, "ve açık kalıyor");
+                    }
+                    float[] end = samples.Skip(Math.Max(0, samples.Count - 96000)).ToArray();
+                    double strength = end.Length < 96000 ? 0 : MediaTest.Strength(end, 660);
+                    Check(strength > Quiet * 0.8 && strength < Quiet * 1.2, "orada çalan, olduğu kadar yüksek duyuluyor: " + (strength / Quiet).ToString("0.000"));
+                    Thread.Sleep(2100);
+                    Check(CoreAudio.PlayingProcesses().Contains((uint)chat.Id), "orada çalan program da ayrı ayrı dinlenenler arasında");
+                }
+                finally
+                {
+                    if (!chat.HasExited) chat.Kill();
+                }
+            }
         }
 
         static void Real()

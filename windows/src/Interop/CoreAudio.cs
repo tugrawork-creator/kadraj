@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Threading;
+using Kadraj.Capture;
 
 namespace Kadraj.Interop
 {
@@ -58,10 +59,11 @@ namespace Kadraj.Interop
         }
 
         /// <summary>The identification of the device that Windows uses by default; null = there is none.</summary>
-        public static string DefaultId(IMMDeviceEnumerator all, int flow)
+        /// <param name="role">0: for everything, 2: for communication</param>
+        public static string DefaultId(IMMDeviceEnumerator all, int flow, int role = 0)
         {
             IMMDevice device;
-            if (all.GetDefaultAudioEndpoint(flow, flow == Render ? 0 : 0, out device) < 0) return null;
+            if (all.GetDefaultAudioEndpoint(flow, role, out device) < 0) return null;
             try
             {
                 string id;
@@ -112,11 +114,16 @@ namespace Kadraj.Interop
 
         public static string NameOf(IMMDevice device)
         {
+            return TextOf(device, "a45c254e-df1c-4efd-8020-67d146a850e0", 14);
+        }
+
+        static string TextOf(IMMDevice device, string set, uint id)
+        {
             IPropertyStore store;
             if (device.OpenPropertyStore(0, out store) < 0) return "";
             PropertyKey key = new PropertyKey();
-            key.Set = new Guid("a45c254e-df1c-4efd-8020-67d146a850e0");
-            key.Id = 14;
+            key.Set = new Guid(set);
+            key.Id = id;
             PropVariant value;
             string name = "";
             if (store.GetValue(ref key, out value) >= 0)
@@ -188,10 +195,10 @@ namespace Kadraj.Interop
             }
         }
 
-        /// <summary>The processes that have opened the device Windows plays on by default, whether or not they play now. MTA threads.</summary>
+        /// <summary>The processes that have opened an output that is heard (OtherOutputs), whether or not they play now. MTA threads.</summary>
         public static List<uint> PlayingProcesses()
         {
-            List<uint> result = new List<uint>();
+            List<uint> result = new List<uint>(OtherOutputs.Look().Players);
             ForSessions((process, session) => { if (!result.Contains(process)) result.Add(process); });
             return result;
         }
@@ -200,11 +207,70 @@ namespace Kadraj.Interop
         {
             IMMDeviceEnumerator all = Enumerator();
             IMMDevice device = null;
+            try
+            {
+                if (all.GetDefaultAudioEndpoint(Render, 0, out device) >= 0) ForSessions(device, (process, state, session) => action(process, session));
+            }
+            finally
+            {
+                MF.Free(device);
+                MF.Free(all);
+            }
+        }
+
+        /// <summary>Everything that Windows can play on right now, and who has opened it. MTA threads.</summary>
+        /// <param name="first">The one that is used by default; null = there is none</param>
+        /// <param name="forChats">The one for communication</param>
+        public static List<OtherOutputs.Output> Outputs(out string first, out string forChats)
+        {
+            const uint active = 1;
+            List<OtherOutputs.Output> result = new List<OtherOutputs.Output>();
+            IMMDeviceEnumerator all = Enumerator();
+            IMMDeviceCollection devices = null;
+            try
+            {
+                first = DefaultId(all, Render);
+                forChats = DefaultId(all, Render, 2);
+                uint count;
+                if (all.EnumAudioEndpoints(Render, active, out devices) < 0 || devices.GetCount(out count) < 0) return result;
+                for (uint i = 0; i < count; i++)
+                {
+                    IMMDevice device;
+                    if (devices.Item(i, out device) < 0) continue;
+                    try
+                    {
+                        OtherOutputs.Output o = new OtherOutputs.Output();
+                        if (device.GetId(out o.Id) < 0) continue;
+                        o.Name = NameOf(device);
+                        o.Card = TextOf(device, "026e516e-b814-414b-83cd-856d6fef4822", 2);
+                        ForSessions(device, delegate(uint process, int state, IAudioSessionControl2 session)
+                        {
+                            bool isPlaying;
+                            o.Players.TryGetValue(process, out isPlaying);
+                            o.Players[process] = isPlaying || state == 1;
+                        });
+                        result.Add(o);
+                    }
+                    finally
+                    {
+                        MF.Free(device);
+                    }
+                }
+                return result;
+            }
+            finally
+            {
+                MF.Free(devices);
+                MF.Free(all);
+            }
+        }
+
+        static void ForSessions(IMMDevice device, Action<uint, int, IAudioSessionControl2> action)
+        {
             object manager = null;
             IAudioSessionEnumerator sessions = null;
             try
             {
-                if (all.GetDefaultAudioEndpoint(Render, 0, out device) < 0) return;
                 if (device.Activate(typeof(IAudioSessionManager2).GUID, 23, IntPtr.Zero, out manager) < 0) return;
                 int count;
                 if (((IAudioSessionManager2)manager).GetSessionEnumerator(out sessions) < 0 || sessions.GetCount(out count) < 0) return;
@@ -218,7 +284,7 @@ namespace Kadraj.Interop
                     const int expired = 2;
                     // The sounds of Windows itself come from no program.
                     if (s != null && s.GetState(out state) >= 0 && state != expired && s.IsSystemSoundsSession() != 0 && s.GetProcessId(out process) >= 0 && process != 0)
-                        action(process, s);
+                        action(process, state, s);
                     MF.Free(session);
                 }
             }
@@ -226,8 +292,6 @@ namespace Kadraj.Interop
             {
                 MF.Free(sessions);
                 MF.Free(manager);
-                MF.Free(device);
-                MF.Free(all);
             }
         }
 

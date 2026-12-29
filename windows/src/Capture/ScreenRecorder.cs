@@ -34,7 +34,7 @@ namespace Kadraj.Capture
         readonly CaptureSource source;
         readonly RecordingClock clock;
         readonly MovieFile file;
-        readonly SoundCapture sound;
+        readonly ComputerSound sound;
         readonly Resampler resampler;
         readonly long interval;
         readonly DirectXPixelFormat format;
@@ -81,10 +81,12 @@ namespace Kadraj.Capture
         public readonly int Width, Height;
 
         /// <summary>
-        /// Hears the sound of the computer as it goes into the film: samples (two channels), frames, position. On a thread
-        /// of the sound; a stream mixes it with the microphone.
+        /// Hears what the computer plays on its usual output: samples (two channels), frames, position. On a thread of the
+        /// sound; a stream mixes it with the microphone.
         /// </summary>
         public Action<float[], int, int, long> Listener;
+        /// <summary>Hears the other outputs (OtherOutputs) one by one: always the same object for the same one, and as above.</summary>
+        public Action<object, float[], int, int, long> OthersListener;
 
         /// <summary>The newest picture, as large as the film. Read it under gpu.Sync; it changes whenever the screen does.</summary>
         internal Surface Latest { get { return latest; } }
@@ -154,7 +156,7 @@ namespace Kadraj.Capture
                 video.BitRate = Math.Min(80e6, Width * (double)Height * fps * 0.12);
                 file = new MovieFile(path, gpu, video, withSound ? 2 : 0, 192000, keeping);
 
-                if (withSound) sound = SoundCapture.Computer(OnSound);
+                if (withSound) sound = new ComputerSound(OnSound, OnUsual, OnOther);
             }
             catch
             {
@@ -191,14 +193,34 @@ namespace Kadraj.Capture
             wake.Set();
         }
 
-        void OnSound(float[] samples, int frames, long time, bool jumped)
+        /// <summary>Whether a sound belongs to the recording, and where.</summary>
+        bool IsRecorded(int frames, long time, out long position)
         {
             bool starts, ends;
-            long position = clock.Position(time, out starts);
+            position = clock.Position(time, out starts);
             clock.Position(time + (long)frames * Second / 48000, out ends);
-            if (!starts && !(position < 0 && ends) || Failure != null) return;
+            return (starts || position < 0 && ends) && Failure == null;
+        }
+
+        void OnUsual(float[] samples, int frames, long time, bool jumped)
+        {
+            long position;
             Action<float[], int, int, long> listener = Listener;
-            if (listener != null) listener(samples, frames, 2, position);
+            if (listener != null && IsRecorded(frames, time, out position)) listener(samples, frames, 2, position);
+        }
+
+        void OnOther(object who, float[] samples, int frames, long time)
+        {
+            long position;
+            Action<object, float[], int, int, long> listener = OthersListener;
+            if (listener != null && IsRecorded(frames, time, out position)) listener(who, samples, frames, 2, position);
+        }
+
+        /// <summary>All of it together, for the film.</summary>
+        void OnSound(float[] samples, int frames, long time, bool jumped)
+        {
+            long position;
+            if (!IsRecorded(frames, time, out position)) return;
             try
             {
                 file.WriteSound(samples, 0, frames, position, jumped);

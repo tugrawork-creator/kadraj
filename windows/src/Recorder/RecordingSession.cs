@@ -524,6 +524,7 @@ namespace Kadraj.Recorder
                 live = new LiveSession(gpu, delegate { return s.Latest; }, s.Width, s.Height, seen, input != null ? (Func<double, RecordingEvents>)input.SnapshotSince : null, Clock, look, target.Settings,
                     target.All, shield, s.Times);
                 screen.Listener += live.Mixer.Computer;
+                screen.OthersListener = live.Mixer.Other;
                 if (cameraFile != null) cameraFile.Listener += live.Mixer.Microphone;
                 if (cameraFile != null && live.Character != null) cameraFile.Listener += live.Hear;
                 if (live.Director != null)
@@ -576,7 +577,11 @@ namespace Kadraj.Recorder
             if (l == null) return;
             if (programs != null) programs.Listener = null;
             live = null;
-            if (screen != null) screen.Listener -= l.Mixer.Computer;
+            if (screen != null)
+            {
+                screen.Listener -= l.Mixer.Computer;
+                screen.OthersListener = null;
+            }
             if (cameraFile != null) cameraFile.Listener -= l.Mixer.Microphone;
             if (cameraFile != null && l.Character != null) cameraFile.Listener -= l.Hear;
             if (l.Director != null)

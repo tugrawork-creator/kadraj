@@ -14,6 +14,7 @@ namespace Kadraj.Media
         const int Rate = 48000;
 
         readonly Action<float[], int> fill;
+        readonly string id;
         readonly Thread thread;
         readonly ManualResetEvent stop = new ManualResetEvent(false), opened = new ManualResetEvent(false);
         readonly object sync = new object();
@@ -23,9 +24,11 @@ namespace Kadraj.Media
         int failure;
 
         /// <param name="fill">Writes the next samples into the array (number of frames); on a thread of its own</param>
-        public SoundOutput(Action<float[], int> fill)
+        /// <param name="id">The device to play on; null: the one that Windows uses by default</param>
+        public SoundOutput(Action<float[], int> fill, string id = null)
         {
             this.fill = fill;
+            this.id = id;
             thread = new Thread(Run);
             thread.Name = "Sound output";
             thread.IsBackground = true;
@@ -80,7 +83,7 @@ namespace Kadraj.Media
             AutoResetEvent wanted = new AutoResetEvent(false);
             try
             {
-                int hr = all.GetDefaultAudioEndpoint(CoreAudio.Render, 0, out device);
+                int hr = id != null ? all.GetDevice(id, out device) : all.GetDefaultAudioEndpoint(CoreAudio.Render, 0, out device);
                 if (hr >= 0) hr = device.Activate(typeof(IAudioClient).GUID, 23, IntPtr.Zero, out client);
                 if (hr < 0) return hr;
                 IAudioClient c = (IAudioClient)client;

@@ -56,7 +56,7 @@ namespace Kadraj.App
                     case "--live-evil": return LiveEvilTest.Run();
                     case "--chat-test": return ChatTest.Run();
                     case "--sounds-test": return SoundsTest.Run(a[1]);
-                    case "--sounds-play": return SoundsTest.Play(Number(a[1]), Number(a[2]));
+                    case "--sounds-play": return SoundsTest.Play(Number(a[1]), Number(a[2]), a.Length > 3 ? a[3] : null);
                     case "--chat-read": return ChatTest.Read(a[1], a.Length > 2 ? (int)Number(a[2]) : 15);
                     case "--quit-other":
                         // Asks the Kadraj that runs with the same library to quit, as an update does; not while it records.

@@ -96,6 +96,13 @@ devices open and deliver, nothing is written -> countdown -> `RecordingClock.Sta
 - The first picture decides how large the video is, not what Windows says about the window: Windows Server 2022 counts
   the invisible edges of a window, too, and everything would be enlarged a little and blurred.
 - System sound is a WASAPI loopback of the default output, the microphone an ordinary capture; both at 48 kHz.
+- A chat often plays on another output: the one "for communication", or its own channel of a mixer for players (SteelSeries
+  Sonar, GoXLR). `OtherOutputs` looks every two seconds which outputs belong to the usual one: the one for communication and
+  those of the same card, and a chat by its process if the user has chosen any other device in it. Left out are outputs that are
+  a microphone for others, and those where a mixer plays everything once more. `ComputerSound` opens and closes them while the
+  recording runs, and `SoundBlend` makes one sound of them for the film: by the time of each piece, waiting up to a second for a
+  computer that hands one of them over late. With only the usual output nothing is changed or waited for. A stream gets each of
+  them by itself and at once (`SoundMixer.Other`); reactions and the director still hear the usual output only.
 - A recording of the camera alone has no `ScreenRecorder`: the camera's film is written as `screen.mov` (`kind`
   "camera") and the microphone, if there is one, alone as `camera.mov`. So everything that works on a recording works on
   it, and older versions can open it. The recording ends by itself when its camera is gone.
@@ -335,7 +342,7 @@ what each program has played into a file of its own (`sound-1.m4a` …), so that
 - Nothing here may disturb the recording. If Windows does not want to, there is only the film's sound. `sounds.json` says whose
   the files are while the recording runs, so they survive a crash; project.json has them afterwards (`Project.Sounds`).
 - `AudioMix` plays the film's sound as long as no program was changed. Then their own files take its place, all of them. Missing
-  there: the alert sounds of Windows, and programs that play on another device than the one Windows uses by default.
+  there: the alert sounds of Windows, and programs that play on an output that is not heard (`OtherOutputs`).
 - `--sounds-test <dir>` tries it with files that stand for programs, and with two processes of ours that play a tone which
   nobody can hear. `--ui-sounds <dir>` is about the page in the editor.
 
