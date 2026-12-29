@@ -93,7 +93,9 @@ namespace Kadraj.App
         {
             public const int Width = Page.Width, Height = 720, Bar = 64, Bits = 12;
             public static readonly RectI Film = new RectI(900, 400, 1240, 620);
-            public readonly ShieldRules Rules = new ShieldRules(new[] { "browser" }) { ReadsTexts = true };
+            public ShieldRules Rules = new ShieldRules(new[] { "browser" }) { ReadsTexts = true };
+            /// <summary>The windows at a second, the top one first; null: a browser all the time</summary>
+            public Func<double, List<SeenWindow>> Windows;
             public readonly List<string> Problems = new List<string>();
             /// <summary>Pictures that were looked at; places with something private in them, at rest and on their way; how much was left of the worst one</summary>
             public int Pictures, Resting, Moving, Unknown;
@@ -101,6 +103,8 @@ namespace Kadraj.App
             /// <summary>Harmless texts at rest and on their way, and those among them that can still be read</summary>
             public int HarmlessResting, ReadableResting, HarmlessMoving, ReadableMoving;
             public readonly Dictionary<string, int> Needless = new Dictionary<string, int>();
+            /// <summary>When the pictures were on the screen, more or less, in which most of the harmless texts cannot be read</summary>
+            public readonly List<double> Blurred = new List<double>();
             /// <summary>Pictures whose number was partly covered, so that the time had to help</summary>
             public int Guessed;
             /// <summary>Longest time that a picture took on the way out (ms)</summary>
@@ -173,7 +177,7 @@ namespace Kadraj.App
                     Paint(pixels, screen(0));
                     Surface current = gpu.CreatePicture(pixels, Width, Height);
                     SeenWindow window = new SeenWindow { Place = new RectI(0, 0, Width, Height), Program = "browser" };
-                    StreamShield shield = new StreamShield(gpu, () => window.Place, () => Area.Unit, Rules, () => new List<SeenWindow> { window });
+                    StreamShield shield = new StreamShield(gpu, () => window.Place, () => Area.Unit, Rules, () => Windows == null ? new List<SeenWindow> { window } : Windows(time.Elapsed.TotalSeconds));
                     CannotRead = shield.Status.CannotRead;
                     using (LiveSession live = new LiveSession(gpu, () => current, Width, Height, null, null, clock, look, settings, LiveTarget.Nobody.All, shield, times))
                     {
@@ -307,6 +311,7 @@ namespace Kadraj.App
                 }
                 Pictures++;
                 bool rests = s.Rests > 0.05;
+                int harmless = 0, readable = 0;
                 foreach (Written w in s.Page.Texts)
                 {
                     int top = w.Place.Top - s.Offset + Bar, bottom = w.Place.Bottom - s.Offset + Bar;
@@ -325,8 +330,10 @@ namespace Kadraj.App
                     }
                     if (rests) HarmlessResting++;
                     else HarmlessMoving++;
+                    harmless++;
                     if (left > 0.8)
                     {
+                        readable++;
                         if (rests) ReadableResting++;
                         else ReadableMoving++;
                     }
@@ -337,6 +344,8 @@ namespace Kadraj.App
                         Needless[w.Text] = before + 1;
                     }
                 }
+                // By its number it could be another picture: the bar may be blurred as well.
+                if (readable * 2 < harmless) Blurred.Add(at);
             }
 
             /// <summary>Whether a recording would have hidden everything private, in each picture that was on the screen.</summary>
@@ -575,6 +584,76 @@ namespace Kadraj.App
             foreach (string o in open.Take(12)) Console.WriteLine("      kayıtta açık: " + o);
             Check(all > 1000 * streams.Count && open.Count == 0, Say("aynı yazılar kayıtta: {0} kez geçti, {1} kez açık; {2} kapak ({3} tanesi okunamayan yer)", all, open.Count, covers.Count, covers.Count(h => h.Kind == HiddenKind.Unread)));
             Check(closed <= 0.05 * harmless, Say("kayıtta dururken zararsız yazıların %{0:0.0} kadarı kapalı", 100.0 * closed / Math.Max(1, harmless)));
+        }
+
+        /// <summary>
+        /// Nobody reads a game. When it gives way to a window that may be seen, that one is in the picture before Windows tells of
+        /// it, and longer than that when the game comes back: its texts must not be sent in the meantime. And a game that only
+        /// changes its mode stays as it is.
+        /// </summary>
+        static void CheckLeaving()
+        {
+            Console.WriteLine("Tam ekran oyundan izinli pencereye geçerken");
+            Page game = new Page(Lines(36), 656, Color.FromRgb(0xDB, 0xDE, 0xE1), Color.FromRgb(0x31, 0x33, 0x38));
+            Page mail = new Page(Lines(36, 2, "Kimden:|elif.novak@example.org", 9, "Telefon:|0591 555 01 47", 20, "E-posta:|deniz.kaya@example.com", 31, "Tel|0593 555 01 12"), 656, Color.FromRgb(0x20, 0x21, 0x24), Colors.White);
+            RectI display = new RectI(0, 0, ReadingStream.Width, ReadingStream.Height), below = new RectI(0, ReadingStream.Bar, display.Right, display.Bottom);
+            SeenWindow playing = new SeenWindow { Place = display, Program = "game", IsBare = true };
+            // The game ends; later the window comes out of the taskbar over it. The list tells of a window only after the picture has
+            // it, and has forgotten it while it still fades away.
+            const double ends = 1.2, starts = 2.6, comes = 4, goes = 5.4, lag = 0.05, fades = 0.15;
+            // Until the shield knows the windows there is only the card.
+            const double begun = 0.5;
+            foreach (bool all in new[] { false, true })
+            {
+                bool hasFlown = false;
+                ReadingStream stream = new ReadingStream { Rules = new ShieldRules(all ? null : new[] { "browser", "game" }) { ReadsTexts = true } };
+                stream.Windows = delegate(double t)
+                {
+                    List<SeenWindow> now = new List<SeenWindow>();
+                    if (t >= ends + lag && t < starts - fades) now.Add(new SeenWindow { Place = display, Program = "browser" });
+                    else
+                    {
+                        if (t >= comes && t < goes - fades)
+                        {
+                            // In the first look it is still on its way.
+                            now.Add(new SeenWindow { Place = below, Program = "browser", Flies = !hasFlown });
+                            hasFlown = true;
+                        }
+                        now.Add(playing);
+                    }
+                    // What was asked for at the beginning is known only when all windows have been looked at.
+                    Thread.Sleep(10);
+                    return now;
+                };
+                stream.Run(goes + 1.9, t => new Screen { Page = t >= ends && t < starts || t >= comes && t < goes ? mail : game }, t => { }, null);
+                if (stream.CannotRead)
+                {
+                    Console.WriteLine("  bu Windows'ta yazı tanıma yok, bu bölüm denenemedi");
+                    return;
+                }
+                foreach (string p in stream.Problems.Take(12)) Console.WriteLine("      " + p);
+                Check(stream.Resting > 40 && stream.Problems.Count == 0, Say("{0}: özel yazılar {1} kez geçti, {2} kez okunabildi", all ? "her şey görünürken" : "seçilen programlarda", stream.Resting + stream.Moving, stream.Problems.Count));
+                List<double> needless = stream.Blurred.Where(t => t > begun && new[] { ends, starts, comes, goes }.All(c => t < c - 0.3 || t > c + 0.6)).ToList();
+                Check(needless.Count == 0, Say("yalnızca geçişlerde bulanık: {0} resim, başka zaman {1} resim", stream.Blurred.Count, needless.Count) + string.Concat(needless.Take(6).Select(t => Say(" {0:0.00} s", t))));
+            }
+
+            // For a moment it has a frame, then it is a little smaller. Both times it fills the display again right after that. In the end it stays a window like others.
+            const double framed = 1, smaller = 2, moment = 0.15, stays = 3;
+            ReadingStream still = new ReadingStream { Rules = new ShieldRules(new[] { "browser", "game" }) { ReadsTexts = true } };
+            int looks = 0;
+            still.Windows = delegate(double t)
+            {
+                SeenWindow now = playing;
+                if (t >= framed && t < framed + moment || t >= stays + lag) now.IsBare = false;
+                if (t >= smaller && t < smaller + moment) now.Place = new RectI(0, 0, display.Right - 1, display.Bottom - 1);
+                if (t < stays && (now.IsBare != playing.IsBare || now.Place.Right != display.Right)) looks++;
+                return new List<SeenWindow> { now };
+            };
+            still.Run(stays + 2.7, t => new Screen { Page = t >= stays ? mail : game }, t => { }, null);
+            int blurred = still.Blurred.Count(t => t > begun && t < stays - 0.3);
+            Check(looks >= 2 && still.Pictures > 20 && blurred == 0, Say("oyun bir an için tam ekran değilken bulanıklaşmıyor: {0} bakışta öyleydi, {1} resim bulanık", looks, blurred));
+            foreach (string p in still.Problems.Take(12)) Console.WriteLine("      " + p);
+            Check(still.Resting > 10 && still.Problems.Count == 0, Say("pencere olarak kalınca özel yazıları {0} kez geçti, {1} kez okunabildi", still.Resting + still.Moving, still.Problems.Count));
         }
     }
 }

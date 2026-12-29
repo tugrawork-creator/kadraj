@@ -990,13 +990,24 @@ namespace Kadraj.Shield
         public readonly double Width, Height;
         public readonly bool[] Tiles;
 
-        public Fog(TileMap map)
+        public Fog(TileMap map) : this(map.Width, map.Height) { }
+
+        /// <summary>For a picture of this size, also if nobody has looked at it</summary>
+        public Fog(int width, int height)
         {
-            Columns = map.Columns;
-            Rows = map.Rows;
-            Width = TileMap.Side / (double)map.Width;
-            Height = TileMap.Side / (double)map.Height;
+            Columns = (width + TileMap.Side - 1) / TileMap.Side;
+            Rows = (height + TileMap.Side - 1) / TileMap.Side;
+            Width = TileMap.Side / (double)width;
+            Height = TileMap.Side / (double)height;
             Tiles = new bool[Columns * Rows];
+        }
+
+        /// <summary>All tiles that have a part in a place</summary>
+        public void Fill(Area place)
+        {
+            int left = Math.Max(0, (int)(place.Left / Width)), right = Math.Min(Columns, (int)Math.Ceiling(place.Right / Width));
+            for (int y = Math.Max(0, (int)(place.Top / Height)), bottom = Math.Min(Rows, (int)Math.Ceiling(place.Bottom / Height)); y < bottom; y++)
+                for (int x = left; x < right; x++) Tiles[y * Columns + x] = true;
         }
 
         public void Add(Fog other)
