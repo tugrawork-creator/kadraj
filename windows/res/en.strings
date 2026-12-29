@@ -1067,6 +1067,10 @@
 "Bu kayıtta mikrofon sesi yok, altyazıya dökülecek konuşma da yok." = "This recording has no microphone sound, so there is no speech for subtitles.";
 "Altyazı eklendi. Yanlış yazılan sözleri Yazı sekmesinde düzeltebilirsin." = "Subtitles added. You can correct misheard words in the Text tab.";
 "Altyazı zaten videoda." = "The subtitles are already in the video.";
+"Videonun bir bölümü henüz yazıya dökülmedi, orada altyazı çıkmaz. Yazı sekmesinde Metin'i aç, “Eksikleri Yazıya Dök”e bas." = "Part of the video is not transcribed yet, so no subtitles appear there. In the Text tab, open Transcript and press “Transcribe What Is Missing”.";
+"Şimdilik gösterilecek altyazı yok." = "There are no subtitles to show yet.";
+"Sonra yeniden “Altyazı Ekle”ye bas." = "Then press “Add Subtitles” again.";
+"Videonun bu bölümünde konuşma duyulmadı, o yüzden gösterilecek altyazı yok." = "No speech was heard in this part of the video, so there are no subtitles to show.";
 "En iyi an aranıyor…" = "Looking for the best moment…";
 "Konuşma dosyası iniyor, bu yalnızca bir kez olur…" = "Downloading the speech file, this happens only once…";
 "Konuşma yazıya dökülüyor…" = "Transcribing what is said…";
