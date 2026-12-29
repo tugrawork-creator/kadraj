@@ -32,9 +32,6 @@ namespace Kadraj.App
             Press(Button(recorder, "YouTube"));
             Wait(200);
             Check(card.Visibility == Visibility.Collapsed, "yalnızca YouTube'a yayında Twitch sohbeti yok");
-            Press(Button(recorder, "Twitch"));
-            Wait(300);
-            Check(card.Visibility == Visibility.Visible && !all.Chat && card.Chosen() == null, "Twitch'e yayında öneriliyor, kendiliğinden açılmıyor");
             StartButton start = (StartButton)Field(recorder, "start");
             Action<string> fits = delegate(string which)
             {
@@ -43,6 +40,16 @@ namespace Kadraj.App
                 double end = last.TransformToAncestor(recorder).TransformBounds(new Rect(last.RenderSize)).Bottom;
                 Check(end <= button.Top, which + " açıkken düğmeye yer var: " + (int)end + " ≤ " + (int)button.Top);
             };
+            FoldCard options = (FoldCard)Field(recorder, "options");
+            options.IsOpen = true;
+            Wait(400);
+            Check(All<ToggleButton>(options).Count(b => b.IsVisible && !(b is RadioButton)) == 4, "ayarların dört anahtarı da var: öteki çıkışlar ve yayında yakınlaştırma da");
+            fits("sohbetsiz yayında ayarlar kartı");
+            Shoot(recorder, "recorder-live-options-open");
+            options.IsOpen = false;
+            Press(Button(recorder, "Twitch"));
+            Wait(300);
+            Check(card.Visibility == Visibility.Visible && !all.Chat && card.Chosen() == null, "Twitch'e yayında öneriliyor, kendiliğinden açılmıyor");
             live.IsOpen = true;
             Wait(400);
             fits("yayın kartı");
@@ -243,6 +250,9 @@ namespace Kadraj.App
             Settings.Shared.Live = true;
             Settings.Shared.LiveService = LiveServices.YouTube;
 
+            // A computer with a second output: that is one more line among the settings.
+            OtherOutputs.HasOthers = () => true;
+            Settings.Shared.SystemAudio = true;
             KadrajApp.OpenRecorder();
             RecorderWindow recorder = Open<RecorderWindow>();
             recorder.Refresh();

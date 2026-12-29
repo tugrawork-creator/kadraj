@@ -162,8 +162,18 @@ namespace Kadraj.Recorder
         void ShowOutputs()
         {
             Ui.Show(outputs, hasOutputs && kind != RecordingKind.Camera && Settings.SystemAudio);
+            // With all five of them, and up to three cards above, there would be no room left for the button that starts.
+            bool isBrief = outputs.Visibility == Visibility.Visible && zoom.Visibility == Visibility.Visible;
+            rate.Height = isBrief ? 44 : 48;
+            foreach (FrameworkElement row in new[] { countdown, shortcuts, outputs, zoom, sound })
+            {
+                Stack both = ((ToggleButton)row).Content as Stack;
+                if (both != null) Ui.Show(both.Children[1], !isBrief);
+                row.Height = isBrief ? 40 : both == null ? 44 : 58;
+            }
         }
 
+        /// <param name="note">Below the title, and for whoever points at it: there is not always room below</param>
         static ToggleButton Row(string title, string note, bool on, Action<bool> changed)
         {
             ToggleButton b = Ui.Switch(title, on, changed);
@@ -171,6 +181,7 @@ namespace Kadraj.Recorder
             more.LineHeight = 17;
             b.Content = note == null ? (object)name : Ui.Column(1, name, more);
             b.Height = note == null ? 44 : 58;
+            if (note != null) Ui.Explain(b, note);
             b.FocusVisualStyle = Theme.Style("LineSwitchFocus");
             return b;
         }
