@@ -46,7 +46,10 @@ namespace Kadraj.App
             Check(All<ToggleButton>(options).Count(b => b.IsVisible && !(b is RadioButton)) == 4, "ayarların dört anahtarı da var: öteki çıkışlar ve yayında yakınlaştırma da");
             fits("sohbetsiz yayında ayarlar kartı");
             Shoot(recorder, "recorder-live-options-open");
-            options.IsOpen = false;
+            // The services are in the other card, which has closed for this one.
+            live.IsOpen = true;
+            Wait(400);
+            Check(!options.IsOpen, "yayın kartı açılınca ayarlar kapanıyor");
             Press(Button(recorder, "Twitch"));
             Wait(300);
             Check(card.Visibility == Visibility.Visible && !all.Chat && card.Chosen() == null, "Twitch'e yayında öneriliyor, kendiliğinden açılmıyor");
